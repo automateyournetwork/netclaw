@@ -119,7 +119,7 @@ GROUPED_EXTERNAL_COVERAGE = {
 # the only way to silence it is to state why -- which is human knowledge that
 # cannot be inferred from the source.
 VENDORED_STATE_REASONS = {
-    "catalyst-edge-mcp": "runs inside the Catalyst 9300 IOx app (CatClaw Edge Border), installed by scripts/catclaw-install.sh and scripts/catalyst_edge.py; not an agent MCP (spec 9000)",
+    "catalyst-edge-mcp": "on-switch CatClaw or NexusClaw backend, installed separately via scripts/catclaw-install.sh or scripts/catalyst-edge/nexusclaw_kit.py (specs 9000 and 9001)",
     "hermes-hud-mcp": "HUD-private eight-tool bridge; never agent-native to prevent recursive conversation dispatch (spec 148)",
     "tavus-pal-mcp": "optional HUD-invoked stdio facade; deliberately absent from the main agent registry to prevent recursive agent dispatch (spec 144)",
     "netclaw-dot-mcp": "operator-run HTTP service (netclaw-dot.service) that ChatGPT Dots call over OAuth; deliberately NOT registered as an agent MCP (spec 134)",

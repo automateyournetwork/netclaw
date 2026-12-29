@@ -88,6 +88,10 @@ class Broker:
                 parent,
             )
             self.watch_at = 0
+            self.path = Path(env["OPENCLAW_STATE_DIR"]) / "nexus-delivery.json"
+            self.targets = dict(peer=self.target)
+            if parent:
+                self.targets["parent"] = parent
 
     def watch(self, stop):
         while not stop.is_set():
@@ -98,13 +102,49 @@ class Broker:
                 self.watch_at = 0
             stop.wait(self.interval)
 
+    def receipts(self, status, now):
+        from nxos.advertise import delivery
+
+        allowed = {
+            r["identity"]
+            for r in status["peers"]
+            if r["state"] == "federated" and r["pinned"] and r["channel_state"] == "up"
+        }
+        return delivery(self.path, self.identity, self.targets, allowed, now)
+
+    def remote_revision(self, status, now):
+        _, remote = self.receipts(status, now)
+        return remote.get("local_revision") if remote else None
+
     def incidents(self):
         if self.monitor is None:
             return {"enabled": False}
         now = time.time()
         result = self.monitor.ledger.view(now)
         result["available"] = bool(self.watch_at and 0 <= now - self.watch_at <= 60)
-        result.update(parent=self.monitor.parent, peer=self.target, last_tick=self.watch_at)
+        from nxos.advertise import projection
+
+        try:
+            status = self.status()
+        except Exception:
+            status = {"peers": []}
+        receipts, remote = self.receipts(status, now)
+        try:
+            current = projection(self.monitor.ledger.export(now), now) if result["available"] else None
+        except (ValueError, TypeError, KeyError):
+            current = None
+        for receipt in receipts.values():
+            if receipt["state"] == "acknowledged" and (
+                not current or current["revision"] != receipt["revision"]
+            ):
+                receipt["state"] = "pending" if current else "expired"
+        result.update(
+            parent=self.monitor.parent,
+            peer=self.target,
+            last_tick=self.watch_at,
+            delivery=receipts,
+            remote=remote,
+        )
         return result
 
     def status(self):
@@ -200,6 +240,15 @@ class Broker:
                 evidence = json.loads(r["output_text"])
                 if evidence["device"] != self.local or evidence["member"] != name:
                     raise ValueError
+                fresh = next(m for m in self.members()["rows"] if m["name"] == name)
+                if (
+                    fresh["member"] != member["member"]
+                    or not fresh["live"]
+                    or not fresh["scoped"]
+                    or fresh["state"] != "active"
+                    or not -5 <= time.time() - evidence["at"] <= 150
+                ):
+                    raise ValueError
                 return dict(task=task, member=member["member"], result=evidence, at=time.time())
             raise ValueError
         finally:
@@ -239,6 +288,11 @@ class Broker:
                 raise ValueError
             observation = json.loads(payload)
             if observation["device"] != self.device or observation["schema"] != 1:
+                raise ValueError
+            if not any(
+                p["target"] and p["pinned"] and p["state"] == "federated" and p["channel_state"] == "up"
+                for p in self.status()["peers"]
+            ):
                 raise ValueError
             self.last = dict(peer=self.target, request_id=rid, observation=observation, cached=False)
             return self.last

@@ -17,8 +17,8 @@ HINTS = {
     "qos": r"qos|quality of service|queueing|queuing",
     "hardware": r"temperature|module|fan\b|hardware|power suppl",
     "physical": r"optics|transceiver|optical",
-    "stability":r"storm.control|storm drops",
-    "ipv6":r"ipv6 (?:route|interface|address|forward)",
+    "stability": r"storm.control|storm drops",
+    "ipv6": r"ipv6 (?:route|interface|address|forward)",
     "telemetry": r"telemetry|syslog|snmp|g[nr][mp][ic]|grpc|netconf|restconf|nx-?api|feed",
     "redundancy": r"\bvpc\b|lacp|port.channel",
     "fhrp": r"hsrp|vrrp|fhrp|standby",
@@ -83,7 +83,7 @@ def card(s, cid, limit=50):
                 v = v[:limit]
             data[k] = v
     if cid == "runtime":
-        data["runtime"] = s.get("runtime",{})
+        data["runtime"] = s.get("runtime", {})
     if cid == "telemetry":
         data["feeds"] = s.get("feeds", {})
     return dict(
@@ -153,15 +153,21 @@ def answer(s, message):
     """Local, deterministic read-only questions. No tool execution or implied model."""
     q = message[:2048].lower()
     t = s["tables"]
-    if (
-        re.search(
-            r"\b(configure|reload|restart|erase|change|delete|shut|disable|enable|apply|set|remove)\b", q
-        )
-        and not re.search(r"\b(?:what (?:will )?change|did .* change|last change|has .* changed|what has changed)\b",q)
+    if re.search(
+        r"\b(configure|reload|restart|erase|change|delete|shut|disable|enable|apply|set|remove)\b", q
+    ) and not re.search(
+        r"\b(?:what (?:will )?change|did .* change|last change|has .* changed|what has changed)\b", q
     ):
         return "No commands were sent. In Changes, select a resource and review the live baseline and proposed commands. Applying it requires separate approval and fresh switch authentication."
     if s["state"] in ("unavailable", "stale"):
-        return summary(s)
+        from .federation import member_answer
+
+        detail = (
+            member_answer(s, q)
+            if re.search(r"\b(incident|incidents|watch|parent|alerts|recovery)\b", q)
+            else None
+        )
+        return summary(s) + ("\n" + detail if detail else "")
     prefix = f"**{t.get('host', 'Switch')} · {s['age']}s old · {s['state']}**\n\n"
     from .federation import member_answer
 
@@ -210,7 +216,7 @@ def answer(s, message):
     if c["errors"]:
         lines.append("Unreadable: " + ", ".join(c["errors"]))
     if cid == "runtime":
-        lines.extend(f"- {key} · {val}" for key,val in s.get("runtime",{}).items() if val is not None)
+        lines.extend(f"- {key} · {val}" for key, val in s.get("runtime", {}).items() if val is not None)
     if cid == "evpn":
         peers = t.get("evpn", [])
         if peers:
@@ -312,11 +318,11 @@ def local_turn(s, message, recent):
                 previous,
             )
             if x:
-                addresses=list(dict.fromkeys(IP.findall(previous)))
+                addresses = list(dict.fromkeys(IP.findall(previous)))
                 reference = " to ".join(addresses[:2]) if addresses else x.group()
-                selected=VRF.search(previous)
+                selected = VRF.search(previous)
                 if selected and not VRF.search(question):
-                    reference+= " VRF "+selected[1].rstrip(".")
+                    reference += " VRF " + selected[1].rstrip(".")
             elif not focus(question) and focus(previous):
                 reference = CARDS[focus(previous)][0]
     if reference:

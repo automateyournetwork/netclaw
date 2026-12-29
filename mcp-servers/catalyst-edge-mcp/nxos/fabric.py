@@ -108,8 +108,8 @@ def enrich(t):
     svis = {r["interface"]: r for r in t.get("interface", []) if r["interface"].startswith("Vlan")}
     segments = {r["binding"]: r for r in t.get("vni", []) if r["type"] == "L2"}
     l3 = {r["binding"]: r["vni"] for r in t.get("vni", []) if r["type"] == "L3"}
-    by_interface = {r["interface"]:r.get("vrf") for r in t.get("interface", [])}
-    for protocol in ("hsrp","vrrp"):
+    by_interface = {r["interface"]: r.get("vrf") for r in t.get("interface", [])}
+    for protocol in ("hsrp", "vrrp"):
         for row in t.get(protocol, []):
             row["vrf"] = row.get("vrf") or by_interface.get(row["interface"])
     anycast = set(t.get("anycast", []))
@@ -311,22 +311,50 @@ def findings(t, errors, intent):
     for row in t.get("ospf", []):
         if row["mtu"] and row["mtu"] < intent.get("underlay_mtu", 0):
             issue("underlay", row["interface"] + " MTU below design", str(row["mtu"]) + " bytes")
-    if t.get("clock",{}).get("synchronized") is False:
-        issue("time","No confirmed clock synchronization","Check the configured NTP peer before correlating times across devices.")
+    if t.get("clock", {}).get("synchronized") is False:
+        issue(
+            "time",
+            "No confirmed clock synchronization",
+            "Check the configured NTP peer before correlating times across devices.",
+        )
     if "copp" in t and t["copp"].get("policy") is None:
-        issue("controlplane","No attached CoPP policy reported","Review the platform and intended control-plane policy. No drop rate can be inferred.","info")
-    for row in t.get("storm",[]):
-        if row.get("drops",0)>0:
-            issue("stability","Storm-control discards on "+row["interface"],str(row["drops"])+" cumulative discards. Check for increases.")
-    for row in t.get("modules",[]):
-        if row["state"].lower() not in ("ok","active","standby"):
-            issue("hardware","Check module "+row["slot"],row["model"]+" reports "+row["state"],"critical")
-    for row in t.get("environment",{}).get("temperatures",[]):
-        if row["celsius"]>=row["minor"]:
-            issue("hardware",row["sensor"]+" temperature",str(row["celsius"])+" °C, compare with module thresholds.","critical" if row["celsius"]>=row["major"] else "warning")
-    for row in t.get("tree",[]):
-        if row["state"] in ("BLK","BLKN","BKN","BKN*","ALT"):
-            issue("tree","Non-forwarding STP port "+str(row["port"]),"VLAN "+row["vlan"]+" · "+row["state"]+". Check the expected role.","info")
+        issue(
+            "controlplane",
+            "No attached CoPP policy reported",
+            "Review the platform and intended control-plane policy. No drop rate can be inferred.",
+            "info",
+        )
+    for row in t.get("storm", []):
+        if row.get("drops", 0) > 0:
+            issue(
+                "stability",
+                "Storm-control discards on " + row["interface"],
+                str(row["drops"]) + " cumulative discards. Check for increases.",
+            )
+    for row in t.get("modules", []):
+        if row["state"].lower() not in ("ok", "active", "standby"):
+            issue(
+                "hardware",
+                "Check module " + row["slot"],
+                row["model"] + " reports " + row["state"],
+                "critical",
+            )
+    for row in t.get("environment", {}).get("temperatures", []):
+        if row["celsius"] >= row["minor"]:
+            issue(
+                "hardware",
+                row["sensor"] + " temperature",
+                str(row["celsius"]) + " °C, compare with module thresholds.",
+                "critical" if row["celsius"] >= row["major"] else "warning",
+            )
+    for row in t.get("tree", []):
+        if row["state"] in ("BLK", "BLKN", "BKN", "BKN*", "ALT"):
+            issue(
+                "tree",
+                "Non-forwarding STP port " + str(row["port"]),
+                "VLAN " + row["vlan"] + " · " + row["state"] + ". Check the expected role.",
+                "info",
+            )
     return sorted(result, key=lambda r: {"critical": 0, "warning": 1, "info": 2}[r["severity"]])[:80]
 
 
@@ -380,7 +408,7 @@ def unavailable(reason):
         changes=[],
         history=[],
         findings=[dict(card="system", title="Switch data unavailable", severity="warning", detail=reason)],
-        cards=cards({}, dict.fromkeys({**COMMANDS,**EXTRA_READS}, "unavailable"), []),
+        cards=cards({}, dict.fromkeys({**COMMANDS, **EXTRA_READS}, "unavailable"), []),
         errors={"snapshot": reason},
         disabled=[],
     )
@@ -418,7 +446,7 @@ class Fabric:
             if self.sample and bundle["finished"] < self.sample["finished"]:
                 return unavailable("Older snapshot rejected")
             enrich(tables)
-            additional, optional_errors=operations(bundle)
+            additional, optional_errors = operations(bundle)
             tables.update(additional)
             issues = findings(tables, errors, self.intent)
             self.sample = dict(
@@ -430,7 +458,7 @@ class Fabric:
                 errors=errors,
                 disabled=disabled,
                 optional_errors=optional_errors,
-                cards=cards(tables, {**errors,**optional_errors}, disabled),
+                cards=cards(tables, {**errors, **optional_errors}, disabled),
                 findings=issues,
             )
             self.signature = signature
@@ -506,7 +534,9 @@ class Fabric:
                 at=s["finished"],
                 cpu=t.get("resources", {}).get("cpu"),
                 memory=t.get("resources", {}).get("memory"),
-                hottest=max((r["celsius"] for r in t.get("environment",{}).get("temperatures",[])),default=None),
+                hottest=max(
+                    (r["celsius"] for r in t.get("environment", {}).get("temperatures", [])), default=None
+                ),
                 endpoints=len(t["l2"]) if "l2" in t else None,
                 up=sum(r["state"].lower() == "up" for r in t["vni"]) if "vni" in t else None,
             )

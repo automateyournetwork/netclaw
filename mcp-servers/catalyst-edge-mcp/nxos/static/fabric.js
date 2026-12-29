@@ -28,7 +28,20 @@ const pages = {
   evidence: ['≡', 'Evidence'],
 };
 const viewFor = {
-  ...Object.fromEntries(['time','hardware','physical','identity','controlplane','qos','stability','tree','ipv6','runtime'].map(k=>[k,'operations'])),
+  ...Object.fromEntries(
+    [
+      'time',
+      'hardware',
+      'physical',
+      'identity',
+      'controlplane',
+      'qos',
+      'stability',
+      'tree',
+      'ipv6',
+      'runtime',
+    ].map((k) => [k, 'operations']),
+  ),
   agents: 'agents',
   netbox: 'members',
   pyats: 'members',
@@ -663,7 +676,9 @@ function availability() {
         group: 'Group',
         state,
         priority: 'Priority',
-        vrf: 'VRF', vip: 'Virtual IP', addresses: 'Advertised addresses',
+        vrf: 'VRF',
+        vip: 'Virtual IP',
+        addresses: 'Advertised addresses',
       }),
     ) +
     panel(
@@ -783,7 +798,13 @@ const views = {
   agents,
   members,
   security: () => securityCards(),
-  overview: () => map() + system() + findings() + agentStatus() + panel('evpn', sessions('evpn'), true),
+  overview: () =>
+    map() +
+    system() +
+    findings() +
+    incidentPanel(true) +
+    agentStatus() +
+    panel('evpn', sessions('evpn'), true),
   map: () =>
     map() + neighbors() + tunnels() + endpoints() + (location.pathname.endsWith('/viz') ? telemetry() : ''),
   routing,
@@ -816,7 +837,7 @@ function render() {
     .filter(Boolean)
     .join(' · ');
   $('profile').textContent =
-    (sample.user || 'Viewer') + ' · ' + (sample.role === 'approver' ? 'Approver' : 'Read-only') + ' · 2.2.7';
+    (sample.user || 'Viewer') + ' · ' + (sample.role === 'approver' ? 'Approver' : 'Read-only') + ' · 2.2.8';
   const scopes = ['', ...(t.nxvrf || []).filter((r) => r.vni || r.name === 'default').map((r) => r.name)];
   if (!scopes.includes(vrf)) vrf = '';
   $('scope').innerHTML = scopes
@@ -907,13 +928,10 @@ document.addEventListener('click', async (e) => {
   }
   if (ask) {
     const item = sample.cards.find((c) => c.id === ask);
-    askInChat(
-      'Explain ' + (item?.title || ask) + ' on this switch. What needs attention?',
-    );
-
+    askInChat('Explain ' + (item?.title || ask) + ' on this switch. What needs attention?');
   }
   if (lookup) {
-    const scopeRows=rows=>vrf?rows.filter(r=>r.vrf===vrf):rows;
+    const scopeRows = (rows) => (vrf ? rows.filter((r) => r.vrf === vrf) : rows);
     const eps = scopeRows(t.l2 || []).filter((r) => [r.ip, r.mac, r.vni, r.l3vni, r.hop].includes(lookup));
     const paths = scopeRows(t.vroutes || []).filter(
       (r) => r.hop === lookup || r.prefix === lookup + '/32' || r.vni === lookup,
@@ -922,7 +940,7 @@ document.addEventListener('click', async (e) => {
       (v) => v.vni === lookup || v.gateway === lookup || eps.some((r) => r.vni === v.vni),
     );
     openDetail(
-      `<h2>${esc(lookup)}</h2>${subtitle('Segments')}${table(seg, { vni: 'VNI', vrf: 'VRF', binding: 'Binding', gateway: 'SVI', state }, { all: true })}${subtitle('Endpoint bindings')}${table(eps, {vrf:'VRF', ip: 'IP', mac: 'MAC', port: 'Port', location: 'Location' }, { all: true })}${subtitle('Exact host routes and matching next hops')}${table(paths, { vrf: 'VRF', prefix: 'Prefix', hop: 'Next hop', interface: 'Port' }, { all: true })}`,
+      `<h2>${esc(lookup)}</h2>${subtitle('Segments')}${table(seg, { vni: 'VNI', vrf: 'VRF', binding: 'Binding', gateway: 'SVI', state }, { all: true })}${subtitle('Endpoint bindings')}${table(eps, { vrf: 'VRF', ip: 'IP', mac: 'MAC', port: 'Port', location: 'Location' }, { all: true })}${subtitle('Exact host routes and matching next hops')}${table(paths, { vrf: 'VRF', prefix: 'Prefix', hop: 'Next hop', interface: 'Port' }, { all: true })}`,
     );
   }
 });
@@ -1304,7 +1322,11 @@ function agents() {
   } else
     body +=
       '<p class="empty">Run a comparison for paired evidence, affected switches and the next investigation step.</p>';
-  return identity + panel('compare', body, true, 'Fabric comparison', agentActions('compare', can));
+  return (
+    identity +
+    incidentPanel() +
+    panel('compare', body, true, 'Fabric comparison', agentActions('compare', can))
+  );
 }
 function checkInfo(row, r) {
   if (!r) return '<p class="empty">No task result yet.</p>';
@@ -1456,7 +1478,6 @@ document.addEventListener('click', async (e) => {
         ? 'Compare both switches. What should I check first?'
         : 'Explain the latest ' + agentNames[question] + ' member result.',
     );
-
   }
   if (run === 'all') {
     if (checking.size) return;
@@ -1490,84 +1511,286 @@ document.addEventListener('click', async (e) => {
 
 function askInChat(text) {
   try {
-    sessionStorage.setItem('nexus.draft.' + sample.scope, JSON.stringify({at:Date.now(),text}));
-  } catch { /* Chat remains accessible when storage is blocked. */ }
+    sessionStorage.setItem('nexus.draft.' + sample.scope, JSON.stringify({ at: Date.now(), text }));
+  } catch {
+    /* Chat remains accessible when storage is blocked. */
+  }
   location.assign('/chat');
 }
 
-function trendPlot(key,label,unit,max) {
-  const points=(sample.history||[]).filter(x=>Number.isFinite(x[key]) && Number.isFinite(x.at));
-  if(!points.length)return `<div class="mini-plot"><b>${esc(label)}</b><span>No samples</span></div>`;
-  const last=points[points.length-1], earliest=points[0], span=Math.max(1,last.at-earliest.at);
-  const ceiling=max||Math.max(1,...points.map(x=>x[key]));
-  let previous, dots="";
-  const path=points.map((item,i)=>{
-    const gap=i===0||item.at-previous>150;
-    previous=item.at;
-    const x=((item.at-earliest.at)/span*278+1).toFixed(1),y=(57-54*item[key]/ceiling).toFixed(1);
-    if(gap||i===points.length-1)dots+='<circle cx="'+x+'" cy="'+y+'" r="1.6" fill="currentColor"/>';
-    return (gap?'M':'L')+x+' '+y;
-  }).join(' ');
+function trendPlot(key, label, unit, max) {
+  const points = (sample.history || []).filter((x) => Number.isFinite(x[key]) && Number.isFinite(x.at));
+  if (!points.length) return `<div class="mini-plot"><b>${esc(label)}</b><span>No samples</span></div>`;
+  const last = points[points.length - 1],
+    earliest = points[0],
+    span = Math.max(1, last.at - earliest.at);
+  const ceiling = max || Math.max(1, ...points.map((x) => x[key]));
+  let previous,
+    dots = '';
+  const path = points
+    .map((item, i) => {
+      const gap = i === 0 || item.at - previous > 150;
+      previous = item.at;
+      const x = (((item.at - earliest.at) / span) * 278 + 1).toFixed(1),
+        y = (57 - (54 * item[key]) / ceiling).toFixed(1);
+      if (gap || i === points.length - 1)
+        dots += '<circle cx="' + x + '" cy="' + y + '" r="1.6" fill="currentColor"/>';
+      return (gap ? 'M' : 'L') + x + ' ' + y;
+    })
+    .join(' ');
   return `<div class="mini-plot"><b>${esc(label)}</b><strong>${esc(last[key])}${esc(unit)}</strong>
-    ${points.length>1?`<svg viewBox="0 0 280 60" preserveAspectRatio="none" role="img" aria-label="${esc(label)} history">
-    <path d="M0 57 H280 M0 30 H280 M0 3 H280" class="ruler"/><path class="series" d="${path}"/>${dots}</svg>`:'<span>Waiting for another sample</span>'}
+    ${
+      points.length > 1
+        ? `<svg viewBox="0 0 280 60" preserveAspectRatio="none" role="img" aria-label="${esc(label)} history">
+    <path d="M0 57 H280 M0 30 H280 M0 3 H280" class="ruler"/><path class="series" d="${path}"/>${dots}</svg>`
+        : '<span>Waiting for another sample</span>'
+    }
     <span>${esc(when(earliest.at))} – ${esc(when(last.at))} · ${points.length} reads</span></div>`;
 }
-function operations(){
+function operations() {
   const runtime = sample.runtime || {};
-  const mem=v=>v==null?'Unknown':v+' MiB';
-  const clock=t.clock||{},zone=t.environment||{},license=t.license||{};
-  const optic=t.optics||[], counters=t.counters||{};
-  const active = new Set((t.links||[]).filter(v=>v.state==='connected').map(r=>r.interface));
-  const ports=optic.filter(r=>active.has(r.interface)||r.status==='present').map(r=>({...r,
-    fcs:counters[r.interface]?.['FCS-Err'],drops:counters[r.interface]?.OutDiscards
-  }));
-  const hot=(t.storm||[]).filter(r=>r.drops>0||active.has(r.interface));
-  const selected=t.ntp?.find(r=>r.selected);
-  const sync=clock.synchronized===false?'Unconfirmed · check time source':selected?'Selected peer '+selected.peer:'No verified association';
-  const apps=panel('runtime',kv({'Container memory':mem(runtime.used_mib),'Container limit':mem(runtime.limit_mib),'Process uptime':age(runtime.uptime_s),'Mode':runtime.mode,'Collector duration':sample.duration?sample.duration+'s':null,'Evidence age':age(sample.age),'Retained observations':sample.history?.length})+
-     '<p class="pad">The switch and this application have separate memory budgets.</p>');
-  const trends=panel('trends','<div class="trends">'+trendPlot('cpu','Switch CPU','%',100)+trendPlot('memory','Switch memory','%',100)+trendPlot('endpoints','Endpoint bindings','')+trendPlot('hottest','Hottest sensor',' °C')+'</div>',true,'Recent measurements',jump('changes','Inspect samples'));
-  const hardware=panel('hardware',table(t.modules||[],{slot:'Slot',model:'Model',ports:'Ports',state})+
-    subtitle('Environment')+kv({'Fan readings':zone.fans?.length,'Power readings':zone.power?.length,'Temperature sensors':zone.temperatures?.length})+
-    table(zone.temperatures||[],{module:'Module',sensor:'Sensor',celsius:'°C',minor:'Minor °C',major:'Major °C',state},{empty:'No temperature readings provided.'})+
-    (zone.fans?.length?table(zone.fans,{name:'Fan',state}):'')+(zone.power?.length?table(zone.power,{name:'Supply',state}):''));
-  const optics=panel('physical',table(ports,{interface:'Port',status:'Transceiver',fcs:'FCS errors',drops:'Output discards'},{empty:'No active optics readings.'})+
-    '<p class="pad">Connected ports and installed optics. Counters are cumulative.</p>');
-  const tree=panel('tree',table(t.tree||[],{vlan:'VLAN',root:'Root bridge',local:['Location',r=>r.local==null?'Unknown':r.local?'This switch':'Remote'],port:'Port',role:'Role',state,cost:'Cost'},{empty:'No per-VLAN role information.'}),true);
-  const stability=panel('stability',table(hot,{interface:'Port',drops:'Suppressed frames',action:'Action'},{empty:'No storm-control readings.'})+'<p class="pad">Connected ports and any port with cumulative storm-control discards.</p>');
-  const time=panel('time',kv({'Switch clock':clock.display,'Reported source':clock.source,'Synchronization':sync})+table(t.ntp||[],{peer:'NTP peer',selected:['Selected',r=>r.selected?'Yes':'No']},{empty:'No NTP associations reported.'}));
-  const policy=panel('controlplane',kv({'Attached CoPP policy': t.copp ? t.copp.policy??'None reported':'Unknown','Class drops':'No measured counters'})+'<p class="pad">Confirm the intended policy before diagnosing a control-plane drop.</p>');
-  const qos=panel('qos',table(t.qos||[],{policy:'Policy',name:'Class',group:'Group',mtu:'MTU'},{empty:'No class bindings reported.'})+'<p class="pad">Network policy values. Hardware queue utilization is unavailable.</p>');
-  const access=panel('identity',kv({'Default login':t.aaa?.default,'Console login':t.aaa?.console,'SSH':t.ssh?'Version '+t.ssh.version+' · '+t.ssh.state:'Unknown','License authorization':license.authorization})+table(license.packages||[],{package:'Package',state},{empty:'No license usage records.'}));
-  const ipv6=panel('ipv6',table(rows('ipv6'),{vrf:'VRF',interface:'Port',address:'Address',state},{empty:'No IPv6 interface addresses reported.'})+table(rows('routes6'),{vrf:'VRF',prefix:'IPv6 route'},{empty:'No IPv6 prefixes reported.'}));
-  return trends+apps+time+hardware+optics+policy+qos+access+stability+tree+ipv6;
+  const mem = (v) => (v == null ? 'Unknown' : v + ' MiB');
+  const clock = t.clock || {},
+    zone = t.environment || {},
+    license = t.license || {};
+  const optic = t.optics || [],
+    counters = t.counters || {};
+  const active = new Set((t.links || []).filter((v) => v.state === 'connected').map((r) => r.interface));
+  const ports = optic
+    .filter((r) => active.has(r.interface) || r.status === 'present')
+    .map((r) => ({
+      ...r,
+      fcs: counters[r.interface]?.['FCS-Err'],
+      drops: counters[r.interface]?.OutDiscards,
+    }));
+  const hot = (t.storm || []).filter((r) => r.drops > 0 || active.has(r.interface));
+  const selected = t.ntp?.find((r) => r.selected);
+  const sync =
+    clock.synchronized === false
+      ? 'Unconfirmed · check time source'
+      : selected
+        ? 'Selected peer ' + selected.peer
+        : 'No verified association';
+  const apps = panel(
+    'runtime',
+    kv({
+      'Container memory': mem(runtime.used_mib),
+      'Container limit': mem(runtime.limit_mib),
+      'Process uptime': age(runtime.uptime_s),
+      Mode: runtime.mode,
+      'Collector duration': sample.duration ? sample.duration + 's' : null,
+      'Evidence age': age(sample.age),
+      'Retained observations': sample.history?.length,
+    }) + '<p class="pad">The switch and this application have separate memory budgets.</p>',
+  );
+  const trends = panel(
+    'trends',
+    '<div class="trends">' +
+      trendPlot('cpu', 'Switch CPU', '%', 100) +
+      trendPlot('memory', 'Switch memory', '%', 100) +
+      trendPlot('endpoints', 'Endpoint bindings', '') +
+      trendPlot('hottest', 'Hottest sensor', ' °C') +
+      '</div>',
+    true,
+    'Recent measurements',
+    jump('changes', 'Inspect samples'),
+  );
+  const hardware = panel(
+    'hardware',
+    table(t.modules || [], { slot: 'Slot', model: 'Model', ports: 'Ports', state }) +
+      subtitle('Environment') +
+      kv({
+        'Fan readings': zone.fans?.length,
+        'Power readings': zone.power?.length,
+        'Temperature sensors': zone.temperatures?.length,
+      }) +
+      table(
+        zone.temperatures || [],
+        { module: 'Module', sensor: 'Sensor', celsius: '°C', minor: 'Minor °C', major: 'Major °C', state },
+        { empty: 'No temperature readings provided.' },
+      ) +
+      (zone.fans?.length ? table(zone.fans, { name: 'Fan', state }) : '') +
+      (zone.power?.length ? table(zone.power, { name: 'Supply', state }) : ''),
+  );
+  const optics = panel(
+    'physical',
+    table(
+      ports,
+      { interface: 'Port', status: 'Transceiver', fcs: 'FCS errors', drops: 'Output discards' },
+      { empty: 'No active optics readings.' },
+    ) + '<p class="pad">Connected ports and installed optics. Counters are cumulative.</p>',
+  );
+  const tree = panel(
+    'tree',
+    table(
+      t.tree || [],
+      {
+        vlan: 'VLAN',
+        root: 'Root bridge',
+        local: ['Location', (r) => (r.local == null ? 'Unknown' : r.local ? 'This switch' : 'Remote')],
+        port: 'Port',
+        role: 'Role',
+        state,
+        cost: 'Cost',
+      },
+      { empty: 'No per-VLAN role information.' },
+    ),
+    true,
+  );
+  const stability = panel(
+    'stability',
+    table(
+      hot,
+      { interface: 'Port', drops: 'Suppressed frames', action: 'Action' },
+      { empty: 'No storm-control readings.' },
+    ) + '<p class="pad">Connected ports and any port with cumulative storm-control discards.</p>',
+  );
+  const time = panel(
+    'time',
+    kv({ 'Switch clock': clock.display, 'Reported source': clock.source, Synchronization: sync }) +
+      table(
+        t.ntp || [],
+        { peer: 'NTP peer', selected: ['Selected', (r) => (r.selected ? 'Yes' : 'No')] },
+        { empty: 'No NTP associations reported.' },
+      ),
+  );
+  const policy = panel(
+    'controlplane',
+    kv({
+      'Attached CoPP policy': t.copp ? (t.copp.policy ?? 'None reported') : 'Unknown',
+      'Class drops': 'No measured counters',
+    }) + '<p class="pad">Confirm the intended policy before diagnosing a control-plane drop.</p>',
+  );
+  const qos = panel(
+    'qos',
+    table(
+      t.qos || [],
+      { policy: 'Policy', name: 'Class', group: 'Group', mtu: 'MTU' },
+      { empty: 'No class bindings reported.' },
+    ) + '<p class="pad">Network policy values. Hardware queue utilization is unavailable.</p>',
+  );
+  const access = panel(
+    'identity',
+    kv({
+      'Default login': t.aaa?.default,
+      'Console login': t.aaa?.console,
+      SSH: t.ssh ? 'Version ' + t.ssh.version + ' · ' + t.ssh.state : 'Unknown',
+      'License authorization': license.authorization,
+    }) + table(license.packages || [], { package: 'Package', state }, { empty: 'No license usage records.' }),
+  );
+  const ipv6 = panel(
+    'ipv6',
+    table(
+      rows('ipv6'),
+      { vrf: 'VRF', interface: 'Port', address: 'Address', state },
+      { empty: 'No IPv6 interface addresses reported.' },
+    ) + table(rows('routes6'), { vrf: 'VRF', prefix: 'IPv6 route' }, { empty: 'No IPv6 prefixes reported.' }),
+  );
+  return trends + apps + time + hardware + optics + policy + qos + access + stability + tree + ipv6;
 }
 
 function eventTable(events) {
- return table(events,{received_at:['Received',r=>esc(new Date(r.received_at*1000).toLocaleString())],source_feed:'Feed',severity_name:['Severity',r=>chip(r.severity_name,r.severity<=3?'critical':r.severity===4?'warning':'')],component:'Component',message:'Message'},{all:true,empty:'No retained events match these filters.'});
+  return table(
+    events,
+    {
+      received_at: ['Received', (r) => esc(new Date(r.received_at * 1000).toLocaleString())],
+      source_feed: 'Feed',
+      severity_name: [
+        'Severity',
+        (r) => chip(r.severity_name, r.severity <= 3 ? 'critical' : r.severity === 4 ? 'warning' : ''),
+      ],
+      component: 'Component',
+      message: 'Message',
+    },
+    { all: true, empty: 'No retained events match these filters.' },
+  );
 }
-function eventDetails(){
- const stats=sample.event_stats||{};
- openDetail(`<h2>Device event history</h2>
+function eventDetails() {
+  const stats = sample.event_stats || {};
+  openDetail(`<h2>Device event history</h2>
    <p>${esc(stats.stored)} retained · ${esc(stats.shed_count)} shed · ${esc(stats.trimmed)} trimmed</p>
    <form id="event-search" class="filters"><label>Text<input name="q" type="search" maxlength="120" placeholder="Message contains…"></label>
    <label>Severity<select name="severity"><option value="7">All severities</option><option value="5">Notice or higher</option><option value="4">Warning or higher</option><option value="3">Error or higher</option><option value="2">Critical or higher</option></select></label>
    <label>Window<select name="seconds"><option value="86400">24 hours</option><option value="3600">1 hour</option><option value="900">15 minutes</option></select></label>
    <button class="primary">Search</button></form>
-   <p id="event-status" role="status">Recent events</p><section id="event-results">${eventTable(sample.events||[])}</section>`);
- const form=$('event-search'), status=$('event-status'), results=$('event-results');
- form.onsubmit=async e=>{
-   e.preventDefault();
-   const b=form.querySelector('button');
-   b.disabled=true; status.textContent='Reading retained events…';
-   try{
-    const query=new URLSearchParams(new FormData(form));
-    const match=await get('/edge/api/timeline?'+query);
-    results.innerHTML=eventTable(match.events);
-    status.textContent=match.events.length===200?'Newest 200 results. Narrow the filters for older events.':match.events.length+' results';
-   }catch{results.textContent='';status.textContent='Could not refresh the event history.'}
-   finally{b.disabled=false}
- };
+   <p id="event-status" role="status">Recent events</p><section id="event-results">${eventTable(sample.events || [])}</section>`);
+  const form = $('event-search'),
+    status = $('event-status'),
+    results = $('event-results');
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = form.querySelector('button');
+    b.disabled = true;
+    status.textContent = 'Reading retained events…';
+    try {
+      const query = new URLSearchParams(new FormData(form));
+      const match = await get('/edge/api/timeline?' + query);
+      results.innerHTML = eventTable(match.events);
+      status.textContent =
+        match.events.length === 200
+          ? 'Newest 200 results. Narrow the filters for older events.'
+          : match.events.length + ' results';
+    } catch {
+      results.textContent = '';
+      status.textContent = 'Could not refresh the event history.';
+    } finally {
+      b.disabled = false;
+    }
+  };
 }
-document.addEventListener('click',e=>{if(e.target.closest('[data-event-history]'))eventDetails()});
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-event-history]')) eventDetails();
+});
+
+function incidentPanel(compact = false) {
+  const j = sample.federation?.incidents;
+  if (!j?.enabled)
+    return compact
+      ? ''
+      : panel(
+          'incidents',
+          '<p class="empty">Continuous incident observation is unavailable on this agent.</p>',
+          true,
+          'Incident watch',
+        );
+  const receipts = j.delivery || {},
+    remote = j.remote,
+    active = j.active || [];
+  const receipt = (name, row) =>
+    `<div class="delivery"><span>${esc(pretty(name))}</span>${chip(row.state, row.state === 'acknowledged' ? 'good' : 'warning')}<small>${row.state === 'acknowledged' ? 'Inventory ' + esc(row.version) + ' · ' + esc(when(row.at)) : 'No current receipt'}</small></div>`;
+  const badge = chip(
+    j.available ? active.length + ' open' : 'Unavailable',
+    !j.available || active.length ? 'warning' : 'good',
+  );
+  let text = j.available
+    ? ''
+    : '<div class="alert">Incident watch is unavailable. Treat the retained evidence as historical.</div>';
+  text +=
+    '<div class="deliveries">' +
+    Object.entries(receipts)
+      .map(([k, r]) => receipt(k, r))
+      .join('') +
+    '</div>';
+  if (remote) {
+    const tags = remote.conditions.map((t) => esc(t.topic) + ' · ' + esc(t.phase)).join(', ');
+    text += `<p class="pad">${chip(remote.status, remote.status === 'green' ? 'good' : remote.status === 'red' ? 'critical' : 'warning')} <strong>${esc(sample.federation.device || 'Peer')} reported ${esc(remote.open)} open</strong> · ${esc(remote.uncertain)} uncertain · ${esc(when(remote.at))}${tags ? ' · ' + tags : ''}</p>`;
+  } else text += '<p class="pad">Waiting for current, verified peer health.</p>';
+  const detail = (row) =>
+    `<div class="incident"><div>${chip(row.phase, row.phase === 'resolved' ? 'good' : row.severity === 'critical' ? 'critical' : 'warning')} <strong>${esc(row.title)}</strong> · ${esc(row.scope)} · ${esc(when(row.closed || row.last))}${row.stale ? ' · Historical evidence' : ''}${row.corroborated ? ' · Both switches affected' : ''}</div><p>${esc(row.detail)}</p><p>${esc(row.why)}</p><p><b>Next check</b> · ${esc(row.next)}</p></div>`;
+  if (active.length)
+    text += active
+      .slice(0, compact ? 1 : active.length)
+      .map(detail)
+      .join('');
+  else if (j.available) text += '<p class="pad">No open conditions in the monitored evidence.</p>';
+  if (compact)
+    text += '<div class="agent-foot">' + jump('agents', 'Review incidents and delivery') + '</div>';
+  else {
+    const last = j.pair;
+    if (last)
+      text += `<div class="agent-foot">${chip(last.stale ? 'Historical' : 'Last paired read', last.stale ? 'warning' : 'good')} ${esc(when(last.at))} · ${esc(last.counts.aligned)} aligned · ${esc(last.counts.fault)} faults · ${esc(last.counts.drift)} differences · ${esc(last.counts.unknown)} unknown</div>`;
+    text += `<p class="pad">${esc(j.attempts)} of ${esc(j.limit)} automatic reads in the past day. Two distinct clean observations are required for recovery. A receipt confirms delivery to the agent. Human review and configuration changes are separate.</p>`;
+    if (j.history?.length) text += subtitle('Recent recoveries') + j.history.slice(0, 6).map(detail).join('');
+  }
+  return panel('incidents', text, true, 'Incident watch', badge);
+}

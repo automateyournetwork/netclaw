@@ -10,13 +10,15 @@
   document.body.append(el);
   let draft;
   try {
-    const key='nexus.draft.' + document.currentScript.dataset.scope;
-    const saved=JSON.parse(sessionStorage.getItem(key));
+    const key = 'nexus.draft.' + document.currentScript.dataset.scope;
+    const saved = JSON.parse(sessionStorage.getItem(key));
     sessionStorage.removeItem(key);
-    const age=Date.now()-saved?.at;
-    if (!(age>=0 && age<=60000) || typeof saved?.text !== 'string') return;
-    draft=saved.text;
-  } catch { return; }
+    const age = Date.now() - saved?.at;
+    if (!(age >= 0 && age <= 60000) || typeof saved?.text !== 'string') return;
+    draft = saved.text;
+  } catch {
+    return;
+  }
   let tries = 50;
   const timer = setInterval(() => {
     const box = document.querySelector('#standard-chat-message,textarea');

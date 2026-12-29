@@ -44,7 +44,7 @@ def build_nexus(rt, sess, login, logout, token):
     def snapshot():
         s = rt.nexus.view()
         s["feeds"] = management.status()
-        s["runtime"]=dict(container_usage(),uptime_s=max(0,int(time.time()-rt.started)),mode=rt.mode)
+        s["runtime"] = dict(container_usage(), uptime_s=max(0, int(time.time() - rt.started)), mode=rt.mode)
         s["chat"] = rt.nexus_chat
         s["federation"] = federation.view()
         s["cards"] = [
@@ -118,7 +118,15 @@ def build_nexus(rt, sess, login, logout, token):
 
     async def asset(req):
         name = req.path_params["name"]
-        if name not in ("fabric.css", "fabric.js", "layout.js", "chat.js", "chat.css", "login.js", "icon.svg"):
+        if name not in (
+            "fabric.css",
+            "fabric.js",
+            "layout.js",
+            "chat.js",
+            "chat.css",
+            "login.js",
+            "icon.svg",
+        ):
             return j({"ok": False}, 404)
         return FileResponse(STATIC / name, headers=HEADERS)
 
@@ -127,7 +135,7 @@ def build_nexus(rt, sess, login, logout, token):
         return j(
             dict(
                 ok=True,
-                version="2.2.7",
+                version="2.2.8",
                 platform="nxos",
                 phase="ready",
                 mode=rt.mode,
@@ -169,8 +177,21 @@ def build_nexus(rt, sess, login, logout, token):
         )
 
     def public_events(events):
-        return [{k:e.get(k) for k in ("received_at","source_feed","severity","severity_name","component","message","trap_oid")}
-                for e in reversed(events)]
+        return [
+            {
+                k: e.get(k)
+                for k in (
+                    "received_at",
+                    "source_feed",
+                    "severity",
+                    "severity_name",
+                    "component",
+                    "message",
+                    "trap_oid",
+                )
+            }
+            for e in reversed(events)
+        ]
 
     async def api(req):
         who = sess(req)
@@ -186,7 +207,9 @@ def build_nexus(rt, sess, login, logout, token):
                     age=s["age"],
                     finished=s["finished"],
                     facts=facts(s),
-                    layers=visualization(s, rt.events.search(since=time.time()-3600,limit=500),time.time()),
+                    layers=visualization(
+                        s, rt.events.search(since=time.time() - 3600, limit=500), time.time()
+                    ),
                     history=s["history"],
                     feeds=s["feeds"],
                     federation={
@@ -214,15 +237,24 @@ def build_nexus(rt, sess, login, logout, token):
             return j(s["feeds"])
         if path.endswith("/timeline"):
             try:
-                level=int(req.query_params.get("severity","7"))
-                window=int(req.query_params.get("seconds","86400"))
-                text=req.query_params.get("q","")
-                if not 0<=level<=7 or not 60<=window<=86400 or len(text)>120:
+                level = int(req.query_params.get("severity", "7"))
+                window = int(req.query_params.get("seconds", "86400"))
+                text = req.query_params.get("q", "")
+                if not 0 <= level <= 7 or not 60 <= window <= 86400 or len(text) > 120:
                     raise ValueError
             except ValueError:
-                return j({"error":"Invalid event filter"},400)
-            selected=rt.events.search(text=text,min_severity=level,since=time.time()-window,limit=200)
-            return j({"changes":s["changes"],"history":s["history"],"events":public_events(selected),"stats":rt.events.stats()})
+                return j({"error": "Invalid event filter"}, 400)
+            selected = rt.events.search(
+                text=text, min_severity=level, since=time.time() - window, limit=200
+            )
+            return j(
+                {
+                    "changes": s["changes"],
+                    "history": s["history"],
+                    "events": public_events(selected),
+                    "stats": rt.events.stats(),
+                }
+            )
         if path.endswith("/explain"):
             cid = req.query_params.get("card", "")
             return j(card(s, cid), 200 if cid in CARDS else 404)

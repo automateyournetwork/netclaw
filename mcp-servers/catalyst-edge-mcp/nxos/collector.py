@@ -78,48 +78,69 @@ EXTRA_READS = {
     "routes6": "show ipv6 route vrf all",
 }
 
+
 def minimize(key, text):
     """At the source, keep only the public columns of administrative reads."""
-    if key=="modules":
-        return re.split(r"(?m)^\s*Mod\s+(?:Sw|MAC|Online|Status)\b",text,1)[0]
-    if key=="aaa":
-        out=[]
+    if key == "modules":
+        return re.split(r"(?m)^\s*Mod\s+(?:Sw|MAC|Online|Status)\b", text, 1)[0]
+    if key == "aaa":
+        out = []
         for line in text.splitlines():
-            found=re.match(r"^\s*(default|console)\s*:\s*(.+)",line,re.I)
+            found = re.match(r"^\s*(default|console)\s*:\s*(.+)", line, re.I)
             if found:
-                methods=[v.lower() for v in found[2].split() if v.lower() in {"group","local","none","radius","tacacs+"}]
-                out.append(found[1].lower()+": "+(" ".join(methods) or "unspecified"))
+                methods = [
+                    v.lower()
+                    for v in found[2].split()
+                    if v.lower() in {"group", "local", "none", "radius", "tacacs+"}
+                ]
+                out.append(found[1].lower() + ": " + (" ".join(methods) or "unspecified"))
         return "\n".join(out)
-    if key=="license":
-        return "\n".join(x.strip() for x in text.splitlines() if re.match(r"(?i)^\s*(?:License Authorization:|Status:\s+[\w -]+|\([\w.-]+\):)\s*$",x))
-    if key=="ssh":
-        return "\n".join(x.strip() for x in text.splitlines() if re.fullmatch(r"\s*ssh version [12] is (?:enabled|disabled)\s*",x,re.I))
-    if key=="optics":
-        return "\n".join(x.strip() for x in text.splitlines() if re.match(r"(?i)^\s*(?:(?:Eth(?:ernet)?)\d[\d/]*|transceiver is (?:not applicable|not present|present))\s*$",x))
+    if key == "license":
+        return "\n".join(
+            x.strip()
+            for x in text.splitlines()
+            if re.match(r"(?i)^\s*(?:License Authorization:|Status:\s+[\w -]+|\([\w.-]+\):)\s*$", x)
+        )
+    if key == "ssh":
+        return "\n".join(
+            x.strip()
+            for x in text.splitlines()
+            if re.fullmatch(r"\s*ssh version [12] is (?:enabled|disabled)\s*", x, re.I)
+        )
+    if key == "optics":
+        return "\n".join(
+            x.strip()
+            for x in text.splitlines()
+            if re.match(
+                r"(?i)^\s*(?:(?:Eth(?:ernet)?)\d[\d/]*|transceiver is (?:not applicable|not present|present))\s*$",
+                x,
+            )
+        )
     return text
 
 
 def supplemental(run, started, used):
-    out={"reads":{}, "errors":{}}
-    for key,cmd in EXTRA_READS.items():
-        if time.time()-started>55:
-            out["errors"][key]="cycle timeout"
+    out = {"reads": {}, "errors": {}}
+    for key, cmd in EXTRA_READS.items():
+        if time.time() - started > 55:
+            out["errors"][key] = "cycle timeout"
             continue
         try:
             raw, problem = run(cmd)
         except OSError:
             raw, problem = None, "unavailable"
         if problem or raw is None or CLI_ERROR.search(raw):
-            out["errors"][key]=problem or "rejected"
+            out["errors"][key] = problem or "rejected"
             continue
-        text=minimize(key,raw)
-        size=len(json.dumps(text))
-        if size>MAX_RESULT or used+size>MAX_FILE-16384:
-            out["errors"][key]="oversize"
+        text = minimize(key, raw)
+        size = len(json.dumps(text))
+        if size > MAX_RESULT or used + size > MAX_FILE - 16384:
+            out["errors"][key] = "oversize"
             continue
-        out["reads"][key]=text
-        used+=size
+        out["reads"][key] = text
+        used += size
     return out
+
 
 OPTIONAL = {
     "vpc": ("vpc",),
@@ -213,7 +234,7 @@ def sample(run=execute):
             known = features(text)
         bundle["reads"][key] = text
         used += size
-    bundle["supplemental"] = supplemental(run,bundle["started"],used)
+    bundle["supplemental"] = supplemental(run, bundle["started"], used)
     bundle["finished"] = time.time()
     return bundle
 

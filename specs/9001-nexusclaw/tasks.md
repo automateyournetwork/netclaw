@@ -30,25 +30,25 @@ Each checked item requires a recorded observation or passing test. Live, fixture
 
 **Goal** Existing agents detect and report supported incidents without a receiver. **Independent check** Isolated two-agent fault, lost evidence, repeat, recovery and denied delivery.
 
-- [ ] T014 [US2] Exercise uncertainty, deduplication, expiry and corroboration in `tests/nexus_edge/test_watch.py`.
-- [ ] T015 [US2] Implement durable, per-entity incident transitions and bounded follow-up reads in `nxos/watch.py` and `deploy/catalyst-edge/nexus/report.py`.
-- [ ] T016 [US2] Add per-recipient health publication, version-matched acknowledgements and denial tests in `mcp-servers/protocol-mcp/bgp/federation/` and `tests/nexus_edge/`.
-- [ ] T017 [US2] Show evidence, impact, recovery and actual parent delivery in existing dashboard, agents and chat surfaces in `nxos/`.
-- [ ] T018 [US2] Exercise isolated peers and record bounded fault, uncertainty and recovery evidence in `specs/9001-nexusclaw/verification.md`.
+- [x] T014 [US2] Exercise uncertainty, deduplication, expiry and corroboration in `tests/nexus_edge/test_watch.py`.
+- [x] T015 [US2] Implement durable, per-entity incident transitions and bounded follow-up reads in `nxos/watch.py` and `deploy/catalyst-edge/nexus/report.py`.
+- [x] T016 [US2] Add per-recipient health publication, version-matched acknowledgements and denial tests in `mcp-servers/protocol-mcp/bgp/federation/` and `tests/nexus_edge/`.
+- [x] T017 [US2] Show evidence, impact, recovery and actual parent delivery in existing dashboard, agents and chat surfaces in `nxos/`.
+- [x] T018 [US2] Exercise isolated peers and record bounded fault, uncertainty and recovery evidence in `specs/9001-nexusclaw/verification.md`.
 
 ## Phase 5 · US3 · Specialists and changes
 
 **Goal** Preserve least privilege and review. **Independent check** Test fresh, failed and revoked member responses and all approved resource transitions.
 
-- [ ] T019 [US3] Verify specialist contracts, invalidation and interpretations in `nxos/federation.py`, `deploy/catalyst-edge/nexus/` and `tests/nexus_edge/`.
-- [ ] T020 [P] [US3] Re-run bounded change, policy and denial checks in `tests/nexus_edge/test_nx_changes.py`. Verify the permitted loopback result against the existing pre-change and restored state.
+- [x] T019 [US3] Verify specialist contracts, invalidation and interpretations in `nxos/federation.py`, `deploy/catalyst-edge/nexus/` and `tests/nexus_edge/`.
+- [x] T020 [P] [US3] Re-run bounded change, policy and denial checks in `tests/nexus_edge/test_nx_changes.py`. Verify the permitted loopback result against the existing pre-change and restored state.
 - [ ] T021 [US3] Verify both sets of members, trust, feed receipts, on-demand reads and access boundaries in `specs/9001-nexusclaw/verification.md`.
 
 ## Phase 6 · US4 · Reproducible installation and proof
 
 **Goal** Assemble, deploy, inspect and document the release. **Independent check** Verify the clean package and both lab instances against external observations.
 
-- [ ] T022 [US4] Align `VERSION`, runtime version, browser assets, catalog, skill and environment references for 2.2.8. Validate catalog and registrations.
+- [x] T022 [US4] Align `VERSION`, runtime version, browser assets, catalog, skill and environment references for 2.2.8. Validate catalog and registrations.
 - [ ] T023 [US4] Implement a pinned-source kit, manifest, permission and preflight checks in `scripts/catalyst-edge/` and `deploy/catalyst-edge/nexus/`. Verify both image contents.
 - [ ] T024 [US4] Update the two approved on-switch software installations one at a time. Record rollback, sessions, parent receipts, peers and fabric health in `specs/9001-nexusclaw/verification.md`.
 - [ ] T025 [US4] Run the 100 network checks, 100 ordinary question assessments and 100 offline fault checks with builder-only tooling under `tests/nexus_edge/` and private captures. Preserve failures.

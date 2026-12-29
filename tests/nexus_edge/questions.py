@@ -3,6 +3,7 @@
 Each expected result is a relation or measured value, never an answer template.
 The switches do not load this file. Real addresses stay in the caller's input.
 """
+
 FABRIC_QUESTIONS = {
     "cdp": "Compare the port pairs advertised by CDP. Do both switches see the same cables?",
     "lldp": "Does LLDP agree on the parallel links at both ends? Compare the advertisements.",

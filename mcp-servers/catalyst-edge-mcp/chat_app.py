@@ -468,7 +468,7 @@ def build_routes(rt, sess, gateway_client=None):
             if not account:
                 return j({"error": "Sign in required"},401)
             return j({"kind": "openclaw", "role": "border", "label": "NexusClaw",
-                      "installationId": installation(account), "netclaw": {"version": "2.2.7"},
+                      "installationId": installation(account), "netclaw": {"version": "2.2.8"},
                       "capabilities": {"writes": False, "localFabricLookup": local, "attachments": not local, "modelSelection": False},
                       "readiness": {"ready": local or cfg0.configured, "executionVerified": False}})
         routes.append(Route("/api/runtime", nexus_runtime))

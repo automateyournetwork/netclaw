@@ -1,5 +1,9 @@
 # TOOLS.md — Local Infrastructure Notes
 
+## Edge on Nexus
+
+Use the [NexusClaw guide](docs/nexusclaw/README.md) for the independently deployed NX-OS profile. Each switch has its own evidence, browser session, agent and optional Risk members. Read `edge_status` and `edge_posture` before describing a device. Compare two fresh, authenticated observations before using peer evidence. Inventory acknowledgements establish machine receipt only.
+
 ## Protected Foundry pilot
 
 The [operator guide](docs/FOUNDRY-QUALIFICATION.md) covers reproducible Linux amd64 inputs, temporary credential mounts, verified TLS and per-user grants. A protected IOS XE binding needs an independently trusted host key and the exact CLI hostname. Keep a failed step with an unknown outcome in the audit record.

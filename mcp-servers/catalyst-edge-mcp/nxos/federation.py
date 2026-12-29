@@ -5,6 +5,7 @@ import json
 import threading
 import time
 import re
+import math
 
 from .insights import compare
 from .peer import observation
@@ -34,6 +35,35 @@ def request(endpoint="status"):
         return json.loads(raw)
     finally:
         conn.close()
+
+
+def current_member(status, name):
+    rows = [r for r in status.get("members", {}).get("rows", []) if r.get("name") == name]
+    if not status.get("available") or len(rows) != 1:
+        return None
+    row = rows[0]
+    if row.get("state") == "active" and row.get("live") is True and row.get("scoped") is True:
+        return row.get("member")
+    return None
+
+
+def current_peer(status):
+    if not status.get("available"):
+        return None
+    for row in status.get("peers", []):
+        if (
+            row.get("identity") == status.get("target")
+            and row.get("target") is True
+            and row.get("pinned") is True
+            and row.get("channel_state") == "up"
+            and row.get("state") == "federated"
+        ):
+            return row["identity"]
+    return None
+
+
+def recent(at, now, limit=150):
+    return type(at) in (float, int) and math.isfinite(at) and -5 <= now - at <= limit
 
 
 class Federation:
@@ -74,6 +104,12 @@ class Federation:
                     self.last["members"] = dict(enabled=False, rows=[], reason="Member status unavailable")
             except Exception:
                 self.last = self.empty
+            # A grant or identity that returns later requires a new observation.
+            for name, receipt in list(self.reports.items()):
+                if current_member(self.last, name) != receipt["member"]:
+                    del self.reports[name]
+            if self.comparison and current_peer(self.last) != self.comparison["peer"]:
+                self.comparison = None
             self.until = time.monotonic() + 10
             return self.last
 
@@ -83,12 +119,24 @@ class Federation:
         with self.lock:
             checks = {}
             for name, receipt in self.reports.items():
-                stale = now - receipt["result"]["at"] > 150
+                if current_member(status, name) != receipt["member"]:
+                    continue
+                stale = (
+                    not recent(receipt["result"]["at"], now)
+                    or not recent(receipt["at"], now)
+                    or name in self.error_at
+                )
                 checks[name] = dict(receipt, stale=stale, failed=self.error_at.get(name))
             item = self.comparison
             visible = (
-                dict(item, stale=now > item["expires"], failed=self.error_at.get("compare"))
-                if item
+                dict(
+                    item,
+                    stale=not recent(item["at"], now)
+                    or now > item["expires"]
+                    or "compare" in self.error_at,
+                    failed=self.error_at.get("compare"),
+                )
+                if item and current_peer(status) == item["peer"]
                 else None
             )
             return dict(
@@ -103,29 +151,37 @@ class Federation:
         if not self.enabled or action not in (*ROLES, "compare"):
             raise ValueError
         status = self.status(force=True)
-        if not status["available"]:
-            raise ValueError
         with self.lock:
             if action in self.pending:
                 raise ValueError
-            if (
-                action in ROLES
-                and action in self.reports
-                and time.time() - self.reports[action]["at"] < 30
-                and not self.error_at.get(action)
-            ):
-                return dict(self.reports[action], cached=True)
             self.pending.add(action)
         try:
-            local = observation(fabric.view())
-            if local.get("state") not in ("current", "partial"):
+            authority = current_peer(status) if action == "compare" else current_member(status, action)
+            if not authority:
                 raise ValueError
-            if action == "compare":
-                if not any(
-                    p["target"] and p["pinned"] and p["channel_state"] == "up" and p["state"] == "federated"
-                    for p in status["peers"]
+            snap = fabric.view()
+            local = observation(snap)
+            if (
+                local.get("state") not in ("current", "partial")
+                or local.get("device") != self.local
+                or not recent(local.get("at"), time.time())
+            ):
+                raise ValueError
+            version = snap["tables"].get("version", {}).get("version")
+            with self.lock:
+                cached = self.reports.get(action)
+                now = time.time()
+                if (
+                    cached
+                    and cached["member"] == authority
+                    and recent(cached["at"], now, 30)
+                    and recent(cached["result"]["at"], now)
+                    and cached["result"]["device"] == self.local
+                    and cached["result"]["version"] == version
+                    and action not in self.error_at
                 ):
-                    raise ValueError
+                    return dict(cached, cached=True)
+            if action == "compare":
                 response = request("observe")
                 if response["peer"] != status["target"] or not re.fullmatch(
                     r"[0-9a-f-]{36}", response["request_id"]
@@ -133,25 +189,30 @@ class Federation:
                     raise ValueError
                 result = compare(local, response["observation"], (local["device"], status["device"]))
                 result.update(task=response["request_id"], peer=response["peer"], cached=response["cached"])
-                with self.lock:
-                    self.comparison = result
             else:
-                row = next(r for r in status["members"]["rows"] if r["name"] == action)
-                if not all((row["state"] == "active", row["live"], row["scoped"])):
-                    raise ValueError
                 result = request("check/" + action)
                 data = result["result"]
                 if (
-                    data["device"] != local["device"]
+                    data["device"] != self.local
                     or data["member"] != action
-                    or result["member"] != row["member"]
+                    or result["member"] != authority
+                    or not version
+                    or data["version"] != version
                     or not re.fullmatch(r"[A-Za-z0-9_-]{8,72}", result["task"])
-                    or not -5 <= time.time() - data["at"] <= 150
+                    or not recent(data["at"], time.time())
+                    or not recent(result["at"], time.time())
                 ):
                     raise ValueError
-                with self.lock:
-                    self.reports[action] = result
+            again = self.status(force=True)
             with self.lock:
+                if action == "compare":
+                    if current_peer(again) != authority or again["device"] != status["device"]:
+                        raise ValueError
+                    self.comparison = result
+                else:
+                    if current_member(again, action) != authority:
+                        raise ValueError
+                    self.reports[action] = result
                 self.error_at.pop(action, None)
             return result
         except Exception:
@@ -166,7 +227,7 @@ class Federation:
 def member_answer(s, q):
     f = s.get("federation", {})
     if re.search(
-        r"\b(incidents?|self[ -]?(?:healing|securing|troubleshooting)|recovery|watch|resolved|triage|what went wrong|who knows)\b",
+        r"\b(incidents?|self[ -]?(?:healing|securing|troubleshooting)|recovery|watch|resolved|triage|what went wrong|who knows|notifications?|did the gateway|parent|receipts?|alert(?:s|ed)?|peer incident)\b",
         q,
     ):
         j = f.get("incidents", {})
@@ -177,6 +238,15 @@ def member_answer(s, q):
         active = j["active"]
         pair = j.get("pair")
         out = [j["device"] + f" · {len(active)} open · {len(j['history'])} recently resolved"]
+        for role, receipt in j.get("delivery", {}).items():
+            suffix = f" · inventory {receipt['version']}" if receipt["state"] == "acknowledged" else ""
+            out.append(f"{role.title()} delivery · {receipt['state']}" + suffix)
+        remote = j.get("remote")
+        if remote:
+            out.append(
+                f"Peer report · {remote['open']} open · {remote['uncertain']} uncertain · "
+                + ", ".join(r["topic"] + " " + r["phase"] for r in remote["conditions"])
+            )
         if pair:
             out.append(
                 ("Historical" if pair["stale"] else "Recent")
@@ -192,10 +262,13 @@ def member_answer(s, q):
                 ]
             )
         out.append(
-            "The on-box Border checks the paired switch. The Gateway can retrieve a summary on request. No automatic configuration, quarantine or external messages."
+            "The on-box Border retries eligible reads and reconnects. A receipt confirms inventory delivery only. Switch repair and quarantine require separate human action."
         )
         return "\n".join(out)
-    if re.search(r"\b(compare|comparison|both leaves|both switches|both sides|both vteps|both agents|peer health|symmetry|cross.check|do the leaves agree|across the fabric)\b", q):
+    if re.search(
+        r"\b(compare|comparison|both leaves|both switches|both sides|both vteps|both agents|peer health|symmetry|cross.check|do the leaves agree|across the fabric)\b",
+        q,
+    ):
         r = f.get("comparison")
         if not r or r.get("stale") or r.get("failed"):
             return "I need two recent switch observations. Open Agents and run Compare switches, then ask again."
@@ -206,18 +279,26 @@ def member_answer(s, q):
             r["next"],
         ]
         important = [c for c in r["checks"] if c["state"] != "aligned"]
-        requested = rank(r["checks"],q)
-        if not requested and any(re.search(r"\b"+re.escape(item)+r"\b",q) for item in r.get("skipped",[])):
-            return "\n".join(lines[:2]+["That optional protocol has no current paired evidence. Check whether it is enabled on both switches."])
+        requested = rank(r["checks"], q)
+        if not requested and any(
+            re.search(r"\b" + re.escape(item) + r"\b", q) for item in r.get("skipped", [])
+        ):
+            return "\n".join(
+                lines[:2]
+                + [
+                    "That optional protocol has no current paired evidence. Check whether it is enabled on both switches."
+                ]
+            )
         # Always show the requested relationship, plus a warning for other issues.
-        chosen=(requested or important or r["checks"])[:4]
+        chosen = (requested or important or r["checks"])[:4]
         for row in chosen:
             lines.append(f"- {row['title']} · {row['state']} · {row['left']} ↔ {row['right']}")
-            lines.append("  "+GUIDE[row["id"]][1])
-            if row["state"]!="aligned" or row is chosen[0]:
-                lines.append("  Next check · "+row["next"])
-        unseen=[c["title"] for c in important if c not in chosen]
-        if unseen: lines.append("Also needs review · "+", ".join(unseen[:4]))
+            lines.append("  " + GUIDE[row["id"]][1])
+            if row["state"] != "aligned" or row is chosen[0]:
+                lines.append("  Next check · " + row["next"])
+        unseen = [c["title"] for c in important if c not in chosen]
+        if unseen:
+            lines.append("Also needs review · " + ", ".join(unseen[:4]))
         return "\n".join(lines)[:4200]
     match = re.search(r"\b(netbox|pyats|genie|psirt|cves?|advisories|nvd)\b", q)
     if match:
@@ -230,11 +311,20 @@ def member_answer(s, q):
         r = saved["result"]
         lines = [saved["member"] + " · " + r["state"] + " · " + r["version"]]
         if name == "netbox":
-            lines.append(
-                "No exact device record was returned by NetBox."
-                if r["state"] == "absent"
-                else f"{r['count']} matches. Missing interfaces: {', '.join(r.get('missing', [])) or 'none reported'}."
-            )
+            if r["state"] == "absent":
+                lines.append(
+                    "No exact device record was returned by NetBox. Review the proposed inventory before onboarding."
+                )
+            elif r["state"] in ("ambiguous", "incomplete"):
+                lines.append(
+                    f"{r['count']} matches. Inventory evidence is {r['state']}. Interface agreement is unverified."
+                )
+            else:
+                lines.append(
+                    f"{r['count']} matches. Missing interfaces include "
+                    + (", ".join(r.get("missing", [])) or "none reported")
+                    + "."
+                )
         if name == "pyats":
             lines.extend(
                 f"- {c['key']} · Edge {c['edge']} · Genie {c['genie']} · {c['state']}" for c in r["checks"]

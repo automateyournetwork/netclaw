@@ -766,7 +766,7 @@ def first_hop(kind, primary, backup):
 
         own = {key(r) for r in rows}
         remote = {key(r): r["state"].lower() for r in b[kind]}
-        if len(own)!=len(rows) or len(remote)!=len(b[kind]):
+        if len(own) != len(rows) or len(remote) != len(b[kind]):
             raise Missing
         return (
             all_rows(rows, lambda r: {r["state"].lower(), remote.get(key(r))} == {primary, backup}),
