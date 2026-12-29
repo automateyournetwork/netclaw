@@ -1,4 +1,5 @@
-"""Bounded owned subprocesses; unknown output is discarded, never logged."""
+"""Bounded owned subprocesses. Output is discarded unless the caller names a
+private log file inside the owned home (component installs only)."""
 import os
 import selectors
 import subprocess
@@ -12,13 +13,22 @@ class WriterUncertain(Invalid):
         super().__init__('writer_outcome_unknown')
 
 
-def run(arguments, *, cwd, env, timeout=60, limit=1024*1024, lock_fds=(), started=None, capture=False):
+def open_log(path):
+    """Append-only private log file; never follows a symlink."""
+    return os.open(path, os.O_WRONLY|os.O_CREAT|os.O_APPEND|os.O_NOFOLLOW|os.O_CLOEXEC, 0o600)
+
+
+def run(arguments, *, cwd, env, timeout=60, limit=1024*1024, lock_fds=(), started=None, capture=False, log=None):
     if not arguments or any(not isinstance(a,str) or '\0' in a for a in arguments):
         raise Invalid('invalid_argument_vector')
-    process = subprocess.Popen(arguments, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, start_new_session=True,
-                               pass_fds=tuple(lock_fds))
+    sink = open_log(log) if log is not None else subprocess.DEVNULL
+    try:
+        process = subprocess.Popen(arguments, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE if capture else sink,
+                                   stderr=sink, start_new_session=True,
+                                   pass_fds=tuple(lock_fds))
+    finally:
+        if log is not None:os.close(sink)
     if started:
         started({'pid': process.pid, 'group': process.pid})
     deadline, output = time.monotonic()+timeout, bytearray()
