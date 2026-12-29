@@ -119,7 +119,8 @@ def test_gateway_stall_timeout_without_extension(monkeypatch):
 
 def test_exec_skill_stall_bridges_approval_notification(tmp_path):
     """_exec_skill_gateway wires on_stall → progress('awaiting gateway approval')
-    + service.notify_approval, and asks for the approval window as extension."""
+    + service.notify_approval, and asks for the approval window as extension.
+    on_wake (a sleeping gateway) only reaches the peer's progress, never the approver."""
     svc = _svc(tmp_path / "n2n")
     try:
         notified = []
@@ -130,8 +131,10 @@ def test_exec_skill_stall_bridges_approval_notification(tmp_path):
         orig = gw.run_agent_turn
 
         async def fake_run(prompt, session_key="n2n", timeout_s=300, local=False,
-                           model=None, untrusted=False, on_stall=None, stall_after_s=120):
+                           model=None, untrusted=False, on_stall=None, stall_after_s=120,
+                           on_wake=None):
             assert untrusted, "eN2N skill input must be marked untrusted"
+            on_wake()
             ext = on_stall(stall_after_s)
             assert ext == svc.authz.approval_window_s
             return "ok", 7
@@ -143,7 +146,8 @@ def test_exec_skill_stall_bridges_approval_notification(tmp_path):
         finally:
             gw.run_agent_turn = orig
         assert (out, tokens) == ("ok", 7)
-        assert progressed == ["awaiting gateway approval"]
+        assert progressed == ["I was asleep - waking up now, I will respond shortly.",
+                              "awaiting gateway approval"]
         assert notified == [(None, PEER, "gateway-scope", "n2n-skill-pyats-health-check")]
     finally:
         svc.manager.close()
