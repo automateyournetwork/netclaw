@@ -1,0 +1,11 @@
+# pyATS family pin for the managed pyATS MCP runtime. Passed to `uv pip install --overrides`
+# by scripts/setup-pyats-runtime.py (legacy installer) and the setup engine's pyats adapter.
+#
+# The pinned pyATS_MCP revision requires pyats[full]==26.9. genie-libs-parser 26.7 to 26.10
+# wheels contain two paths that differ only by case
+# (.../ShowPlatformSoftwareFedSwitchActivEAclUsage/... and .../ActiveAclUsage/...), and uv
+# refuses to extract them on a case-insensitive filesystem: the default APFS on macOS. 26.11
+# is the first release without the collision. The pyATS family is released in lockstep
+# (each 26.11 package requires the other 26.11 packages), so this one override moves the
+# whole family. Remove it when the pinned pyATS_MCP revision requires 26.11 or later.
+pyats[full]==26.11
