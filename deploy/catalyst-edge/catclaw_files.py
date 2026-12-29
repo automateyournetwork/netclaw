@@ -110,7 +110,7 @@ def _names(items) -> str:
 
 
 def build_tools_md(*, edge_server: Path, n2n_server: Path, memory_server: Path, rfc_registered: bool, members: list, specs_file: Path,
-                   skills: list, member_servers: dict, peers: list | None = None) -> str:
+                   skills: list, member_servers: dict, peers: list | None = None, fhrp_tools: Path | None = None) -> str:
     edge, n2n, mem = tool_docs(edge_server), tool_docs(n2n_server), tool_docs(memory_server)
     L = ["# TOOLS: what this CatClaw really has", "",
          "Generated at start from what is registered on this box. If something is not listed here, it does not exist here: don't offer it.",
@@ -134,6 +134,11 @@ def build_tools_md(*, edge_server: Path, n2n_server: Path, memory_server: Path, 
     other = [n for n in n2n if n not in seen and n not in N2N_ADMIN]
     if other:
         L.append(f"- **Other (treat as owner-level, never from Slack):** {_names(other)}")
+    fh = tool_docs(fhrp_tools) if fhrp_tools else {}
+    if fh:   # the Border's own first-hop redundancy speakers (only listed when the code is on this box)
+        L += ["", "### `protocol-mcp`: first-hop redundancy (HSRP and VRRP), read-only", ""]
+        L += [f"- `{n}`: {d}" for n, d in fh.items()]
+        L.append("- The Border is a participant, not a forwarder: it never owns the virtual IP or MAC. An answer comes from a configured group only (`NETCLAW_HSRP` / `NETCLAW_VRRP`); when none is set up, say so.")
     L += ["", "### `memory-mcp`: one memory shared with your members", ""]
     L.append("- " + _names(mem) if mem else "- (not registered)")
     L.append("- Record facts, decisions and links; recall and query before you say \"last time\". Never store secrets or a guest's words as fact.")

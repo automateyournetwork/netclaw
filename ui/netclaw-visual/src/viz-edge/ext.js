@@ -9,8 +9,8 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sv = (tag, attrs = {}, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
 
-export const IDS = ['protocols', 'vrf', 'cdp', 'stp', 'hardware', 'tokens', 'monitors', 'netflow', 'qos', 'qosq', 'trends', 'time', 'l2stability', 'controlplane', 'physical', 'identity', 'ioxapp', 'stptree', 'portfacts'];
-const EVERY = { protocols: 20, vrf: 30, cdp: 30, stp: 30, hardware: 30, tokens: 60, monitors: 15, netflow: 15, qos: 20, qosq: 20, trends: 60, time: 20, l2stability: 45, controlplane: 45, physical: 45, identity: 90, ioxapp: 45, stptree: 30, portfacts: 30 };
+export const IDS = ['protocols', 'vrf', 'cdp', 'stp', 'hardware', 'tokens', 'monitors', 'netflow', 'qos', 'qosq', 'trends', 'time', 'l2stability', 'controlplane', 'physical', 'identity', 'ioxapp', 'stptree', 'portfacts', 'fhrp'];
+const EVERY = { protocols: 20, vrf: 30, cdp: 30, stp: 30, hardware: 30, tokens: 60, monitors: 15, netflow: 15, qos: 20, qosq: 20, trends: 60, time: 20, l2stability: 45, controlplane: 45, physical: 45, identity: 90, ioxapp: 45, stptree: 30, portfacts: 30, fhrp: 20 };
 export const STATE_COLOR = { up: '#3fb950', down: '#dc3c3d', unknown: '#8b949e' };
 const STATE_GLYPH = { up: '●', down: '✕', unknown: '?' };
 const SEV_COLOR = { high: '#dc3c3d', warn: '#d28e05', info: '#338ced', unknown: '#8b949e' };
@@ -107,11 +107,11 @@ function nodeShape(g, n, p) {
 }
 export function renderProto() {
   const box = $('protograph'), leg = $('protolegend'), stat = $('protostatus'), tab = $('prototab').tBodies[0];
-  const P = ext.data.protocols, C = ext.data.cdp, V = ext.data.vrf;
+  const P = ext.data.protocols, C = ext.data.cdp, V = ext.data.vrf, F = ext.data.fhrp;
   box.textContent = ''; stat.textContent = ''; tab.textContent = '';
-  if (!P && !C && !V) { noData(box, 'waiting for the first read'); $('protosrc').textContent = 'loading'; return; }
-  const g = buildGraph({ protocols: P, vrf: V, cdp: C });
-  const bad = [['protocols', P], ['vrf', V], ['cdp', C]].filter(([, d]) => reason(d)).map(([k, d]) => `${k}: ${reason(d)}`);
+  if (!P && !C && !V && !F) { noData(box, 'waiting for the first read'); $('protosrc').textContent = 'loading'; return; }
+  const g = buildGraph({ protocols: P, vrf: V, cdp: C, fhrp: F });
+  const bad = [['protocols', P], ['vrf', V], ['cdp', C], ['fhrp', F]].filter(([, d]) => reason(d)).map(([k, d]) => `${k}: ${reason(d)}`);
   $('protosrc').textContent = g.present ? `${g.edges.length} adjacencies` : 'no data';
   for (const s of g.status) { const c = el('span', 'sc ' + s.state); c.append(el('b', '', `${STATE_GLYPH[s.state]} ${s.label}`), ' ' + s.text); stat.appendChild(c); }
   for (const b of bad) stat.appendChild(el('span', 'sc unknown', `? ${b}`));
@@ -345,7 +345,7 @@ export function renderQos() {
 export function renderExt(id) {
   if (id === 'netflow') return renderNetflow();
   if (id === 'qos') return renderQos();
-  if (id === 'protocols' || id === 'vrf' || id === 'cdp') renderProto();
+  if (id === 'protocols' || id === 'vrf' || id === 'cdp' || id === 'fhrp') renderProto();
   else if (id === 'hardware') renderHardware();
   else if (id === 'tokens') renderTokens();
   else if (id === 'monitors') renderMonitors();

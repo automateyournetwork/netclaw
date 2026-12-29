@@ -24,7 +24,19 @@ VNICS = [(0, 3999, "172.31.254.3"), (1, 3901, "172.31.1.3"), (2, 3902, "172.31.2
 ROLE_IPS = {"ospf": "172.31.254.3", "isis": "172.31.254.5"}   # one small app per protocol (+BGP +LLDP)
 
 
-def config_lines(vnics=None, role=None):
+def validate_vrrp(role, spec):
+    # Check the same grammar as the image before rendering any IOS CLI.
+    import runpy
+    if role not in ROLE_IPS:
+        raise ValueError("--vrrp requires --role")
+    parse = runpy.run_path(str(HERE.parent / "deploy/frr-lab/gen_config.py"))["parse_vrrp"]
+    if not parse(spec):
+        raise ValueError("Empty VRRP group")
+
+
+def config_lines(vnics=None, role=None, vrrp=None):
+    if vrrp:
+        validate_vrrp(role, vrrp)
     out = [f"app-hosting appid {APPID}", " app-vnic AppGigabitEthernet trunk"]
     for idx, vlan, ip in (vnics or VNICS):
         out += [f"  vlan {vlan} guest-interface {idx}", f"   guest-ipaddress {ip} netmask 255.255.255.248"]
@@ -32,7 +44,7 @@ def config_lines(vnics=None, role=None):
            [" app-resource profile custom", "  cpu 600", "  memory 256", "  persist-disk 256", "  vcpu 1"]
     if role:
         ip = (vnics or VNICS)[0][2]
-        out += [" app-resource docker", f'  run-opts 1 "-e FRR_ROLE={role} -e FRR_IP={ip}"']
+        out += [" app-resource docker", f'  run-opts 1 "-e FRR_ROLE={role} -e FRR_IP={ip}' + (f' -e FRR_VRRP={vrrp}' if vrrp else '') + '"']
     out += ["exit"]
     return out
 
@@ -61,8 +73,14 @@ def main(argv=None):
     ap.add_argument("--tar", help="image tarball to push/install instead of build/frr-lab/frr-lab.tar (e.g. the committed image for bisecting)")
     ap.add_argument("--remote", default="frr-lab.tar", help="file name on the SSD for push/install (use another name to keep the default image intact)")
     ap.add_argument("--role", choices=sorted(ROLE_IPS), help="install a ROLE app: appid frr_<role>, address from the role table, FRR_ROLE/FRR_IP passed to the container")
+    ap.add_argument("--vrrp", help='with --role: also run VRRPv3 in the app, "<vrid>:<virtual ip>[:<priority>[:preempt]]", e.g. 2:172.31.254.4:90')
     ap.add_argument("--vlans", help="comma list of VLANs to give vnics (default all four: 3999,3901,3902,3903); '3999' = single-vnic test")
     a = ap.parse_args(argv)
+    if a.vrrp is not None:
+        try:
+            validate_vrrp(a.role, a.vrrp)
+        except ValueError as exc:
+            ap.error(str(exc))
     global TAR, APPID
     if a.role:
         APPID = f"frr_{a.role}"
@@ -73,7 +91,7 @@ def main(argv=None):
     if a.role:
         vn = [(0, 3999, ROLE_IPS[a.role])]          # guest-interface indexes stay contiguous
     if a.dry_run:
-        print("\n".join(config_lines(vn, a.role))); print("then: app-hosting install appid", APPID, "package <store>:frr-lab.tar; activate; start"); return 0
+        print("\n".join(config_lines(vn, a.role, a.vrrp))); print("then: app-hosting install appid", APPID, "package <store>:frr-lab.tar; activate; start"); return 0
     env = ce.load_env(str(HERE.parent / ".env")); cli = ce.Cli(env)
     try:
         fs = cli.run("show file systems", 8)
@@ -103,7 +121,7 @@ def main(argv=None):
             if state(cli):
                 print(f"STOP: {APPID} already exists in state {state(cli)}; remove it first (stop, deactivate, uninstall), one at a time."); return 1
             cli.config([f"no app-hosting appid {APPID}"], 1.0)      # clear any leftover app config (e.g. old vnics) so the fresh install has exactly these vnics
-            bad = [l for l in cli.config(config_lines(vn, a.role), 1.0).splitlines() if "% " in l or "Invalid input" in l]
+            bad = [l for l in cli.config(config_lines(vn, a.role, a.vrrp), 1.0).splitlines() if "% " in l or "Invalid input" in l]
             if bad:
                 print("STOP: switch rejected the app config:", bad[0][:120]); return 1
             cli.run(f"app-hosting install appid {APPID} package {store}:{a.remote}", 10)
@@ -124,7 +142,7 @@ def main(argv=None):
                 cli.run(f"app-hosting stop appid {APPID}", 40); print("STOPPED:", wait_for(cli, "STOPPED", 120)); st = state(cli)
             if st in ("STOPPED", "ACTIVATED"):
                 cli.run(f"app-hosting deactivate appid {APPID}", 40); print("DEPLOYED:", wait_for(cli, "DEPLOYED", 120))
-            bad = [l for l in cli.config(config_lines(vn, a.role), 1.0).splitlines() if "% " in l or "Invalid input" in l]
+            bad = [l for l in cli.config(config_lines(vn, a.role, a.vrrp), 1.0).splitlines() if "% " in l or "Invalid input" in l]
             if bad:
                 print("STOP: switch rejected the app config:", bad[0][:120]); return 1
             cli.run(f"app-hosting activate appid {APPID}", 40); print("ACTIVATED:", wait_for(cli, "ACTIVATED", 240))

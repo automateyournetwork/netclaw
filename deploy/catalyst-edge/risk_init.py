@@ -306,6 +306,14 @@ def peering_env(environ=None) -> dict:
     if "isis" not in off:
         out["NETCLAW_ISIS"] = json.dumps({"interface": link, "system_id": "0000.0000.0002", "area": "49.0001", "network_type": "broadcast",
                                           "loopback": "10.255.12.2/32", "hostname": "netclaw-border"}, separators=(",", ":"))
+    if str(e.get("NETCLAW_EDGE_FHRP", "off")).lower() in ("on", "1", "true", "yes"):   # opt-in: the Border must not claim a group the switch lacks
+        grp = str(e.get("NETCLAW_EDGE_FHRP_VIP", "172.31.254.6"))
+        if "hsrp" not in off:
+            out["NETCLAW_HSRP"] = json.dumps({"interface": link, "address": me, "version": 2, "groups": [
+                {"group": 1, "virtual_ip": grp, "priority": 50, "preempt": False}]}, separators=(",", ":"))
+        if "vrrp" not in off:
+            out["NETCLAW_VRRP"] = json.dumps({"interface": link, "address": me, "groups": [
+                {"vrid": 2, "checksum": "auto", "virtual_ips": [str(e.get("NETCLAW_EDGE_VRRP_VIP", "172.31.254.4"))], "priority": 50}]}, separators=(",", ":"))
     if "lldp" not in off:
         out["NETCLAW_LLDP"] = json.dumps({"interface": link, "port_id": link, "sys_name": "netclaw-edge", "mgmt_ipv4": me, "tx_interval": 30},
                                          separators=(",", ":"))
@@ -660,7 +668,8 @@ def lay_border_workspace(cfg: dict) -> dict:
         edge_server=mdir / "server.py", n2n_server=SOURCE / "mcp-servers/n2n-mcp/server.py",
         memory_server=SOURCE / "mcp-servers/memory-mcp/memory_mcp_server.py", rfc_registered=rfc_mcp_entry() is not None,
         members=members, specs_file=mdir / "member_delegate.py", skills=present,
-        member_servers={m: list(MEMBER_SERVERS.get(m, [])) + (["pyats-mcp"] if m == "pyats" else []) for m in members}, peers=peers)
+        member_servers={m: list(MEMBER_SERVERS.get(m, [])) + (["pyats-mcp"] if m == "pyats" else []) for m in members}, peers=peers,
+        fhrp_tools=SOURCE / "mcp-servers/protocol-mcp/fhrp/tools.py")
     cf.lay_files(ws, source_dir=HERE / "catclaw-files", owner_name=(os.environ.get("NETCLAW_EDGE_SLACK_OWNER_NAME") or "").strip()[:40],
                  slack_updates=False, jev_peer=cf.has_jev_peer(peers), tools_md=tools_md, write=write_private)
     return {"present": present, "pending": pending}

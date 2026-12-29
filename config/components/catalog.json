@@ -30642,9 +30642,9 @@
     {
       "id": "protocol-participation",
       "title": "protocol-participation",
-      "description": "Live BGP and OSPF control-plane participation — NetClaw itself acts as a protocol speaker: peer with real routers, inject/withdraw routes, query its own RIB/LSDB, adjust metrics, GRE tunnel status. Use when injecting or withdrawing BGP routes, checking the state of NetClaw's own BGP peering, querying its own OSPF LSDB, or testing route advertisement in a lab. This does not query an existing device's routing table — for that, use `pyats-routing` (Cisco) or `pyats-junos-routing` (Juniper) instead.",
+      "description": "Live BGP, OSPF, IS-IS, LLDP, HSRP and VRRP control-plane participation — NetClaw itself acts as a protocol speaker: peer with real routers, inject/withdraw routes, query its own RIB/LSDB, adjust metrics, GRE tunnel status. Use when injecting or withdrawing BGP routes, checking the state of NetClaw's own BGP peering, querying its own OSPF LSDB, or testing route advertisement in a lab. This does not query an existing device's routing table — for that, use `pyats-routing` (Cisco) or `pyats-junos-routing` (Juniper) instead.",
       "path": "workspace/skills/protocol-participation/SKILL.md",
-      "sha256": "f2fee76c19372f3928c42d01033b740f318d0756e9a468ab39454402d527df92",
+      "sha256": "1b1f4f12dac55d87c7d6df9db336f250c14d20dc9cbefaa648f603597009c985",
       "components": [
         "protocol"
       ],

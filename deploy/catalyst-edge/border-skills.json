@@ -126,8 +126,8 @@
     {
       "name": "protocol-participation",
       "size_kb": 12,
-      "pairs_with": "Routing cards, Border speakers (BGP/OSPF/IS-IS/EIGRP/LLDP)",
-      "when": "You are a real neighbour of the switch: how the Border's own protocol sessions behave."
+      "pairs_with": "Routing cards, FHRP card, Border speakers (BGP/OSPF/IS-IS/EIGRP/LLDP/HSRP/VRRP)",
+      "when": "You are a real neighbour of the switch: how the Border's own protocol sessions behave, including HSRP/VRRP gateway redundancy."
     },
     {
       "name": "n2n-federation",
