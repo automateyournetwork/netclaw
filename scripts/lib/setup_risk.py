@@ -179,6 +179,11 @@ def install_services(effect,context,deploy,harness,*,user_home=None):
         'platform':platform,'userHome':str(account),'role':claw['role'],'services':[]}
     data['installationId']=loads(guarded_read(deploy.root/'netclaw-hud/installation.json'))['installationId']
     data['endpoints']=dict(claw['endpoints'])
+    # Provider keys the gateway cannot start without. A key deferred with
+    # "configure later" makes the gateway wait (setup-service.py) instead of
+    # exiting and being restarted every ThrottleInterval by the manager.
+    data['requiredEnv']=sorted(claw['provider'].get('credentialKeys',[]))
+    deferred=[key for key in data['requiredEnv'] if not values.get(key)]
     if comms_binding is not None:data['commsBinding']=comms_binding
     from setup_service_binding import capture
     source_index=capture(deploy.source,claw['id'],context['journal'])
@@ -214,6 +219,8 @@ def install_services(effect,context,deploy,harness,*,user_home=None):
         command=['/bin/launchctl','bootstrap','gui/'+str(os.getuid()),item['file']] if platform=='macos' else ['/usr/bin/systemctl','--user','start',Path(item['file']).name]
         if native_call(harness,effect,command)['returncode']:return {'state':'unknown'}
         verified=native_observe(harness,effect,platform,item) and verified
+    if verified and deferred and any(i['role']=='gateway' and i['hot'] for i,_ in definitions):
+        return {'state':'configuration_required'}
     return {'state':'verified' if verified else 'unverified'}
 
 
