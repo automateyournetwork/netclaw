@@ -60,11 +60,26 @@ class OriginTests(unittest.TestCase):
             self.assertEqual(str(caught.exception), 'source_origin_mismatch')
 
     def test_the_refusal_says_what_origin_is_expected(self):
-        spec = importlib.util.spec_from_file_location('netclaw_setup', ROOT / 'scripts/netclaw-setup.py')
-        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-        text = module.render({'type': 'error', 'code': 'source_origin_mismatch'})
+        text = load_setup().render({'type': 'error', 'code': 'source_origin_mismatch'})
         self.assertIn('Refused: source_origin_mismatch', text)
         self.assertIn('github.com/automateyournetwork/netclaw', text)
+
+    def test_unsafe_parent_names_the_shared_folder_and_the_fix(self):
+        module = load_setup()
+        with tempfile.TemporaryDirectory() as temp:
+            shared = Path(temp).resolve() / 'shared'; shared.mkdir(); shared.chmod(0o775)
+            checkout = shared / 'netclaw'; checkout.mkdir(mode=0o755)
+            self.assertEqual(module.unsafe_ancestors(checkout), [shared])
+            text = module.render({'type': 'error', 'code': 'unsafe_parent'}, checkout)
+            self.assertIn(str(shared), text); self.assertIn('chmod g-w,o-w', text)
+            shared.chmod(0o755)
+            self.assertEqual(module.unsafe_ancestors(checkout), [])
+
+
+def load_setup():
+    spec = importlib.util.spec_from_file_location('netclaw_setup', ROOT / 'scripts/netclaw-setup.py')
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
 
 
 class FakeTTY:

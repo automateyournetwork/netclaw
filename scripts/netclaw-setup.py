@@ -26,6 +26,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 # The wizard runs from the user's source checkout: leave it byte-for-byte as cloned.
@@ -76,11 +77,36 @@ HINTS = {
 }
 
 
-def render(value):
+def unsafe_ancestors(path):
+    """Folders the engine refuses to trust: other users can replace what is below them."""
+    found = []
+    for folder in [Path(path), *Path(path).parents]:
+        try:
+            info = os.stat(folder, follow_symlinks=False)
+        except OSError:
+            continue
+        if info.st_uid not in (0, os.getuid()) or (info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX):
+            found.append(folder)
+    return found
+
+
+def unsafe_parent_hint(checkout):
+    shared = unsafe_ancestors(checkout)
+    if not shared:
+        return ('\nA folder above the install home is writable by other users or owned by someone else. '
+                'Choose a home under your own home folder.')
+    names = ' '.join(str(folder) for folder in shared)
+    return ('\nOther users can change these folders above this checkout, so its code is not trusted: %s\n'
+            'Fix with: chmod g-w,o-w %s  (or clone NetClaw under your home folder)' % (names, names))
+
+
+def render(value, checkout=ROOT):
     if not isinstance(value, dict):
         return json.dumps(value, indent=2, ensure_ascii=False)
     if value.get('type') == 'error':
-        return 'Refused: ' + str(value.get('code')) + HINTS.get(value.get('code'), '')
+        code = value.get('code')
+        hint = unsafe_parent_hint(checkout) if code == 'unsafe_parent' else HINTS.get(code, '')
+        return 'Refused: ' + str(code) + hint
     if 'valid' in value and 'errors' in value:
         if value['valid']:
             text = 'Plan is valid (hash %s).' % str(value.get('hash'))[:12]
