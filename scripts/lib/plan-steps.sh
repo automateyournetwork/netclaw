@@ -123,6 +123,8 @@ case "$component" in
   *) exit 2 ;;
 esac
 NETCLAW_DIR="$private_source"
+# install.sh sets SCRIPT_DIR; component functions use it for bundled helpers (netbox, subnet-calc).
+SCRIPT_DIR="$NETCLAW_DIR/scripts"
 NETCLAW_INSTALL_COMPONENT="$component"
 NETCLAW_RUNTIME_ROOT="$selected_home/python-runtimes"
 NETCLAW_MANIFEST="$selected_home/netclaw-components.conf"
