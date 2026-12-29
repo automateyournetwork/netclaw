@@ -3,10 +3,22 @@
 from __future__ import annotations
 import json
 import re
-from .fabric import CARDS, lookup
+from .fabric import CARDS
+from .operations import WHY as OP_WHY
+from .paths import path_answer, IP, VRF
 
 EXTRA = {"neighbors": ["adjacency"], "gateways": ["gateways"], "evpn": ["received"]}
 HINTS = {
+    "runtime": r"container|application health|cgroup",
+    "controlplane": r"\bcopp\b|control.plane polic",
+    "identity": r"license|licence|\baaa\b|tacacs|radius|login policy|ssh service",
+    "time": r"\bntp\b|clock|time source|synchroni[sz]",
+    "tree": r"root bridge|tree roles|stp (?:role|root|tree)",
+    "qos": r"qos|quality of service|queueing|queuing",
+    "hardware": r"temperature|module|fan\b|hardware|power suppl",
+    "physical": r"optics|transceiver|optical",
+    "stability":r"storm.control|storm drops",
+    "ipv6":r"ipv6 (?:route|interface|address|forward)",
     "telemetry": r"telemetry|syslog|snmp|g[nr][mp][ic]|grpc|netconf|restconf|nx-?api|feed",
     "redundancy": r"\bvpc\b|lacp|port.channel",
     "fhrp": r"hsrp|vrrp|fhrp|standby",
@@ -54,6 +66,9 @@ WHY = {
 }
 
 
+WHY.update(OP_WHY)
+
+
 def card(s, cid, limit=50):
     if cid not in CARDS:
         return {"available": False, "error": "unknown card"}
@@ -67,6 +82,8 @@ def card(s, cid, limit=50):
                 totals[k] = len(v)
                 v = v[:limit]
             data[k] = v
+    if cid == "runtime":
+        data["runtime"] = s.get("runtime",{})
     if cid == "telemetry":
         data["feeds"] = s.get("feeds", {})
     return dict(
@@ -140,7 +157,7 @@ def answer(s, message):
         re.search(
             r"\b(configure|reload|restart|erase|change|delete|shut|disable|enable|apply|set|remove)\b", q
         )
-        and "what change" not in q
+        and not re.search(r"\b(?:what (?:will )?change|did .* change|last change|has .* changed|what has changed)\b",q)
     ):
         return "No commands were sent. In Changes, select a resource and review the live baseline and proposed commands. Applying it requires separate approval and fresh switch authentication."
     if s["state"] in ("unavailable", "stale"):
@@ -156,37 +173,11 @@ def answer(s, message):
             "\n".join(f"- {r['item']}  {r['before']} → {r['after']}" for r in s["changes"][:10])
             or "No changes observed in the retained samples."
         )
-    ip = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", q)
-    mac = re.search(r"\b(?:[0-9a-f]{4}\.){2}[0-9a-f]{4}\b", q)
+    result = path_answer(s, q)
+    if result:
+        return prefix + result
     requested = re.search(r"\b(?:vni|vlan)\s*#?(\d+)\b", q)
     cid = focus(q)
-    if ip or mac:
-        target = (ip or mac).group()
-        lines = []
-        vrf = re.search(r"\bvrf\s+([\w.-]+)", q)
-        for r in t.get("l2", []):
-            if target in (r["ip"], r["mac"].lower()) and (not vrf or str(r["vrf"]).lower() == vrf[1]):
-                lines.append(
-                    f"- {r['ip']} · {r['mac']} · {r['location']} via {r['port'] or r['hop']} · VLAN {r['vlan']} · L2 VNI {r['vni']} · VRF {r['vrf']} · L3 VNI {r['l3vni']}"
-                )
-        if ip:
-            try:
-                for name in sorted({r["vrf"] for r in t.get("vroutes", [])}):
-                    if vrf and name.lower() != vrf[1]:
-                        continue
-                    for p in lookup(t["vroutes"], target, name):
-                        lines.append(
-                            f"- {name} · {p['prefix']} via {p['hop']} {p['interface'] or ''} · {p['protocol']} · metric {p['metric']}"
-                        )
-            except ValueError:
-                return "Enter a valid IPv4 address."
-        if "l2" in s["errors"] or "vroutes" in s["errors"]:
-            lines.append("Endpoint or route evidence is incomplete.")
-        return (
-            prefix
-            + ("\n".join(lines[:24]) or "No matching endpoint or selected IPv4 route in this sample.")
-            + "\n\nSources: L2RIB, MAC table and IPv4 RIB. No probe was sent."
-        )
     if requested:
         lines = []
         for v in t.get("vni", []):
@@ -218,6 +209,8 @@ def answer(s, message):
     lines.extend("- " + f["title"] + " · " + f["detail"] for f in c["findings"][:5])
     if c["errors"]:
         lines.append("Unreadable: " + ", ".join(c["errors"]))
+    if cid == "runtime":
+        lines.extend(f"- {key} · {val}" for key,val in s.get("runtime",{}).items() if val is not None)
     if cid == "evpn":
         peers = t.get("evpn", [])
         if peers:
@@ -319,7 +312,11 @@ def local_turn(s, message, recent):
                 previous,
             )
             if x:
-                reference = x.group()
+                addresses=list(dict.fromkeys(IP.findall(previous)))
+                reference = " to ".join(addresses[:2]) if addresses else x.group()
+                selected=VRF.search(previous)
+                if selected and not VRF.search(question):
+                    reference+= " VRF "+selected[1].rstrip(".")
             elif not focus(question) and focus(previous):
                 reference = CARDS[focus(previous)][0]
     if reference:

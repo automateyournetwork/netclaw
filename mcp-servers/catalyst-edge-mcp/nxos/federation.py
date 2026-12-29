@@ -8,6 +8,8 @@ import re
 
 from .insights import compare
 from .peer import observation
+from .guidance import GUIDE
+from .topics import rank
 
 ROLES = ("netbox", "pyats", "cve", "psirt")
 
@@ -193,7 +195,7 @@ def member_answer(s, q):
             "The on-box Border checks the paired switch. The Gateway can retrieve a summary on request. No automatic configuration, quarantine or external messages."
         )
         return "\n".join(out)
-    if re.search(r"\b(compare|comparison|both leaves|both switches|peer health|symmetry|cross.check)\b", q):
+    if re.search(r"\b(compare|comparison|both leaves|both switches|both sides|both vteps|both agents|peer health|symmetry|cross.check|do the leaves agree|across the fabric)\b", q):
         r = f.get("comparison")
         if not r or r.get("stale") or r.get("failed"):
             return "I need two recent switch observations. Open Agents and run Compare switches, then ask again."
@@ -204,34 +206,19 @@ def member_answer(s, q):
             r["next"],
         ]
         important = [c for c in r["checks"] if c["state"] != "aligned"]
-        terms = set(re.findall(r"[a-z0-9-]+", q)) - {
-            "and",
-            "the",
-            "via",
-            "per",
-            "both",
-            "for",
-            "two",
-            "with",
-            "from",
-            "switches",
-            "compare",
-            "between",
-            "end",
-            "ends",
-            "leaf",
-            "leaves",
-            "peer",
-            "peers",
-        }
-        requested = [
-            c
-            for c in r["checks"]
-            if terms.intersection(re.findall(r"[a-z0-9-]{3,}", c["title"].lower()) + [c["id"]])
-        ]
-        for row in (important or requested or r["checks"])[:6]:
+        requested = rank(r["checks"],q)
+        if not requested and any(re.search(r"\b"+re.escape(item)+r"\b",q) for item in r.get("skipped",[])):
+            return "\n".join(lines[:2]+["That optional protocol has no current paired evidence. Check whether it is enabled on both switches."])
+        # Always show the requested relationship, plus a warning for other issues.
+        chosen=(requested or important or r["checks"])[:4]
+        for row in chosen:
             lines.append(f"- {row['title']} · {row['state']} · {row['left']} ↔ {row['right']}")
-        return "\n".join(lines)
+            lines.append("  "+GUIDE[row["id"]][1])
+            if row["state"]!="aligned" or row is chosen[0]:
+                lines.append("  Next check · "+row["next"])
+        unseen=[c["title"] for c in important if c not in chosen]
+        if unseen: lines.append("Also needs review · "+", ".join(unseen[:4]))
+        return "\n".join(lines)[:4200]
     match = re.search(r"\b(netbox|pyats|genie|psirt|cves?|advisories|nvd)\b", q)
     if match:
         name = {"genie": "pyats", "advisories": "psirt", "nvd": "cve", "cves": "cve"}.get(

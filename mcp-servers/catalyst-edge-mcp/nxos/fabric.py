@@ -13,7 +13,8 @@ import stat
 import threading
 import time
 
-from .collector import COMMANDS, MAX_FILE, MAX_RESULT, SCHEMA
+from .collector import COMMANDS, EXTRA_READS, MAX_FILE, MAX_RESULT, SCHEMA
+from .operations import CARDS as OP_CARDS, operations
 from .parse import parse
 
 # A card with missing dependencies must identify them, even when other reads succeeded.
@@ -40,6 +41,7 @@ CARDS = {
     "resilience": ("BFD and PIM", "bfd pim"),
     "telemetry": ("Management feeds", ""),
 }
+CARDS.update(OP_CARDS)
 TYPES = {
     "1": "Ethernet auto-discovery",
     "2": "MAC / IP",
@@ -106,6 +108,10 @@ def enrich(t):
     svis = {r["interface"]: r for r in t.get("interface", []) if r["interface"].startswith("Vlan")}
     segments = {r["binding"]: r for r in t.get("vni", []) if r["type"] == "L2"}
     l3 = {r["binding"]: r["vni"] for r in t.get("vni", []) if r["type"] == "L3"}
+    by_interface = {r["interface"]:r.get("vrf") for r in t.get("interface", [])}
+    for protocol in ("hsrp","vrrp"):
+        for row in t.get(protocol, []):
+            row["vrf"] = row.get("vrf") or by_interface.get(row["interface"])
     anycast = set(t.get("anycast", []))
     for row in t.get("vni", []):
         key = row["binding"]
@@ -305,6 +311,22 @@ def findings(t, errors, intent):
     for row in t.get("ospf", []):
         if row["mtu"] and row["mtu"] < intent.get("underlay_mtu", 0):
             issue("underlay", row["interface"] + " MTU below design", str(row["mtu"]) + " bytes")
+    if t.get("clock",{}).get("synchronized") is False:
+        issue("time","No confirmed clock synchronization","Check the configured NTP peer before correlating times across devices.")
+    if "copp" in t and t["copp"].get("policy") is None:
+        issue("controlplane","No attached CoPP policy reported","Review the platform and intended control-plane policy. No drop rate can be inferred.","info")
+    for row in t.get("storm",[]):
+        if row.get("drops",0)>0:
+            issue("stability","Storm-control discards on "+row["interface"],str(row["drops"])+" cumulative discards. Check for increases.")
+    for row in t.get("modules",[]):
+        if row["state"].lower() not in ("ok","active","standby"):
+            issue("hardware","Check module "+row["slot"],row["model"]+" reports "+row["state"],"critical")
+    for row in t.get("environment",{}).get("temperatures",[]):
+        if row["celsius"]>=row["minor"]:
+            issue("hardware",row["sensor"]+" temperature",str(row["celsius"])+" °C, compare with module thresholds.","critical" if row["celsius"]>=row["major"] else "warning")
+    for row in t.get("tree",[]):
+        if row["state"] in ("BLK","BLKN","BKN","BKN*","ALT"):
+            issue("tree","Non-forwarding STP port "+str(row["port"]),"VLAN "+row["vlan"]+" · "+row["state"]+". Check the expected role.","info")
     return sorted(result, key=lambda r: {"critical": 0, "warning": 1, "info": 2}[r["severity"]])[:80]
 
 
@@ -341,7 +363,7 @@ def cards(reads, errors, disabled):
                 state=state,
                 errors=failed,
                 disabled=off,
-                sources=[COMMANDS[k] for k in names],
+                sources=[COMMANDS.get(k) or EXTRA_READS[k] for k in names],
             )
         )
     return out
@@ -358,7 +380,7 @@ def unavailable(reason):
         changes=[],
         history=[],
         findings=[dict(card="system", title="Switch data unavailable", severity="warning", detail=reason)],
-        cards=cards({}, dict.fromkeys(COMMANDS, "unavailable"), []),
+        cards=cards({}, dict.fromkeys({**COMMANDS,**EXTRA_READS}, "unavailable"), []),
         errors={"snapshot": reason},
         disabled=[],
     )
@@ -377,7 +399,7 @@ class Fabric:
         self.intent = read_json(env["NETCLAW_NXOS_INTENT"], 16384) if env.get("NETCLAW_NXOS_INTENT") else {}
         self.lock = threading.Lock()
         self.changes = deque(maxlen=60)
-        self.history = deque(maxlen=60)
+        self.history = deque(maxlen=240)
         self.last = None
         self.sample = None
         self.signature = None
@@ -396,6 +418,8 @@ class Fabric:
             if self.sample and bundle["finished"] < self.sample["finished"]:
                 return unavailable("Older snapshot rejected")
             enrich(tables)
+            additional, optional_errors=operations(bundle)
+            tables.update(additional)
             issues = findings(tables, errors, self.intent)
             self.sample = dict(
                 platform="nxos",
@@ -405,7 +429,8 @@ class Fabric:
                 duration=round(bundle["finished"] - bundle["started"], 2),
                 errors=errors,
                 disabled=disabled,
-                cards=cards(tables, errors, disabled),
+                optional_errors=optional_errors,
+                cards=cards(tables, {**errors,**optional_errors}, disabled),
                 findings=issues,
             )
             self.signature = signature
@@ -481,6 +506,7 @@ class Fabric:
                 at=s["finished"],
                 cpu=t.get("resources", {}).get("cpu"),
                 memory=t.get("resources", {}).get("memory"),
+                hottest=max((r["celsius"] for r in t.get("environment",{}).get("temperatures",[])),default=None),
                 endpoints=len(t["l2"]) if "l2" in t else None,
                 up=sum(r["state"].lower() == "up" for r in t["vni"]) if "vni" in t else None,
             )

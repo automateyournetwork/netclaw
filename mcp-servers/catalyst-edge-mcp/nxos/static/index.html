@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>NexusClaw · Fabric</title>
     <link rel="stylesheet" href="/edge/nexus/fabric.css" />
+    <script defer src="/edge/nexus/layout.js"></script>
     <script defer src="/edge/nexus/fabric.js"></script>
   </head>
   <body>
@@ -34,12 +35,17 @@
           <p id="subtitle"></p>
         </div>
         <div class="filters">
+          <button type="button" id="arrange" hidden aria-controls="layout-controls" aria-pressed="false">Layout</button>
           <label>Tenant<select id="scope" aria-label="Select VRF"></select></label
           ><label
             >Search<input id="filter" type="search" placeholder="IP, MAC, VNI, port…" autocomplete="off"
           /></label>
         </div>
       </div>
+      <section id="layout-controls" hidden aria-label="Customize dashboard layout">
+        <span id="layout-status" role="status"></span>
+        <button id="layout-show">Show all</button><button id="layout-reset">Reset layout</button>
+      </section>
       <div id="content"><p>Loading the latest sample…</p></div>
       <footer><span id="sample"></span><a href="/edge#evidence">Inspect collection ↗</a></footer>
     </main>

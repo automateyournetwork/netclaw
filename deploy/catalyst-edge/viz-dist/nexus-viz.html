@@ -5,12 +5,12 @@
     <link rel="icon" href="/edge/nexus/icon.svg" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>NexusClaw · Live telemetry</title>
-    <script type="module" crossorigin src="/edge/viz/assets/nexus-viz-BQYNLXHJ.js"></script>
+    <script type="module" crossorigin src="/edge/viz/assets/nexus-viz-BsXsVqQq.js"></script>
     <link rel="modulepreload" crossorigin href="/edge/viz/assets/data-tb1ouKqW.js">
     <link rel="modulepreload" crossorigin href="/edge/viz/assets/OrbitControls-Bz7qz9up.js">
     <link rel="modulepreload" crossorigin href="/edge/viz/assets/faceplate-Bwg3TQtA.js">
     <link rel="modulepreload" crossorigin href="/edge/viz/assets/federation-DNkRvWyk.js">
-    <link rel="stylesheet" crossorigin href="/edge/viz/assets/nexus-viz-DB9cPLms.css">
+    <link rel="stylesheet" crossorigin href="/edge/viz/assets/nexus-viz-DTppAGdr.css">
   </head>
   <body>
     <header>
@@ -53,6 +53,18 @@
           <div id="peers"></div>
         </section>
       </div>
+      <section id="wiring">
+        <div class="row"><h2>Fabric paths</h2><span id="paths-note" class="foot"></span>
+          <div class="switcher" aria-label="Fabric view">
+            <button data-layer="fabric" aria-pressed="true">Transit</button>
+            <button data-layer="stp" aria-pressed="false">Spanning tree</button>
+            <button data-layer="hosts" aria-pressed="false">Endpoints</button>
+          </div>
+          <select aria-label="VLAN" id="tree-filter" hidden></select>
+        </div>
+        <div id="path-list"></div>
+        <div class="foot" id="path-info"></div>
+      </section>
       <div class="pair equal">
         <section>
           <div class="row">
@@ -111,6 +123,16 @@
             <a href="/edge#telemetry">Events ↗</a>
           </div>
           <div id="feeds"></div>
+        </section>
+      </div>
+      <div class="pair equal">
+        <section>
+          <div class="row"><h2>Event activity</h2><a href="/edge#telemetry">Search events ↗</a></div>
+          <div id="event-counts" class="activity"></div><div id="event-info" class="foot"></div>
+        </section>
+        <section>
+          <div class="row"><h2>Edge resources and network QoS</h2><a href="/edge#operations">Operations ↗</a></div>
+          <div id="edge-budget"></div>
         </section>
       </div>
       <p class="foot">

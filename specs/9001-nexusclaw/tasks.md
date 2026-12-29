@@ -4,27 +4,27 @@ Each checked item requires a recorded observation or passing test. Live, fixture
 
 ## Phase 1 · Setup
 
-- [ ] T001 Verify the on-switch preview cleanup, preserve the lab record and check `tests/nexus_edge/test_operator_boundary.py`.
-- [ ] T002 Confirm independent CI discovery in `tests/contract-suites.json` and check repository ignore rules.
+- [x] T001 Verify the on-switch preview cleanup, preserve the lab record and check `tests/nexus_edge/test_operator_boundary.py`.
+- [x] T002 Confirm independent CI discovery in `tests/contract-suites.json` and check repository ignore rules.
 
 ## Phase 2 · Foundations
 
-- [ ] T003 [P] Inventory core and extended CatClaw capabilities in `specs/9001-nexusclaw/parity.md`.
-- [ ] T004 [P] Build independent fixtures and builder-only fault grading in `tests/nexus_edge/`. Exclude test artifacts from both images.
-- [ ] T005 Add authority and freshness regressions in `tests/nexus_edge/` for missing, conflicting, ambiguous and stale samples.
+- [x] T003 [P] Inventory core and extended CatClaw capabilities in `specs/9001-nexusclaw/parity.md`.
+- [x] T004 [P] Build independent fixtures and builder-only fault grading in `tests/nexus_edge/`. Exclude test artifacts from both images.
+- [x] T005 Add authority and freshness regressions in `tests/nexus_edge/` for missing, conflicting, ambiguous and stale samples.
 
 ## Phase 3 · US1 · Local operation
 
 **Goal** A signed-in operator can reason from current measurements on either leaf. **Independent check** Exercise two accounts, two leaves, both display widths and a repeated tenant IP.
 
-- [ ] T006 [US1] Scope login, layout and chat context to a device and account in `edge_app_main.py`, `nxos/app.py` and `nxos/static/`.
-- [ ] T007 [US1] Add movable, resizable, lockable and recoverable card layouts with keyboard and narrow-screen support in `nxos/static/fabric.js` and `fabric.css`.
-- [ ] T008 [P] [US1] Correct VRF, vPC and FHRP identity handling in `nxos/parse.py`, `peer.py`, `insights.py` and the endpoint lookup.
-- [ ] T009 [US1] Add bounded NX-OS hardware, identity, clock, QoS, Layer 2, control-plane and resource evidence in `nxos/collector.py`, `parse.py` and `fabric.py`.
-- [ ] T010 [US1] Expose operational cards, diagnostics, trends and a filterable evidence timeline in `nxos/app.py` and `nxos/static/`.
-- [ ] T011 [P] [US1] Extend the live Nexus visualization with measured topology, STP and event or resource history in `ui/netclaw-visual/src/viz-edge/`.
-- [ ] T012 [US1] Add evidence-based route, endpoint, comparison and follow-up answers in `nxos/answer.py` and `nxos/federation.py`.
-- [ ] T013 [US1] Test and adapt safe existing client discovery and read contracts in `chat_app.py`, `vscode_profile.py` and `tests/nexus_edge/`. Document remaining native gaps.
+- [x] T006 [US1] Scope login, layout and chat context to a device and account in `edge_app_main.py`, `nxos/app.py` and `nxos/static/`.
+- [x] T007 [US1] Add movable, resizable, lockable and recoverable card layouts with keyboard and narrow-screen support in `nxos/static/fabric.js` and `fabric.css`.
+- [x] T008 [P] [US1] Correct VRF, vPC and FHRP identity handling in `nxos/parse.py`, `peer.py`, `insights.py` and the endpoint lookup.
+- [x] T009 [US1] Add bounded NX-OS hardware, identity, clock, QoS, Layer 2, control-plane and resource evidence in `nxos/collector.py`, `parse.py` and `fabric.py`.
+- [x] T010 [US1] Expose operational cards, diagnostics, trends and a filterable evidence timeline in `nxos/app.py` and `nxos/static/`.
+- [x] T011 [P] [US1] Extend the live Nexus visualization with measured topology, STP and event or resource history in `ui/netclaw-visual/src/viz-edge/`.
+- [x] T012 [US1] Add evidence-based route, endpoint, comparison and follow-up answers in `nxos/answer.py` and `nxos/federation.py`.
+- [x] T013 [US1] Test and adapt safe existing client discovery and read contracts in `chat_app.py`, `vscode_profile.py` and `tests/nexus_edge/`. Document remaining native gaps.
 
 ## Phase 4 · US2 · Shared troubleshooting
 

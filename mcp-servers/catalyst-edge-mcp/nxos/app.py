@@ -23,6 +23,7 @@ from .answer import answer, card, context, facts, local_turn, summary
 from .fabric import CARDS
 from .management import Management
 from .ingress import EventIngress
+from .operations import container_usage, visualization
 from .federation import Federation, ROLES
 
 STATIC = Path(__file__).parent / "static"
@@ -43,6 +44,7 @@ def build_nexus(rt, sess, login, logout, token):
     def snapshot():
         s = rt.nexus.view()
         s["feeds"] = management.status()
+        s["runtime"]=dict(container_usage(),uptime_s=max(0,int(time.time()-rt.started)),mode=rt.mode)
         s["chat"] = rt.nexus_chat
         s["federation"] = federation.view()
         s["cards"] = [
@@ -116,7 +118,7 @@ def build_nexus(rt, sess, login, logout, token):
 
     async def asset(req):
         name = req.path_params["name"]
-        if name not in ("fabric.css", "fabric.js", "chat.js", "chat.css", "login.js", "icon.svg"):
+        if name not in ("fabric.css", "fabric.js", "layout.js", "chat.js", "chat.css", "login.js", "icon.svg"):
             return j({"ok": False}, 404)
         return FileResponse(STATIC / name, headers=HEADERS)
 
@@ -166,6 +168,10 @@ def build_nexus(rt, sess, login, logout, token):
             )
         )
 
+    def public_events(events):
+        return [{k:e.get(k) for k in ("received_at","source_feed","severity","severity_name","component","message","trap_oid")}
+                for e in reversed(events)]
+
     async def api(req):
         who = sess(req)
         if not who:
@@ -180,6 +186,7 @@ def build_nexus(rt, sess, login, logout, token):
                     age=s["age"],
                     finished=s["finished"],
                     facts=facts(s),
+                    layers=visualization(s, rt.events.search(since=time.time()-3600,limit=500),time.time()),
                     history=s["history"],
                     feeds=s["feeds"],
                     federation={
@@ -206,18 +213,22 @@ def build_nexus(rt, sess, login, logout, token):
         if path.endswith("/feeds"):
             return j(s["feeds"])
         if path.endswith("/timeline"):
-            return j({"changes": s["changes"], "history": s["history"]})
+            try:
+                level=int(req.query_params.get("severity","7"))
+                window=int(req.query_params.get("seconds","86400"))
+                text=req.query_params.get("q","")
+                if not 0<=level<=7 or not 60<=window<=86400 or len(text)>120:
+                    raise ValueError
+            except ValueError:
+                return j({"error":"Invalid event filter"},400)
+            selected=rt.events.search(text=text,min_severity=level,since=time.time()-window,limit=200)
+            return j({"changes":s["changes"],"history":s["history"],"events":public_events(selected),"stats":rt.events.stats()})
         if path.endswith("/explain"):
             cid = req.query_params.get("card", "")
             return j(card(s, cid), 200 if cid in CARDS else 404)
-        events = rt.events.search(limit=30)
-        s["events"] = [
-            {
-                k: e.get(k)
-                for k in ("received_at", "source_feed", "severity_name", "component", "message", "trap_oid")
-            }
-            for e in reversed(events)
-        ]
+        s["events"] = public_events(rt.events.search(limit=60))
+        s["event_stats"] = rt.events.stats()
+        s["scope"] = rt.nexus_account(who)
         s["user"] = who["user"]
         s["role"] = who["role"]
         s["control"] = await asyncio.to_thread(rt.nexus_changes.view, who)
