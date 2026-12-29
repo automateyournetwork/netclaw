@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.2.5] - 2026-12-29
+
+CatClaw kits now include the local pyATS-lite server that Edge runs and omit the unused full pyATS MCP checkout. [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.2.5.md)
+
 ## [2.2.4] - 2026-12-29
 
 CatClaw keeps the dashboard and reverse tunnel available when optional overlay files are unreadable. The installer now verifies file access as the service user. [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.2.4.md)
