@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "sourceSha256": "5aed4a3c070359153be8935d529bd227dce4bf9ae61ebb7654e1352c72aa0d58",
+  "sourceSha256": "f32884003a265d8e611b305f88ac8ce89f289b3269e43b5d4b6354dbd29c58d7",
   "components": [
     {
       "id": "hermes-hud",
       "function": "component_install_hermes_hud",
-      "sha256": "94818472d99210427db0bb2a0feb0f1f5f94780439f9233290f7e4459069fe3f",
+      "sha256": "996710d7f0727d74013b4318df278cf3f9453ebae3f7dc705b7d6a401bab54f6",
       "adapter": "isolated-python",
       "reason": "dedicated-hud-adapter",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -14,7 +14,7 @@
     {
       "id": "pyats",
       "function": "component_install_pyats",
-      "sha256": "8ffb749c5a6b32c1ec2924e92597606ec6bea8ddc9fda5cb60a6465cc34148a0",
+      "sha256": "546949d05c32a57f1dbd73302cde6cd26e0b1cb207c5d76183ad8538d0ebe6a0",
       "adapter": "isolated-python",
       "reason": "Pinned dependency-only pyATS acquisition; generated environment is written only by the classified credentials phase.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -23,7 +23,7 @@
     {
       "id": "junos",
       "function": "component_install_junos",
-      "sha256": "13588765269d8e7518c7f1fa3b5fc4f855bb0194cafa6f9d2ab36faca230aabb",
+      "sha256": "3292edb1ec276320b623b65cf1b2309e437f8671629e587b147e0ec50741bb4b",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -41,7 +41,7 @@
     {
       "id": "f5",
       "function": "component_install_f5",
-      "sha256": "77fb972de0057fc24036900e3e1dd8897db5ccbf77699d2ce0c6e1f0e5c86d45",
+      "sha256": "9e4aeefddbef2e8939a3c04a4b9d07c6dc40edd45b205f2119b42129177a2053",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -95,7 +95,7 @@
     {
       "id": "percepxion",
       "function": "component_install_percepxion",
-      "sha256": "c13f4681063e7a36f5621667385be810e24e0dad4a731d52112f140952bae9a9",
+      "sha256": "a27d523597ee617c92b739fad3674c703a3a59f6bcab04da6397d2415db6cdfd",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -104,7 +104,7 @@
     {
       "id": "slc",
       "function": "component_install_slc",
-      "sha256": "b61f392ed785757148ea6b6b130cd0f9900a934c1472e7c4af62156efc44455c",
+      "sha256": "7c02aeaebeab7254349a9c34eb559899f3d7513124c562624b37ba464eba30ef",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -113,7 +113,7 @@
     {
       "id": "netbox",
       "function": "component_install_netbox",
-      "sha256": "22a5afe8ce2438e5b51f130b3e4f4f389507a674002162288bc77f6e3d31f9a7",
+      "sha256": "e3c42b58a7a747a39acd71688fe4e03ef1b7d44371afecf8c249e4c9d6a7876c",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -167,7 +167,7 @@
     {
       "id": "aci",
       "function": "component_install_aci",
-      "sha256": "09825579970d88ba1472cee73299c9bda84d8dec64163607c66b2a4861a2303f",
+      "sha256": "5685392f03c62f8d801bd7296b7ecd94f41448b8bf7113043513cee2035696d1",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -250,7 +250,7 @@
     {
       "id": "sdwan",
       "function": "component_install_sdwan",
-      "sha256": "05f248c96ea6157f6c5297fd5d11a9231b76dc6291c5ba5e4f6a1d455530a37e",
+      "sha256": "4ed52b60f6cfff367152c2f9f05d3fe08ed0eaf6dd62beb4c99b11b0639eed06",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -268,7 +268,7 @@
     {
       "id": "aap",
       "function": "component_install_aap",
-      "sha256": "b1661aa19037aca486212d74e989667491a3f54b105a8ce965917ddd6d7f4f36",
+      "sha256": "7f6a9926d6b8f6c27c90ebc3ae66855780f5c08e5a5c1ad0666c0dbbaeb85c9a",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -277,7 +277,7 @@
     {
       "id": "ise",
       "function": "component_install_ise",
-      "sha256": "e01af7b00da2ddd304b8a56356f0fe34f9318e84ec26ed8aef04303857eed559",
+      "sha256": "84d2023298c68e6a6d54efa58b50180745e683cd3cae65f6bbdd58718ba4fa6a",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -313,7 +313,7 @@
     {
       "id": "checkpoint",
       "function": "component_install_checkpoint",
-      "sha256": "67773a57997e4733e3e885ce46f9444c149cbdd25fc3398039a195b79cbf7298",
+      "sha256": "8b6c3e8fc8a36740d4d4263588dd515ee7d28b15927b5c0fb9e5c1f771b2c80d",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -341,7 +341,7 @@
     {
       "id": "nvd-cve",
       "function": "component_install_nvd_cve",
-      "sha256": "23c3410dd3dd002c65f5eec8d052caa18adff916a0caac06a2337f53e717d751",
+      "sha256": "b7864e27765afe492c6950130c0be7c3da4c573af158a641479808a9ea8e7bd3",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -359,7 +359,7 @@
     {
       "id": "nmap",
       "function": "component_install_nmap",
-      "sha256": "2bc3a0763d39e782be069352a083321b0ba7b612f1d728d6a0745425ee2137e3",
+      "sha256": "3f6fa57f2e495e9f1f248a5ff7d23963fb841a70f8116b876d8cd45082f9dad9",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -369,7 +369,7 @@
     {
       "id": "fwrule",
       "function": "component_install_fwrule",
-      "sha256": "11597a43dabde993c7277c109d78a200ef0c970c877143a1c8a89d0d6bb66629",
+      "sha256": "c81176157543d71bfab1a16fa1631992a6cbf5c7e6331ea1f6dcb22e6a024c03",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -378,7 +378,7 @@
     {
       "id": "aws",
       "function": "component_install_aws",
-      "sha256": "9791a105f6d3622324e70154788bce4395bd254661d4de2cd124c174d11c58ab",
+      "sha256": "e08282cdfcb0d405f1e9dd3031f102259e2f1591b1cb1ebead677162d8abb7b0",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -442,7 +442,7 @@
     {
       "id": "grafana",
       "function": "component_install_grafana",
-      "sha256": "3e9da6a14afd2d14b0c06049f72d3e4bd2750d429ce1e3a3a47484d6bdd7c37e",
+      "sha256": "8f78c47b15651f118805d7a1ad9cc07cabde231f6b8e6b5b580791b0101835ed",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -451,7 +451,7 @@
     {
       "id": "prometheus",
       "function": "component_install_prometheus",
-      "sha256": "f62afe7fbb5ea6972a08d897c40a857cb494c77af4f5e0ec532e802912adee85",
+      "sha256": "8fec031589e04fe4a9c200157262ca538a97a6eb6ddafbdf029a7a520e4b3892",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -469,7 +469,7 @@
     {
       "id": "splunk",
       "function": "component_install_splunk",
-      "sha256": "00e9aec76b6f4641ace27ea7e7806d428a16b65712abab692745e34a84cf71fd",
+      "sha256": "faf06d99788d57d777f37cdbee96d38d5c159b42c1d30e4dd0e63e622e43c953",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -478,7 +478,7 @@
     {
       "id": "pagerduty",
       "function": "component_install_pagerduty",
-      "sha256": "dc3d63140c864e69b61bbf7d4f83a66052225be18a514a0e2017ee8ddb388b3d",
+      "sha256": "b6cec429737f38927905ac5707ddc5ae523ab36f26015d60ba7bea1b941f459e",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -496,7 +496,7 @@
     {
       "id": "te-official",
       "function": "component_install_te_official",
-      "sha256": "c58e52513882ae2037d555bdca5951b5dcd05cc8724771719b04c564751acc8f",
+      "sha256": "506f75d841631f989c5b1ff700dab995a0e8b9104a742320b7cd58ead9da28c7",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -542,7 +542,7 @@
     {
       "id": "gtrace",
       "function": "component_install_gtrace",
-      "sha256": "61299ab32417153eef7291aff04fbaad3ba97fcb9be453a344222dc3f3ea1ef1",
+      "sha256": "09993545632836b36f239ea6c54e0560369e83646c9ccb48ff5d1363f4f80294",
       "adapter": "scoped-special",
       "reason": "Pinned gtrace v0.15.1 Go build uses installation-owned GOBIN/GOPATH/cache and GOTOOLCHAIN=local. Requires existing Go >=1.24.2; never sudo, host copying or capability changes. Version and actual launcher are observed.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -551,7 +551,7 @@
     {
       "id": "k8s",
       "function": "component_install_k8s",
-      "sha256": "35374ed91450fd24f52c5938621e4e4633cbfdefabab174e4bca7768c5af306b",
+      "sha256": "7db4bfbec4e6acc2a94e653de31aec48e7996bdc83b1bae5e7904b3898e0bdad",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -641,7 +641,7 @@
     {
       "id": "containerlab",
       "function": "component_install_containerlab",
-      "sha256": "55d438b16d889a71990958be1aefa90b5ca4b255f9fbf6687ec78a7a9e4b7998",
+      "sha256": "ac5f96413afb33018ec740d2c65b019961be5a16aea5d8283b9200078c949b07",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -650,7 +650,7 @@
     {
       "id": "batfish",
       "function": "component_install_batfish",
-      "sha256": "45b22b68e8e3ac835d9d8630cb2510ff5c7b79d60fd705b3dde4133370a4b039",
+      "sha256": "d134c9ba1ad8a5690ba52112721e0498182fc6686bd20b24f942c773405f7749",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -705,7 +705,7 @@
     {
       "id": "servicenow",
       "function": "component_install_servicenow",
-      "sha256": "9ef152879b3e53e168eb59243739ce3143a0c0b82a4092bf78bb40e227294026",
+      "sha256": "1a54e4c418d86857e43dc08655d590bcf2e650372aa6aae933daa7b755eb1f8d",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -714,7 +714,7 @@
     {
       "id": "github",
       "function": "component_install_github",
-      "sha256": "815227a2cf054be7056c530abeac17acebae374fe9028377842696e7c24a4450",
+      "sha256": "4a6ddb45358ce289b7690146b7c4fcbe63db61fcef6a1babdb8ffd4ec2bda692",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -724,7 +724,7 @@
     {
       "id": "gitlab",
       "function": "component_install_gitlab",
-      "sha256": "c64ebe7054ebdb00e6007d18c5bd609568eaf374c3da2f25b234b27498fc97ba",
+      "sha256": "f32439f3413e84d88e6835ad70a3007c840fd07489b7a3ad27c9311bf1a54b62",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -742,7 +742,7 @@
     {
       "id": "atlassian",
       "function": "component_install_atlassian",
-      "sha256": "5931d378609a0346b5bdda1fea7167c74ec70f215478b4bf7d0d5998cea08540",
+      "sha256": "220a9926d78543551270d44718976d56b58d34e9c8fad7c910a699b0bdb6254b",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -751,7 +751,7 @@
     {
       "id": "msgraph",
       "function": "component_install_msgraph",
-      "sha256": "7a25a38e1199b448c98a855523af5babf5e09d1e2ec3006736328c34c9f4e33a",
+      "sha256": "ec30c928090450610ffb4b37ef7acaf98a485ad2d32b573538a3cb443120fd83",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -769,7 +769,7 @@
     {
       "id": "packet-buddy",
       "function": "component_install_packet_buddy",
-      "sha256": "16860841d5dfbfdc7572927c74461b1d94fc5b38a6b62110c803b596d4c0d190",
+      "sha256": "f6ace5cd62a9d03ace83fb6f1b71c4a10770234b5fc767e7c44703513b084f68",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -779,7 +779,7 @@
     {
       "id": "markmap",
       "function": "component_install_markmap",
-      "sha256": "6b4f0a5bd93947fba85f2e29c67caefaab942bbd71b804cd0eedffc32e1112fa",
+      "sha256": "21b2b5b43392b40dee1f4f7434ec7e39ba2d6a1e91aedf74fa4c94ba7378b1e9",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -788,7 +788,7 @@
     {
       "id": "drawio-rfc",
       "function": "component_install_drawio_rfc",
-      "sha256": "285691ace5b47712f61b70e430aae9bf570bc9f2bd83cc7669c239be9e198fae",
+      "sha256": "46f9c5833b77db7b1b8c1fb7c26ebaf1fc45df834b6fe04c7af3cae0c29c6609",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -806,7 +806,7 @@
     {
       "id": "subnet-calc",
       "function": "component_install_subnet_calc",
-      "sha256": "bc0008fbd9139c96dd2d6b3f948c7bcde3f30a2c94b7ca4a64102f83d8442956",
+      "sha256": "4f51e327d316aa125178199e1357474756c73d1c0bb2849bb230d8a7e6f6d572",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; explicit NETCLAW_SUBNET_SUMMARY_PROFILE=1 applies only the hash-verified bounded summary patch; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -815,7 +815,7 @@
     {
       "id": "wikipedia",
       "function": "component_install_wikipedia",
-      "sha256": "ab661dc191c439a859e8c74008417ee26d17a7d74966dcbaeb39cf45eed1a6e2",
+      "sha256": "c3609c7bb1c9680a24059fd2edd4afc932baed7eb8ccbcdcf444d48050a35e39",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -833,7 +833,7 @@
     {
       "id": "blender",
       "function": "component_install_blender",
-      "sha256": "7699106df1f2d870d7701c88e486d0e79bbc348c88bfbe75454348b70cb87222",
+      "sha256": "1484a568454baf795b747b5c7f3ec522e0fdafe6f5d9fd2bfa1f9d7f2a9df871",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -851,7 +851,7 @@
     {
       "id": "threejs-viz",
       "function": "component_install_threejs_viz",
-      "sha256": "76667ab360ae9baaade84c8015c24fd2be3f4a19acb54c2b01818f4bd4a49858",
+      "sha256": "73723e004ed131e56d3d533596d4bf0553ce2a004edbce8ae93e962b1a577115",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -861,7 +861,7 @@
     {
       "id": "comfyui-viz",
       "function": "component_install_comfyui_viz",
-      "sha256": "21bdc3edc5cb8da9afeec95e4606c8e698ffd523ad22e2eef86ff7a71adfa6ce",
+      "sha256": "49bec53b6e4ee7f3bd31839a519a2006105b2f39021214b6fd200e457fe4f060",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -881,7 +881,7 @@
     {
       "id": "chrome-devtools",
       "function": "component_install_chrome_devtools",
-      "sha256": "d38b479447f934468554ef79cc8e6a2dbc30b82752ffdffadc74632214ad8b8b",
+      "sha256": "cfa3b0959b796a10cd9c9612cd520dde206d07c677b642626cf9acebd3191e31",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -890,7 +890,7 @@
     {
       "id": "computer-use",
       "function": "component_install_computer_use",
-      "sha256": "b692de7b718a6dc19740122b07a288104b36d18912b63d10b67062fbda29c69f",
+      "sha256": "aecf206bf6e99800bcc1c4eb3e221511ec3fdbf3310fc36aff355cf23732f670",
       "adapter": "native",
       "reason": "system-services-and-packages",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -926,7 +926,7 @@
     {
       "id": "twilio",
       "function": "component_install_twilio",
-      "sha256": "6e3a065cdcd9f2aaa81df66b1b866c927e0110c1bb70b58f6b50e39371aed996",
+      "sha256": "9b1a6e294b581c16071ae4d63c7bdaac5f37f7c4297fbc1a9225bda53d5b080d",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -944,7 +944,7 @@
     {
       "id": "gait",
       "function": "component_install_gait",
-      "sha256": "503bc16c28baa9f24db4f26a3b52c4343cc02b0ce1f6f87505d785b4d5e6e986",
+      "sha256": "5fdce33d13f04662e9f17dba576c215a5874a003ace466b396404300262ded9e",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -953,7 +953,7 @@
     {
       "id": "mempalace",
       "function": "component_install_mempalace",
-      "sha256": "4dedc0518cf6fef925c1f10507b4e5aaa4f0827c3c9ebaca189dddf99651f50f",
+      "sha256": "0f97821967beb8cb753d48253fbbb54793e02001a8a7c4e524c0136e053b5258",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1008,7 +1008,7 @@
     {
       "id": "humanrail",
       "function": "component_install_humanrail",
-      "sha256": "c739267aa7714b41cc617fc00757d6b528def4dd8969b5aee7ca862855321e24",
+      "sha256": "3efee0bbe1edb99d2d365589078b5a7904379c4c57fe117be00065719d561a47",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1080,7 +1080,7 @@
     {
       "id": "genie-worlds",
       "function": "component_install_genie_worlds",
-      "sha256": "04fa64d8e9be792a65d68671719a04d5755ff583d15a51296016ca06e5de66dd",
+      "sha256": "9ee3348b4e9a48e43c2942ecb149468d7f568b44557df22f166517b5cd3f6c10",
       "adapter": "isolated-shell",
       "reason": "Owned source, isolated SDK and locked Node packages; no Google generation or credential transfer.",
       "postcondition": "selected-registration-artifacts-and-discovery",
