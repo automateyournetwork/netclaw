@@ -198,7 +198,7 @@ class Case(px.Case):
         return self.runtime / "unifi"
 
 
-SCRIPT = ROOT / "scripts" / "unifi-enable.sh"
+SCRIPT = ROOT / "scripts" / "integrations" / "unifi-enable.sh"
 AGENT_TOKEN = "unifi_fake_agent_token_0123456789"
 FAKE_SERVER = """#!/bin/sh
 echo "$@" >> "$FAKE_LOG_DIR/server.log"

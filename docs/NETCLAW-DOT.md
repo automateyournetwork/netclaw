@@ -10,7 +10,7 @@ A Dot can become the conversational front end for bounded NetClaw capabilities w
 
 1. **Secrets** (never in chat): create `~/.openclaw/dot/env` (mode 0600) with `NETCLAW_DOT_TOKEN`, `NETCLAW_DOT_CLIENT_ID=netclaw-dot`, `NETCLAW_DOT_CLIENT_SECRET`, `NETCLAW_DOT_PUBLIC_HOST=<your domain>`, `NETCLAW_DOT_ENABLE_AGENT=1`, `NETCLAW_DOT_AGENT_TIMEOUT=1200`. The token doubles as the passphrase on the approval page.
 2. **Service**: run `mcp-servers/netclaw-dot-mcp/server.py` as a user systemd unit with that `EnvironmentFile`. It binds 127.0.0.1:8765 and refuses to start without secrets.
-3. **Expose**: `sudo scripts/dot-nginx-enable.sh` adds `/netclaw-dot/` and the OAuth discovery paths to your existing TLS vhost (backs up, runs `nginx -t`, rolls back on failure). Check `POST https://<host>/netclaw-dot/mcp` returns 401.
+3. **Expose**: `sudo scripts/integrations/dot-nginx-enable.sh` adds `/netclaw-dot/` and the OAuth discovery paths to your existing TLS vhost (backs up, runs `nginx -t`, rolls back on failure). Check `POST https://<host>/netclaw-dot/mcp` returns 401.
 4. **ChatGPT**: Settings → Security and login → Developer mode. Plugins → **+** → name it, connect the URL `https://<host>/netclaw-dot/mcp`, authentication **OAuth**, registration **User-Defined OAuth Client** (client ID `netclaw-dot`, your secret, `client_secret_basic`). Approve with the passphrase.
 5. **Dot**: create your dot, enable the plugin for it, paste the instructions below. Tools added later need the plugin refreshed and a **new conversation**.
 6. **Prove it**: ask for inventory, then a read-only lab question, and compare the answer with `~/.openclaw/dot/audit.jsonl`.

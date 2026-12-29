@@ -1,6 +1,6 @@
 # scripts/
 
-The top level holds what installs and runs NetClaw: `netclaw`, `netclaw-setup.py`, `setup-engine.py`, `install.sh`, `setup.sh`, the `*-enable.sh` component scripts, and the helpers that running claws, the HUD and the skills call. Shared libraries live in `lib/`.
+The top level holds what installs and runs NetClaw: `netclaw`, `netclaw-setup.py`, `setup-engine.py`, `install.sh`, `setup.sh`, the MCP launchers and servers, and the helpers that running claws, the HUD and the skills call. Shared libraries live in `lib/`.
 
 Everything else is grouped by purpose:
 
@@ -10,11 +10,14 @@ Everything else is grouped by purpose:
 | `enterprise/` | Enterprise and JEV adoption, compatibility checks, Foundry services, Border hardening and named-audit tools. |
 | `ha-cloud/` | HA Border cloud campaigns: R09 GCP, R10 Azure/GCP, R20a multi-cloud, and their estimators and DNS helpers. The Azure installer menu calls `ha-r10-*`. |
 | `pal/` | The Tavus PAL avatar build and agent preparation. |
+| `integrations/` | The commands an administrator runs to enable, configure, approve or disable one integration: the `*-enable.sh` scripts with their Python helpers, the Proxmox and UniFi approval tools, the DefenseClaw enable, disable and Slack guard scripts, `qualys-admin.sh` and the Twilio and Twitter installers. |
 | `catalyst-edge/` | Catalyst 9300 Edge lab and maintainer tools: the feature and routing labs with their `lab_stages/`, FRR, the owner-only reload test, app signing, the NetBox seed, the CatClaw kit builder, the reference-config generator and the off-box RISK member. |
 | `dev/` | Repository checks, CI gates, contract and isolation suites, release preparation, MCP scanners and probes. Nothing an installation runs. |
 | `genie-worlds/`, `jev-audit/`, `patches/`, `systemd/`, `workspace-runtime/` | Feature-specific helpers. |
 
 The installer loads `mcp-probe.py` by name from `installer-readiness.py`. Keep both in the top-level directory. Other runtime dependencies include `build-catalog.py` (the installer and the HUD), `build-hud-reference.py` (the HUD), `check-dependency-pins.py` (`lib/pip-helper.sh`), `verify-catalog-coverage.py` and `verify-inventory-counts.py` (the VS Code extension), `claw-control.mjs` (the VS Code extension) and `install-pyats-genie.py` (`Install-NetClaw-pyATS.ps1`).
+
+Four wrappers in `integrations/` hand off to a server that stays at the top level, because installed MCP configs point at it: `cisco-iq-enable.sh` (`cisco_iq.py`), `elastic-enable.sh` (`elastic_mcp.py`), `netapi-enable.sh` (`netapi.py`) and `qualys-admin.sh` (`qualys_netclaw.py`). The services that the Proxmox and UniFi enablers write start the downloaded server binary, so no installed unit names an `integrations/` path.
 
 The Edge commands that users run stay at the top level: `catclaw-install.sh`, `catalyst_edge.py`, `catalyst_edge_rebuild.py` and `edge_egress_proxy.py`. The published CatClaw page, the CatClaw installer and the Edge app already running on switches print these paths. The tools in `catalyst-edge/` import `catalyst_edge` from `scripts/`. `edge-enrollments.py` and `edge-heartbeat.py` belong to NetClaw Mobile, not the Catalyst Edge.
 

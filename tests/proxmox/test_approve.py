@@ -1,4 +1,4 @@
-"""Tests for scripts/proxmox_approve.py against the stand-in MCP server (spec 286, US3). Skipped until the helper exists."""
+"""Tests for scripts/integrations/proxmox_approve.py against the stand-in MCP server (spec 286, US3). Skipped until the helper exists."""
 import fcntl
 import os
 import pty
@@ -11,7 +11,7 @@ import unittest
 
 from common import ROOT, Case, ScriptCase, start_mcp_server, start_redirect_server
 
-APPROVE = ROOT / "scripts" / "proxmox_approve.py"
+APPROVE = ROOT / "scripts" / "integrations" / "proxmox_approve.py"
 TOKEN = "approver-secret-0123"
 CSID = "cs-42"
 GUEST = ["guest", "lab", "101", CSID]
@@ -29,7 +29,7 @@ def record(**over):
     return {"change_set_id": CSID, "state": "Planned", "expected_digest": "d1g3st", "preview": "destroy guest 101", **over}
 
 
-@unittest.skipUnless(APPROVE.exists(), "scripts/proxmox_approve.py not created yet")
+@unittest.skipUnless(APPROVE.exists(), "scripts/integrations/proxmox_approve.py not created yet")
 class ApproveTest(Case):
     def setUp(self):
         super().setUp()

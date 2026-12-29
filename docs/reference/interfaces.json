@@ -6666,7 +6666,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/checkpoint-enable.sh",
+      "path": "scripts/integrations/checkpoint-enable.sh",
       "kind": "Shell",
       "flags": [
         "--version"
@@ -6705,7 +6705,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/chrome-devtools-enable.sh",
+      "path": "scripts/integrations/chrome-devtools-enable.sh",
       "kind": "Shell",
       "flags": [
         "--browserUrl",
@@ -6792,7 +6792,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/cisco-iq-enable.sh",
+      "path": "scripts/integrations/cisco-iq-enable.sh",
       "kind": "Shell",
       "flags": [
         "--key-stdin"
@@ -7256,20 +7256,20 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/defenseclaw-disable.sh",
+      "path": "scripts/integrations/defenseclaw-disable.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [
         {
           "line": 5,
-          "declaration": "# Usage: ./scripts/defenseclaw-disable.sh"
+          "declaration": "# Usage: ./scripts/integrations/defenseclaw-disable.sh"
         }
       ],
       "sha256": "78a6ccf68ea5bff01e019a04d979df1b48470228ed3b4d601ef9305ee12dda68",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/defenseclaw-enable.sh",
+      "path": "scripts/integrations/defenseclaw-enable.sh",
       "kind": "Shell",
       "flags": [
         "--args",
@@ -7296,7 +7296,7 @@
       "declarations": [
         {
           "line": 6,
-          "declaration": "# Usage: ./scripts/defenseclaw-enable.sh"
+          "declaration": "# Usage: ./scripts/integrations/defenseclaw-enable.sh"
         },
         {
           "line": 87,
@@ -7431,7 +7431,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/defenseclaw-slack-guard.sh",
+      "path": "scripts/integrations/defenseclaw-slack-guard.sh",
       "kind": "Shell",
       "flags": [
         "--user"
@@ -7446,7 +7446,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/defenseclaw-slack-watch.sh",
+      "path": "scripts/integrations/defenseclaw-slack-watch.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -7498,7 +7498,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/dot-nginx-enable.sh",
+      "path": "scripts/integrations/dot-nginx-enable.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [
@@ -7803,7 +7803,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/forward-enable.sh",
+      "path": "scripts/integrations/forward-enable.sh",
       "kind": "Shell",
       "flags": [
         "--get"
@@ -11593,7 +11593,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ipfabric-enable.sh",
+      "path": "scripts/integrations/ipfabric-enable.sh",
       "kind": "Shell",
       "flags": [
         "--get",
@@ -12902,7 +12902,7 @@
         },
         {
           "line": 3098,
-          "declaration": "echo \"    printf '%s' \\\"\\$CISCO_IQ_KEY\\\" | scripts/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin\""
+          "declaration": "echo \"    printf '%s' \\\"\\$CISCO_IQ_KEY\\\" | scripts/integrations/cisco-iq-enable.sh enable --region <emea|us|apjc> --account <account-id> --key-stdin\""
         },
         {
           "line": 3115,
@@ -12910,19 +12910,19 @@
         },
         {
           "line": 3117,
-          "declaration": "echo \"    scripts/navigator-enable.sh diagnose --live\""
+          "declaration": "echo \"    scripts/integrations/navigator-enable.sh diagnose --live\""
         },
         {
           "line": 3134,
-          "declaration": "echo \"    scripts/holddown-enable.sh diagnose --live\""
+          "declaration": "echo \"    scripts/integrations/holddown-enable.sh diagnose --live\""
         },
         {
           "line": 3149,
-          "declaration": "echo \"    printf '%s' \\\"\\$ELASTIC_KEY\\\" | scripts/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin\""
+          "declaration": "echo \"    printf '%s' \\\"\\$ELASTIC_KEY\\\" | scripts/integrations/elastic-enable.sh enable --kibana-url https://<kibana> [--space <id>] --key-stdin\""
         },
         {
           "line": 3150,
-          "declaration": "echo \"    scripts/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable\""
+          "declaration": "echo \"    scripts/integrations/elastic-enable.sh diagnose --live    # also: policy-check, rotate, update, disable\""
         },
         {
           "line": 3214,
@@ -13070,7 +13070,7 @@
         },
         {
           "line": 3997,
-          "declaration": "log_info \"  scripts/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor\""
+          "declaration": "log_info \"  scripts/integrations/qualys-admin.sh diagnose    # add --live for a read-only qualys-cli doctor\""
         },
         {
           "line": 4071,
@@ -13082,7 +13082,7 @@
         },
         {
           "line": 4096,
-          "declaration": "log_info \"Optional free token: printf '%s' \\\"\\$TOKEN\\\" | scripts/netapi-enable.sh account --token-stdin\""
+          "declaration": "log_info \"Optional free token: printf '%s' \\\"\\$TOKEN\\\" | scripts/integrations/netapi-enable.sh account --token-stdin\""
         },
         {
           "line": 4210,
@@ -14806,7 +14806,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/memory-enable.sh",
+      "path": "scripts/integrations/memory-enable.sh",
       "kind": "Shell",
       "flags": [
         "--from",
@@ -14816,7 +14816,7 @@
       "declarations": [
         {
           "line": 4,
-          "declaration": "# Usage: ./scripts/memory-enable.sh"
+          "declaration": "# Usage: ./scripts/integrations/memory-enable.sh"
         },
         {
           "line": 36,
@@ -15353,7 +15353,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/navigator-enable.sh",
+      "path": "scripts/integrations/navigator-enable.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -15361,7 +15361,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/navigator_enable.py",
+      "path": "scripts/integrations/navigator_enable.py",
       "kind": "Python",
       "flags": [
         "--approvals",
@@ -18594,7 +18594,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/twilio_install.sh",
+      "path": "scripts/integrations/twilio_install.sh",
       "kind": "Shell",
       "flags": [
         "--template"
@@ -18609,7 +18609,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/twitter_install.sh",
+      "path": "scripts/integrations/twitter_install.sh",
       "kind": "Shell",
       "flags": [],
       "declarations": [],
@@ -18617,7 +18617,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/twitter_oauth2_setup.py",
+      "path": "scripts/integrations/twitter_oauth2_setup.py",
       "kind": "Python",
       "flags": [],
       "declarations": [

@@ -26,7 +26,7 @@ For each gap in `research.md` R2, add one `CatalogEntry` line to `scripts/lib/ca
 
 ### 3. Retrofit chrome-devtools
 
-Add the `chrome-devtools` catalog entry and its install function per `research.md` R4/R5 — self-contained (browser resolution/provisioning + both MCP registrations inlined), `scripts/chrome-devtools-enable.sh` untouched and still documented as the standalone tool.
+Add the `chrome-devtools` catalog entry and its install function per `research.md` R4/R5 — self-contained (browser resolution/provisioning + both MCP registrations inlined), `scripts/integrations/chrome-devtools-enable.sh` untouched and still documented as the standalone tool.
 
 ### 4. Build the coverage-check script
 
@@ -39,7 +39,7 @@ Per `research.md` R6 — update Principle XI's checklist line and body text, add
 ### 6. Validate
 
 ```bash
-bash -n scripts/install.sh scripts/lib/*.sh scripts/chrome-devtools-enable.sh
+bash -n scripts/install.sh scripts/lib/*.sh scripts/integrations/chrome-devtools-enable.sh
 python3 scripts/verify-catalog-coverage.py
 ./scripts/install.sh --list   # confirm every new entry appears, no shell errors
 ```

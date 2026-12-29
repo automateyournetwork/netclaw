@@ -254,7 +254,7 @@ elastic-observability
 
 **Elastic's supported path, for Elastic 9.2+ and Serverless.** `elastic-mcp` is Elastic's official Agent
 Builder MCP endpoint in the operator's own Kibana (`{KIBANA_URL}[/s/{space}]/api/agent_builder/mcp`,
-Streamable HTTP, `Authorization: ApiKey`), registered by `scripts/elastic-enable.sh` (spec 212). It
+Streamable HTTP, `Authorization: ApiKey`), registered by `scripts/integrations/elastic-enable.sh` (spec 212). It
 supersedes the deprecated standalone server behind `elasticsearch-logs`; use `elasticsearch-logs` for 8.x
 clusters or a basic license (Agent Builder needs an Enterprise license on self-managed; trial works).
 Workflows: log investigation, time-window correlation, VPN/IPsec, firewall and authentication events,
@@ -618,7 +618,7 @@ absent from one vendor's 48-hour sensor list, never "clean". Results are untrust
 corroborate before proposing any block, which goes through the normal change workflow.
 
 ### Cisco IQ Skill (1)
-cisco-iq: read-only Cisco IQ (official remote MCP); plans any question from the schema (bounded equivalent paths, no hostname-only joins, an answer ledger; assessed only with evaluation evidence per check; one account per qualified binding; diagnostics separate transport, RPC validity, availability and lookup) with examples for assets, vulnerability findings on approved devices, advisories, field notices, end-of-life, lifecycle/coverage, bug information and investigation correlation. Describe before query, page with `after` until null, never report an empty result as all-clear, and read tool results for `isError`/`problems[]` (FORBIDDEN is terminal, repeated failures require review). Uses only the documented read tools `discover`, `describe`, `query` (allowlisted in `config/cisco-iq-policy.json`, deny by default; `mutate` is denied). Use a dedicated service-account-owned key with the minimum role and resource groups. Require one trusted `read` owner for strict limits. Mock-tested, not live-validated. Admin scripts: `scripts/cisco-iq-enable.sh`; see `docs/CISCO-IQ.md`.
+cisco-iq: read-only Cisco IQ (official remote MCP); plans any question from the schema (bounded equivalent paths, no hostname-only joins, an answer ledger; assessed only with evaluation evidence per check; one account per qualified binding; diagnostics separate transport, RPC validity, availability and lookup) with examples for assets, vulnerability findings on approved devices, advisories, field notices, end-of-life, lifecycle/coverage, bug information and investigation correlation. Describe before query, page with `after` until null, never report an empty result as all-clear, and read tool results for `isError`/`problems[]` (FORBIDDEN is terminal, repeated failures require review). Uses only the documented read tools `discover`, `describe`, `query` (allowlisted in `config/cisco-iq-policy.json`, deny by default; `mutate` is denied). Use a dedicated service-account-owned key with the minimum role and resource groups. Require one trusted `read` owner for strict limits. Mock-tested, not live-validated. Admin scripts: `scripts/integrations/cisco-iq-enable.sh`; see `docs/CISCO-IQ.md`.
 
 ### Qualys Skill (1)
 qualys-network-assessment: Qualys VM/VMDR findings, Policy Compliance failures and assessment coverage for the approved network inventory (routers, switches, firewalls first), through `qualys-mcp` — the official `qualys-cli-mcp` behind NetClaw's launcher (8 allowlisted read tools; no generic `qualys_cli`, no scan launch, no remediation, write guard forced). Get the device list yourself from NetBox, Nautobot or the pyATS testbed; never ask for one. Call `netclaw_qualys_scope` first. An empty answer is never a pass; a truncated one (`WARNING`/`id_min`, `_truncated`) is incomplete; a permission denial or outage is reported once, not per device. Credentials live in the OS keyring (`docs/QUALYS.md`). Mock-tested, not live-validated — say so.
@@ -984,7 +984,7 @@ DefenseClaw runs in **observe mode** (logging only) by default. Enable **action 
 Security events can be streamed to external SIEM systems via Splunk HEC, OTLP HTTP, or webhooks (Slack, PagerDuty, Webex). Configure with `defenseclaw config siem`.
 
 ### P25. Opt-In Production Mode
-DefenseClaw + OpenShell is opt-in during installation. When disabled, you run in hobby mode (full host access). Users choose their security posture. Enable later with `./scripts/defenseclaw-enable.sh`.
+DefenseClaw + OpenShell is opt-in during installation. When disabled, you run in hobby mode (full host access). Users choose their security posture. Enable later with `./scripts/integrations/defenseclaw-enable.sh`.
 
 **How to run securely:**
 ```bash

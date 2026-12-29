@@ -2,7 +2,7 @@
 
 ```bash
 tests/cisco-iq/run-tests.sh                     # offline, stdlib only
-scripts/cisco-iq-enable.sh explain-coverage --file saved-asset.json --as-of 2026-12-15
+scripts/integrations/cisco-iq-enable.sh explain-coverage --file saved-asset.json --as-of 2026-12-15
 ```
 
 Regenerate the route matrix after Cisco publishes new specs (maintenance; needs PyYAML):

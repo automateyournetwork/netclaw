@@ -228,7 +228,7 @@ def start_mcp_server(token="agent-secret", server_version=VERSION, tools=None, c
     return server
 
 
-SCRIPT = ROOT / "scripts" / "proxmox-enable.sh"
+SCRIPT = ROOT / "scripts" / "integrations" / "proxmox-enable.sh"
 FAKE_SERVER = """#!/bin/sh
 echo "$@" >> "$FAKE_LOG_DIR/server.log"
 case "$1" in

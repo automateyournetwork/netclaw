@@ -134,8 +134,8 @@ The attribution line is required whenever NetAPI data appears (CC BY 4.0).
 
 A free NetAPI account token raises the limits and adds `lookup_domain` and
 `lookup_ip` (50 lookups a day). The operator switches with
-`printf '%s' "$TOKEN" | scripts/netapi-enable.sh account --token-stdin` and back
-with `scripts/netapi-enable.sh public`. Never ask the user to paste a token into
+`printf '%s' "$TOKEN" | scripts/integrations/netapi-enable.sh account --token-stdin` and back
+with `scripts/integrations/netapi-enable.sh public`. Never ask the user to paste a token into
 chat; never write one into a reply, a memory or a file. `get_download_url` is
 denied by `config/netapi-policy.json` (bulk datasets are outside this skill).
 Token mode is mock-tested, not live-validated.

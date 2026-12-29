@@ -133,7 +133,7 @@ class EnableTests(unittest.TestCase):
         self.assertIs(elastic_mcp.ENV_WRITER.update.__module__, "netclaw_env_writer")
 
     def test_wrapper_script_runs(self):
-        r = subprocess.run([str(ROOT / "scripts/elastic-enable.sh"), "enable", "--home", str(fixture_home()),
+        r = subprocess.run([str(ROOT / "scripts/integrations/elastic-enable.sh"), "enable", "--home", str(fixture_home()),
                             "--dry-run"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
         self.assertIn("Kibana URL is required", r.stderr)

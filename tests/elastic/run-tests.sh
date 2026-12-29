@@ -2,7 +2,7 @@
 # Offline contract tests for the Elastic Agent Builder MCP integration (spec 212, issue #358).
 # No network beyond 127.0.0.1 mocks, no credentials, stdlib only. Live checks are opt-in:
 #   tests/elastic/live-api.sh                      (needs ELASTIC_KIBANA_URL + ELASTIC_API_KEY)
-#   scripts/elastic-enable.sh diagnose --live      (against the registered endpoint)
+#   scripts/integrations/elastic-enable.sh diagnose --live      (against the registered endpoint)
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT" || exit 1

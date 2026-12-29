@@ -37,7 +37,7 @@ class DocTests(unittest.TestCase):
     def test_doc_commands_match_the_script(self):
         t = TEXT(DOC) + TEXT(SKILL)
         sub = {a.dest: a for a in navigator_enable.build_parser()._subparsers._group_actions}["cmd"].choices
-        for m in re.finditer(r"scripts/navigator-enable\.sh (\w+)((?: --[\w-]+)*)", t):
+        for m in re.finditer(r"scripts/integrations/navigator-enable\.sh (\w+)((?: --[\w-]+)*)", t):
             self.assertIn(m.group(1), sub, m.group(0))
             opts = {o for a in sub[m.group(1)]._actions for o in a.option_strings}
             for flag in re.findall(r"--[\w-]+", m.group(2)):

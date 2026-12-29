@@ -269,7 +269,7 @@ CHKP_LOG_LEVEL=standard
 
 1. Enable Check Point integration:
    ```bash
-   ./scripts/checkpoint-enable.sh
+   ./scripts/integrations/checkpoint-enable.sh
    ```
 
 2. Configure minimum credentials in `~/.openclaw/.env`:

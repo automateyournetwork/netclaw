@@ -136,7 +136,7 @@ enterprise_setup() {
         skip "Protected HUD config (build the HUD first: $(_ent_field "$out" build))"; fi
 
     if yesno "Enable the DefenseClaw security layer (recommended)?" "y"; then
-        if [ -x "$SCRIPT_DIR/defenseclaw-enable.sh" ]; then "$SCRIPT_DIR/defenseclaw-enable.sh" || true; fi
+        if [ -x "$SCRIPT_DIR/integrations/defenseclaw-enable.sh" ]; then "$SCRIPT_DIR/integrations/defenseclaw-enable.sh" || true; fi
     fi
 
     "$ENTERPRISE_PY" -B "$SCRIPT_DIR/netclaw-upgrade.py" --home "$RUNTIME_HOME" record --role border \

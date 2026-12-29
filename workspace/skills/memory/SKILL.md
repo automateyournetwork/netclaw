@@ -107,7 +107,7 @@ Memory directly fulfills Principle #9: "Get smarter every session."
 
 ## Prerequisites
 
-- Memory MCP server enabled (`./scripts/memory-enable.sh`)
+- Memory MCP server enabled (`./scripts/integrations/memory-enable.sh`)
 - ~500MB disk space for 1 year of data
 - First run downloads embedding model (~80MB)
 

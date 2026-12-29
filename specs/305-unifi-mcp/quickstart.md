@@ -11,8 +11,8 @@ Create a local API key for NetClaw in the controller, following the controller's
 ```bash
 ./scripts/install.sh --add "unifi"          # verified binary, nothing started
 # in the runtime .env: UNIFI_ENDPOINT=https://unifi.example.org  UNIFI_API_KEY=...  (UNIFI_CA_PATH if private CA)
-./scripts/unifi-enable.sh enable
-./scripts/unifi-enable.sh diagnose --live
+./scripts/integrations/unifi-enable.sh enable
+./scripts/integrations/unifi-enable.sh diagnose --live
 ```
 
 Ask NetClaw: "UniFi status", "list my UniFi sites", "devices on site default", "site health report". Expected: live answers; any configuration write is refused. Read-only keeps the private API off by default, so most resource kinds (everything but devices and clients), all statistics, parts of the four workflows, `locate` and backups are unavailable and NetClaw says so. To get them without writes, set `UNIFI_ALLOW_PRIVATE_API=true` explicitly. Lab and two-person turn it on automatically.
@@ -21,7 +21,7 @@ Ask NetClaw: "UniFi status", "list my UniFi sites", "devices on site default", "
 
 ```bash
 # in .env: UNIFI_WRITE_MODE=lab   (optional: UNIFI_AGENT_SITES=default to narrow the operational tools; UNIFI_APPROVAL_TIMEOUT_SECS, default 900)
-./scripts/unifi-enable.sh enable
+./scripts/integrations/unifi-enable.sh enable
 ```
 
 The private API is now on (derived from the mode). Ask for a change to a harmless object on a lab controller, which must be staged and applied inside the 900 s window. NetClaw reads the object, records a baseline, creates and stages a set (approved as a lab-mode waiver), shows the diff and preview (including "apply is not atomic"), validates, applies and re-reads to verify. Everything lands in GAIT.
@@ -30,7 +30,7 @@ The private API is now on (derived from the mode). Ask for a change to a harmles
 
 ```bash
 # in .env: UNIFI_WRITE_MODE=two-person
-./scripts/unifi-enable.sh migrate-system    # sudo once; fresh token store; blanks UNIFI_API_KEY; then restart the gateway
+./scripts/integrations/unifi-enable.sh migrate-system    # sudo once; fresh token store; blanks UNIFI_API_KEY; then restart the gateway
 ```
 
 Restart the NetClaw gateway afterwards: the migration mints a new agent bearer. Open change sets and tokens from the user unit are not carried over; re-plan and mint approvers. Mint a human approver (secret printed once; copy it to your password manager from your own terminal, never into a NetClaw directory or `.env`):
@@ -44,10 +44,10 @@ sudo systemctl kill -s HUP rustunifimcp.service
 Per change (NetClaw stages after an approved ServiceNow CR for production; you approve within the approval window, 900 s from staging by default (`UNIFI_APPROVAL_TIMEOUT_SECS`); NetClaw applies and verifies):
 
 ```bash
-./scripts/unifi-approve.sh <controller> <change_set_id>
+./scripts/integrations/unifi-approve.sh <controller> <change_set_id>
 ```
 
-Back to lab: set `UNIFI_WRITE_MODE=lab`, restore `UNIFI_API_KEY` in `.env`, `./scripts/unifi-enable.sh migrate-user`.
+Back to lab: set `UNIFI_WRITE_MODE=lab`, restore `UNIFI_API_KEY` in `.env`, `./scripts/integrations/unifi-enable.sh migrate-user`.
 
 ## 5. Direct-commit tools (opt-in)
 
@@ -58,8 +58,8 @@ Back to lab: set `UNIFI_WRITE_MODE=lab`, restore `UNIFI_API_KEY` in `.env`, `./s
 ```bash
 cp ~/.openclaw/unifi/changesets.json ~/.openclaw/unifi/changesets.json.pre-upgrade   # use ~/.hermes/unifi on Hermes
 # bump version and sha256 for `unifi` in config/external-binaries.json, then:
-./scripts/install.sh --add "unifi" && ./scripts/unifi-enable.sh restart
-./scripts/unifi-enable.sh remove            # keeps config and credentials; add --purge to delete them
+./scripts/install.sh --add "unifi" && ./scripts/integrations/unifi-enable.sh restart
+./scripts/integrations/unifi-enable.sh remove            # keeps config and credentials; add --purge to delete them
 ```
 
 ## Live acceptance (disposable test VM, NetClaw on Hermes, lab controller)

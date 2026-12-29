@@ -67,7 +67,7 @@ your subscription; they are not validated by NetClaw.
 ```
 
 This creates `mcp-servers/qualys-mcp/.venv` (Python 3.11+), installs the two pinned packages under
-`config/python-components/qualys.txt`, then runs `scripts/qualys-admin.sh policy-check`, which starts the launcher
+`config/python-components/qualys.txt`, then runs `scripts/integrations/qualys-admin.sh policy-check`, which starts the launcher
 in-process and confirms its tool list equals the allowlist. No credential is read or written by the installer.
 
 ## 3. Store the credential in the OS keyring
@@ -89,9 +89,9 @@ environment credentials over the keyring, so the launcher removes them and `diag
 Then confirm:
 
 ```bash
-scripts/qualys-admin.sh diagnose                     # offline checks, never prints a secret
-scripts/qualys-admin.sh diagnose --keyring-selftest  # store / read from a new process / delete a dummy entry
-scripts/qualys-admin.sh diagnose --live              # adds a read-only `qualys-cli doctor` against Qualys
+scripts/integrations/qualys-admin.sh diagnose                     # offline checks, never prints a secret
+scripts/integrations/qualys-admin.sh diagnose --keyring-selftest  # store / read from a new process / delete a dummy entry
+scripts/integrations/qualys-admin.sh diagnose --live              # adds a read-only `qualys-cli doctor` against Qualys
 ```
 
 ### Platform notes
@@ -108,7 +108,7 @@ A restart is where keyring setups fail, and qualys-cli makes the failure quiet: 
 continues with an empty password, so the symptom is a generic authentication error. After every restart of the
 NetClaw host:
 
-1. `scripts/qualys-admin.sh diagnose` as the NetClaw account. Look at the `keyring backend ...; credential ...`
+1. `scripts/integrations/qualys-admin.sh diagnose` as the NetClaw account. Look at the `keyring backend ...; credential ...`
    line:
    - `present` → the credential is readable; continue with `--live`.
    - `absent` → the entry is gone or the profile username changed; run `configure` again.
@@ -124,7 +124,7 @@ NetClaw host:
    reading the keyring password from the terminal, inside the user's `/run/user/<uid>/bus` session), Qualys
    answers are reported as one failure (`not_visible` / `unknown`), never as clean. Verify this procedure on your
    distribution before relying on it; NetClaw has not.
-5. `scripts/qualys-admin.sh diagnose --live` must end `RESULT: OK` before you trust chat answers again.
+5. `scripts/integrations/qualys-admin.sh diagnose --live` must end `RESULT: OK` before you trust chat answers again.
 
 Decided 2026-12-12: NetClaw offers **no** environment-password fallback. Qualys credentials stay in the OS keyring, as issue #394 requires; on a headless host the operator either unlocks a Secret Service collection for the service account (procedure above) or Qualys answers are reported as one `not_visible`/`unknown` failure.
 
@@ -150,10 +150,10 @@ changing `.env`.
 ## 5. Operate without AI
 
 ```bash
-scripts/qualys-admin.sh tools                       # the allowlist and why each other tool is denied
-scripts/qualys-admin.sh policy-check                # allowlist vs the installed package (no API call)
-scripts/qualys-admin.sh report --inventory devices.json --live --policy-ids 1001
-scripts/qualys-admin.sh report --inventory testbed.yaml --live --json > qualys-report.json
+scripts/integrations/qualys-admin.sh tools                       # the allowlist and why each other tool is denied
+scripts/integrations/qualys-admin.sh policy-check                # allowlist vs the installed package (no API call)
+scripts/integrations/qualys-admin.sh report --inventory devices.json --live --policy-ids 1001
+scripts/integrations/qualys-admin.sh report --inventory testbed.yaml --live --json > qualys-report.json
 ```
 
 `report --live` runs the same fixed read-only commands the MCP tools run, in batches of ≤50 IPs, stops calling a
@@ -210,9 +210,9 @@ outside NetClaw.
 
 With a read-only account and existing findings only (never launch a scan for this):
 
-1. `scripts/qualys-admin.sh diagnose --live` → `RESULT: OK`.
+1. `scripts/integrations/qualys-admin.sh diagnose --live` → `RESULT: OK`.
 2. Pick one device with a known existing detection and one with a known failed control.
-3. `scripts/qualys-admin.sh report --inventory <file> --live --policy-ids <id>` → the detection and the failed
+3. `scripts/integrations/qualys-admin.sh report --inventory <file> --live --policy-ids <id>` → the detection and the failed
    control appear under the correct device, and a device you know has not been scanned is not `assessed`.
 4. Ask the three chat questions; the answers must agree with the report.
 5. Record the result in `specs/216-qualys-vm-compliance/verification.md` before removing the "mock-tested" label.
@@ -235,4 +235,4 @@ With a read-only account and existing findings only (never launch a scan for thi
    the write-guard code.
 2. Update `config/python-components/qualys.txt`, `mcp-servers/qualys-mcp/requirements.txt` and the versions in
    `config/qualys-policy.json` together; classify any new tool as allowed or denied with a reason.
-3. Re-run the installer component, `scripts/qualys-admin.sh policy-check` and `bash tests/qualys/run-tests.sh`.
+3. Re-run the installer component, `scripts/integrations/qualys-admin.sh policy-check` and `bash tests/qualys/run-tests.sh`.

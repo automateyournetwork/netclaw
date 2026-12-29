@@ -163,8 +163,8 @@ Azure and multi-cloud (spec 198, operator path, read-only installer step): [NetC
 - Python 3.10+, stdlib only + none new (188-skill-load-limits)
 - files only (`config/skill-limits.json`; runtime `openclaw.json` edited in place by the existing atomic private writer) (188-skill-load-limits)
 - Python 3.10+ (stdlib only), Bash wrapper + none new. Reuses semantics of `scripts/write-env.py` (private atomic dotenv writes; value from stdin only) (191-cisco-iq-mcp)
-- Python 3.10+ (stdlib only), Bash wrapper; external navigator-mcp, registered in the runtime `openclaw.json` by `scripts/navigator-enable.sh` (204-navigator-integration)
-- Python 3.10+ (stdlib only), Bash wrapper; external holddown, put in front of the runtime `junos-mcp` entry by `scripts/holddown-enable.sh` (234-holddown-integration)
+- Python 3.10+ (stdlib only), Bash wrapper; external navigator-mcp, registered in the runtime `openclaw.json` by `scripts/integrations/navigator-enable.sh` (204-navigator-integration)
+- Python 3.10+ (stdlib only), Bash wrapper; external holddown, put in front of the runtime `junos-mcp` entry by `scripts/integrations/holddown-enable.sh` (234-holddown-integration)
 - Python 3.10+ + optional `openziti==1.7.1` (`mcp-servers/protocol-mcp/requirements-ziti.txt`, not installed by default); the federation daemon binds and dials OpenZiti services by name, no tunneler (291-ziti-n2n-transport)
 - runtime `~/.openclaw/.env` (key, region), runtime `~/.openclaw/openclaw.json` (registration), private backups (0600) beside them; no database (191-cisco-iq-mcp)
 - Python 3.10+ source (tests run on 3.12 venv) + stdlib only (sqlite3, time, os, asyncio); existing FederationManager/Auditor/FederationService (189-peer-limit-semantics)
@@ -230,7 +230,7 @@ DefenseClaw from Cisco AI Defense is the recommended enterprise security layer f
 # Answer "y" to "Enable DefenseClaw (recommended)?"
 
 # Or enable later
-./scripts/defenseclaw-enable.sh
+./scripts/integrations/defenseclaw-enable.sh
 ```
 
 ### Key Features

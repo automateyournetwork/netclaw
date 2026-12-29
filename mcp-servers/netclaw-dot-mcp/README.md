@@ -25,7 +25,7 @@ change control still decide what executes. Replies are labelled `mode: "agent"`.
 
 ```bash
 python3 mcp-servers/netclaw-dot-mcp/server.py        # binds 127.0.0.1:8765; refuses to start without secrets
-sudo scripts/dot-nginx-enable.sh                      # adds /netclaw-dot/ + OAuth discovery to the nginx vhost
+sudo scripts/integrations/dot-nginx-enable.sh                      # adds /netclaw-dot/ + OAuth discovery to the nginx vhost
 python3 -m pytest tests/dot -q                        # 25 offline tests
 ```
 

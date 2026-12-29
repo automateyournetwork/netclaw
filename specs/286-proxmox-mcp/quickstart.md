@@ -11,8 +11,8 @@ Read-only start: create an `@pve` service user with a token and the audit-only p
 ```bash
 ./scripts/install.sh --add "proxmox"        # on an existing install (--components would replace the set); verified binary, nothing started
 # put PROXMOX_ENDPOINT, PROXMOX_TOKEN_ID, PROXMOX_TOKEN_SECRET (and PROXMOX_CA_PATH if private CA) in the runtime .env
-./scripts/proxmox-enable.sh enable
-./scripts/proxmox-enable.sh diagnose --live
+./scripts/integrations/proxmox-enable.sh enable
+./scripts/integrations/proxmox-enable.sh diagnose --live
 ```
 
 Ask NetClaw: "cluster health", "list guests on <cluster>", "firewall rules for guest 600". Expected: live answers; any write request is refused.
@@ -21,7 +21,7 @@ Ask NetClaw: "cluster health", "list guests on <cluster>", "firewall rules for g
 
 ```bash
 # in .env: PROXMOX_WRITE_MODE=lab   (optional: PROXMOX_AGENT_GUESTS=tag:disposable to narrow the token; also narrows guest reads)
-./scripts/proxmox-enable.sh enable
+./scripts/integrations/proxmox-enable.sh enable
 ```
 
 Ask: "snapshot-rollback guest 905" on a disposable guest: baseline, plan, preview shown, apply, verify, GAIT record. A guest tagged `protected` is refused.
@@ -32,7 +32,7 @@ Two-person needs the service under a separate OS user so the agent cannot read o
 
 ```bash
 # in .env: PROXMOX_WRITE_MODE=two-person  (optional: PROXMOX_AGENT_GUESTS=tag:disposable)
-./scripts/proxmox-enable.sh migrate-system      # sudo once; blanks PROXMOX_TOKEN_SECRET in .env; runs diagnose
+./scripts/integrations/proxmox-enable.sh migrate-system      # sudo once; blanks PROXMOX_TOKEN_SECRET in .env; runs diagnose
 ```
 
 Mint a human approver token (secret printed once; copy it to your password manager from your own terminal, never into a NetClaw directory or `.env`):
@@ -47,10 +47,10 @@ sudo systemctl kill -s HUP rust-proxmoxmcp.service
 Per change set (NetClaw plans after an approved ServiceNow CR for production; you approve; NetClaw applies and verifies):
 
 ```bash
-./scripts/proxmox-approve.sh guest <cluster> <vmid> <change_set_id>
+./scripts/integrations/proxmox-approve.sh guest <cluster> <vmid> <change_set_id>
 ```
 
-Back to lab: set `PROXMOX_WRITE_MODE=lab`, put `PROXMOX_TOKEN_SECRET` back in `.env`, `./scripts/proxmox-enable.sh migrate-user`.
+Back to lab: set `PROXMOX_WRITE_MODE=lab`, put `PROXMOX_TOKEN_SECRET` back in `.env`, `./scripts/integrations/proxmox-enable.sh migrate-user`.
 
 ## 5. Direct-commit tools (opt-in)
 
@@ -61,8 +61,8 @@ Back to lab: set `PROXMOX_WRITE_MODE=lab`, put `PROXMOX_TOKEN_SECRET` back in `.
 ```bash
 cp ~/.openclaw/proxmox/changeset-state.json ~/.openclaw/proxmox/changeset-state.json.pre-upgrade   # FR-016
 # bump the pin (version, sha256) in config/external-binaries.json, then:
-./scripts/install.sh --add "proxmox" && ./scripts/proxmox-enable.sh restart
-./scripts/proxmox-enable.sh remove          # keeps config and credentials; add --purge to delete them
+./scripts/install.sh --add "proxmox" && ./scripts/integrations/proxmox-enable.sh restart
+./scripts/integrations/proxmox-enable.sh remove          # keeps config and credentials; add --purge to delete them
 ```
 
 ## Live acceptance (VM 637 netclaw-test, Hermes)

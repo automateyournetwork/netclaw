@@ -14,7 +14,7 @@ person: /pushok CODE          ->  NAVIGATOR checks the config has not drifted, a
 Only a person approves: the agent has no tool that can approve and never sees the code. The approval is bound to the devices, the lines, the
 diffs and the baseline hashes, so a different change cannot ride on it.
 
-NetClaw's part is small: this guide, the `navigator` skill and `scripts/navigator-enable.sh`, which writes
+NetClaw's part is small: this guide, the `navigator` skill and `scripts/integrations/navigator-enable.sh`, which writes
 the MCP registration and checks the setup. NAVIGATOR is installed and set up by its own tools; NetClaw does
 not install it, read its credentials or approve anything.
 
@@ -64,8 +64,8 @@ Credentials are typed into NAVIGATOR's own prompts and stored encrypted. Never p
 **OpenClaw runtime** (`~/.openclaw/openclaw.json`, or `$OPENCLAW_HOME`):
 
 ```bash
-scripts/navigator-enable.sh enable --dry-run    # shows the entry
-scripts/navigator-enable.sh enable              # writes it (backup first); then restart the gateway
+scripts/integrations/navigator-enable.sh enable --dry-run    # shows the entry
+scripts/integrations/navigator-enable.sh enable              # writes it (backup first); then restart the gateway
 ```
 
 The entry is a stdio server named `navigator`: `command` = the absolute path of `navigator-mcp`, `env` =
@@ -78,7 +78,7 @@ result), keeps the profile's `SOUL.md` (NAVIGATOR's rules go in `SOUL.navigator.
 separate approval profile:
 
 ```bash
-scripts/navigator-enable.sh hermes --profile <netclaw chat profile> --approvals <approval bot profile>
+scripts/integrations/navigator-enable.sh hermes --profile <netclaw chat profile> --approvals <approval bot profile>
 ```
 
 Only Hermes profiles under `profiles/<name>` are set up this way. A claw with its own isolated `HERMES_HOME`
@@ -114,9 +114,9 @@ The new setting is saved only after a test code sent the new way was approved th
 ## 5. Check
 
 ```bash
-scripts/navigator-enable.sh status
-scripts/navigator-enable.sh diagnose --live
-scripts/navigator-enable.sh diagnose --hermes-profile <chat profile> --approvals <approval bot profile>
+scripts/integrations/navigator-enable.sh status
+scripts/integrations/navigator-enable.sh diagnose --live
+scripts/integrations/navigator-enable.sh diagnose --hermes-profile <chat profile> --approvals <approval bot profile>
 ```
 
 `diagnose --live` starts the registered server, lists its tools, and fails if `change`, `device` or
@@ -138,7 +138,7 @@ answer the change expires (30 min by default, `APPROVAL.TTL_MIN`) and nothing ch
 ## 7. Turn it off
 
 ```bash
-scripts/navigator-enable.sh disable     # removes the openclaw.json entry; NAVIGATOR is untouched
+scripts/integrations/navigator-enable.sh disable     # removes the openclaw.json entry; NAVIGATOR is untouched
 ```
 
 For a Hermes profile, remove `navigator` from its `mcp_servers` and the two plugins from `plugins.enabled`.

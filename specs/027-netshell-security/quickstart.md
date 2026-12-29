@@ -23,7 +23,7 @@
 ### Option B: After Installation
 
 ```bash
-./scripts/defenseclaw-enable.sh
+./scripts/integrations/defenseclaw-enable.sh
 ```
 
 ### Option C: Manual
@@ -262,7 +262,7 @@ defenseclaw init --enable-guardrail
 
 1. Disable DefenseClaw:
    ```bash
-   ./scripts/defenseclaw-disable.sh
+   ./scripts/integrations/defenseclaw-disable.sh
    ```
 
 2. Start NetClaw:
@@ -296,7 +296,7 @@ defenseclaw init --enable-guardrail
 
 2. Run enable script:
    ```bash
-   ./scripts/defenseclaw-enable.sh
+   ./scripts/integrations/defenseclaw-enable.sh
    ```
 
 3. **Expected Result**:

@@ -452,7 +452,7 @@ def cmd_enable(args) -> int:
         say("Dry run: nothing written.")
         return 0
     if key is None and dotenv_get(env, KEY_VAR) is None:
-        say("WARNING: no API key stored yet. Run: printf '%s' \"$KEY\" | scripts/cisco-iq-enable.sh rotate --key-stdin")
+        say("WARNING: no API key stored yet. Run: printf '%s' \"$KEY\" | scripts/integrations/cisco-iq-enable.sh rotate --key-stdin")
     warn_key_prefix(key)
     if key is not None:
         backup(env)
@@ -461,7 +461,7 @@ def cmd_enable(args) -> int:
     if getattr(args, "account", None):
         dotenv_set(env, ACCOUNT_VAR, validate_account(args.account))
     write_private(cfgp, json.dumps(cfg, indent=2) + "\n")
-    say("Enabled. Reload the OpenClaw MCP runtime, then run: scripts/cisco-iq-enable.sh diagnose")
+    say("Enabled. Reload the OpenClaw MCP runtime, then run: scripts/integrations/cisco-iq-enable.sh diagnose")
     say("Use a service-account-owned key with the minimum role and resource groups. "
         "Verify discover, describe and query, never mutate. Qualify after rotation.")
     return 0
@@ -735,10 +735,10 @@ def offline_finding(st: dict, key: str | None) -> dict | None:
     mode = st["env_mode"]
     if not st["registered"]:
         return finding("NOT_ENABLED", "No cisco-iq-mcp registration found.",
-                       ["Run: scripts/cisco-iq-enable.sh enable --region <emea|us|apjc>"])
+                       ["Run: scripts/integrations/cisco-iq-enable.sh enable --region <emea|us|apjc>"])
     if not key:
         return finding("KEY_UNSET", f"{KEY_VAR} is not set in the private env file.",
-                       ["Run: printf '%s' \"$KEY\" | scripts/cisco-iq-enable.sh rotate --key-stdin"])
+                       ["Run: printf '%s' \"$KEY\" | scripts/integrations/cisco-iq-enable.sh rotate --key-stdin"])
     if mode is not None and mode & 0o077:
         return finding("ENV_PERMISSIONS", f"Env file mode is {oct(mode)}; expected 0600.",
                        [f"chmod 600 {st['env_path']}"])
@@ -748,12 +748,12 @@ def offline_finding(st: dict, key: str | None) -> dict | None:
     if len(header_values(reg, "Authorization")) > 1:
         return finding("DUPLICATE_AUTH_HEADER",
                        "The registration sends more than one Authorization header; Cisco IQ answers 401.",
-                       ["Send the header once: scripts/cisco-iq-enable.sh update rewrites the registration."])
+                       ["Send the header once: scripts/integrations/cisco-iq-enable.sh update rewrites the registration."])
     if st["host"] == "global" and region_of_registration(reg) is None:
         return finding("REGION_SIGNAL_MISSING",
                        f"Global host without a valid {REGION_HEADER} header (US, EMEA or APJC); "
                        "Cisco IQ answers 400 'Missing required region signal'.",
-                       ["Run: scripts/cisco-iq-enable.sh update --region <emea|us|apjc> "
+                       ["Run: scripts/integrations/cisco-iq-enable.sh update --region <emea|us|apjc> "
                         "(or --host regional to use the regional host)."])
     if (st.get("duplicate_binding") or header_values(reg, "Authorization") != [AUTH_TEMPLATE]
             or reg.get("transport") != TRANSPORT or st["region"] not in REGIONS
@@ -1046,7 +1046,7 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
         return finding("ZERO_TOOLS", "Authenticated but the server lists no tools.",
                        ["An empty catalog is not a documented outcome. Expect discover, describe and query.",
                         "Check account status, region, the key assignment and effective resource groups.",
-                        "Then run: scripts/cisco-iq-enable.sh policy-check --live"], tools=[])
+                        "Then run: scripts/integrations/cisco-iq-enable.sh policy-check --live"], tools=[])
     drift = tool_list_drift(names)
     notes = []
     if drift["mutate_exposed"]:
@@ -1057,7 +1057,7 @@ def live_finding(url: str, key: str, st: dict, probe: bool) -> dict:
                        "Advertised tools differ from the documented set (discover, describe, query[, mutate]).",
                        ["Missing documented read tools: " + (", ".join(drift["missing"]) or "-"),
                         "Undocumented tools (stay blocked until reviewed): " + (", ".join(drift["unexpected"]) or "-"),
-                        "Run: scripts/cisco-iq-enable.sh policy-check --live"] + notes, tools=names, drift=drift)
+                        "Run: scripts/integrations/cisco-iq-enable.sh policy-check --live"] + notes, tools=names, drift=drift)
     probe_result = None
     if probe:
         describe = next(t for t in tools if t.get("name") == "describe")

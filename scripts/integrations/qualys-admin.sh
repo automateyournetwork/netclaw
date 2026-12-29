@@ -5,4 +5,4 @@
 # keyring of the account that runs NetClaw (mcp-servers/qualys-mcp/.venv/bin/qualys-cli configure).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec python3 "$HERE/qualys_netclaw.py" "$@"
+exec python3 "$HERE/../qualys_netclaw.py" "$@"

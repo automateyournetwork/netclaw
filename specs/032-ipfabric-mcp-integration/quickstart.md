@@ -27,7 +27,7 @@ For existing NetClaw installations:
 
 ```bash
 cd ~/netclaw
-./scripts/ipfabric-enable.sh
+./scripts/integrations/ipfabric-enable.sh
 ```
 
 You'll be prompted for:

@@ -2,7 +2,7 @@
 # DefenseClaw Disable Script
 # Disables DefenseClaw and switches NetClaw to hobby mode
 #
-# Usage: ./scripts/defenseclaw-disable.sh
+# Usage: ./scripts/integrations/defenseclaw-disable.sh
 #
 # Note: This does NOT uninstall DefenseClaw, just disables it for NetClaw.
 # DefenseClaw remains installed at ~/.defenseclaw for future re-enablement.
@@ -20,7 +20,7 @@ log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 log_step()  { echo -e "${CYAN}[STEP]${NC} $1"; }
 
-NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # security.mode lives in ~/.openclaw/config/openclaw.json, NOT the gateway's
 # ~/.openclaw/openclaw.json. The gateway config schema has no security.mode key
 # and OpenClaw rejects the whole file if you add one ("security: Unrecognized
@@ -114,7 +114,7 @@ echo ""
 echo "  NetClaw is now in hobby mode (no security layer)."
 echo ""
 echo "  Note: DefenseClaw is NOT uninstalled."
-echo "  Re-enable anytime: ./scripts/defenseclaw-enable.sh"
+echo "  Re-enable anytime: ./scripts/integrations/defenseclaw-enable.sh"
 echo ""
 echo "  To fully uninstall DefenseClaw:"
 echo "    rm -rf ~/.defenseclaw"

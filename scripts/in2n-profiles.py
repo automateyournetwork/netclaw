@@ -888,7 +888,7 @@ def spec_tool_policy(spec):
 # the profile's skills call, from the skill→server binding in
 # config/components/catalog.json and the skills' own "MCP Server" sections
 # (audit: specs/183-member-mcp-mappings/research.md). Every name is registered in
-# config/openclaw.json, except ipfabric-mcp, which scripts/ipfabric-enable.sh has
+# config/openclaw.json, except ipfabric-mcp, which scripts/integrations/ipfabric-enable.sh has
 # the operator add.
 #
 # Profiles with no entry have no registered server for their skills; those

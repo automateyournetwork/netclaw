@@ -339,7 +339,7 @@ blocks on *any* gap (including audit). Per-control policy: a **containment** gap
 > `Restart=always`, started with `defenseclaw-gateway start` so the DefenseClaw CLI can
 > reach it), generated + enabled by `scripts/in2n-services.py` alongside the
 > mesh daemon and members — so model-guard survives a reboot with no manual step.
-> One-time prerequisite: `./scripts/defenseclaw-enable.sh` (pinned, checksum-verified
+> One-time prerequisite: `./scripts/integrations/defenseclaw-enable.sh` (pinned, checksum-verified
 > DefenseClaw release; `defenseclaw init` and `setup guardrail --connector openclaw`,
 > which installs the OpenClaw plugin), `defenseclaw setup provider add` for any model
 > provider domain DefenseClaw does not know, then `openclaw gateway restart` to load the plugin. If the proxy is

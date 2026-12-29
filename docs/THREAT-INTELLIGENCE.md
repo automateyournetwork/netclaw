@@ -46,9 +46,9 @@ The installer builds the [reviewed community server](https://github.com/aplacefo
 **Optional token.** A free NetAPI account token raises the limits. It also adds `lookup_domain` and `lookup_ip`, with 50 lookups a day. The token is read from stdin, stored in the private runtime `.env`, and never printed:
 
 ```bash
-printf '%s' "$TOKEN" | scripts/netapi-enable.sh account --token-stdin   # account endpoint, Bearer ${NETAPI_TOKEN}
-scripts/netapi-enable.sh diagnose --live                                # initialize + tools/list only
-scripts/netapi-enable.sh public                                         # back to keyless
+printf '%s' "$TOKEN" | scripts/integrations/netapi-enable.sh account --token-stdin   # account endpoint, Bearer ${NETAPI_TOKEN}
+scripts/integrations/netapi-enable.sh diagnose --live                                # initialize + tools/list only
+scripts/integrations/netapi-enable.sh public                                         # back to keyless
 ```
 
 `config/netapi-policy.json` allows the lookup tools and denies `get_download_url`. Re-running the installer may restore the keyless entry; if it does, run `account` again. Token mode is mock-tested only. It has not been validated live.

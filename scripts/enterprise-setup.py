@@ -432,7 +432,7 @@ def run(answers_file):
     if answers.get('hud', True):
         out['steps'].append(hud_config(home, answers.get('dist'), answers.get('hudPort', 48207)))
     if answers.get('defenseclaw'):
-        out['steps'].append({'defenseclaw': 'run scripts/defenseclaw-enable.sh interactively'})
+        out['steps'].append({'defenseclaw': 'run scripts/integrations/defenseclaw-enable.sh interactively'})
     if runtime_home.is_dir():
         record(runtime_home, ['--role', 'border', '--multi-user', '--border-home', str(home)])
     out['summary'] = summary(home)

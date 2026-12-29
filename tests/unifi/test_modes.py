@@ -1,4 +1,4 @@
-"""Read-only mode of scripts/unifi-enable.sh (spec 305, T007, contracts/registration.md and data-model.md).
+"""Read-only mode of scripts/integrations/unifi-enable.sh (spec 305, T007, contracts/registration.md and data-model.md).
 
 Fails until the script exists (commit 5). `RUNTIME_HOME` locates `.env` and the `unifi/` tree; the server binary and
 `systemctl` are fakes that log their argv; the fake binary prints a bare token line for `token` subcommands

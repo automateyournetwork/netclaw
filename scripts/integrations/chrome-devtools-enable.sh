@@ -23,7 +23,7 @@ log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 log_step()  { echo -e "${CYAN}[STEP]${NC} $1"; }
 
-NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # chrome-devtools-mcp's own default profile path for the stable channel
 # (see: npx chrome-devtools-mcp@1.17.0 --help). NetClaw does not override
 # this — it's already a sensible, cross-platform, zero-config default.

@@ -23,7 +23,7 @@ CONFIG="$REPO_ROOT/config/openclaw.json"
 POLICY="$REPO_ROOT/config/netapi-policy.json"
 FIX="$REPO_ROOT/tests/netapi/fixtures"
 DOC="$REPO_ROOT/docs/THREAT-INTELLIGENCE.md"
-ADMIN="$REPO_ROOT/scripts/netapi-enable.sh"
+ADMIN="$REPO_ROOT/scripts/integrations/netapi-enable.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 PASS=0

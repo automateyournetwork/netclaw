@@ -15,7 +15,7 @@ log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 log_step()  { echo -e "${CYAN}[STEP]${NC} $1"; }
 
-NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MCP_DIR="$NETCLAW_DIR/mcp-servers"
 OPENCLAW_DIR="$HOME/.openclaw"
 OPENCLAW_ENV="$OPENCLAW_DIR/.env"
@@ -235,7 +235,7 @@ set_vars = {key for key, value in writer.values(Path(env_path).read_text()).item
 _noncred = {"CHKP_TELEMETRY_DISABLED", "CHKP_LOG_LEVEL"}
 if not any(k.startswith("CHKP_") and k not in _noncred for k in set_vars):
     print("  no Check Point credentials set in %s yet — skipping prune" % env_path)
-    print("  (configure creds, then re-run scripts/checkpoint-enable.sh to prune)")
+    print("  (configure creds, then re-run scripts/integrations/checkpoint-enable.sh to prune)")
     sys.exit(0)
 
 with open(cfg_path) as fh:

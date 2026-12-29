@@ -172,7 +172,7 @@ component_install_netbox || exit 42
 def test_legacy_and_scoped_sources_are_all_pinned():
     combined = ""
     for name in ["lib/install-steps.sh", "lib/plan-special.sh", "lib/common.sh",
-                 "checkpoint-enable.sh", "chrome-devtools-enable.sh"]:
+                 "integrations/checkpoint-enable.sh", "integrations/chrome-devtools-enable.sh"]:
         script = (ROOT / "scripts" / name).read_text()
         assert not re.search(r"(curl|wget).*\|\s*(?:sudo\s+)?(?:ba)?sh\b", script)
         assert not re.search(r"\bgit (?:clone|.*\bpull\b)|@latest\b|chrome@stable|sudo setcap", script)

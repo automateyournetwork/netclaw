@@ -71,11 +71,11 @@ customer principals cannot assign those roles to service accounts or create keys
 ## Set up
 
 ```bash
-printf '%s' "$CISCO_IQ_KEY" | scripts/cisco-iq-enable.sh enable --region us --account "$ACCOUNT_ID" --key-stdin
+printf '%s' "$CISCO_IQ_KEY" | scripts/integrations/cisco-iq-enable.sh enable --region us --account "$ACCOUNT_ID" --key-stdin
 # or run without --key-stdin in a terminal for a hidden prompt
-scripts/cisco-iq-enable.sh enable --region us --dry-run          # redacted preview
+scripts/integrations/cisco-iq-enable.sh enable --region us --dry-run          # redacted preview
 # optional: global host with X-IQ-Region (the region is still required)
-printf '%s' "$CISCO_IQ_KEY" | scripts/cisco-iq-enable.sh enable --region emea --account "$ACCOUNT_ID" --host global --key-stdin
+printf '%s' "$CISCO_IQ_KEY" | scripts/integrations/cisco-iq-enable.sh enable --region emea --account "$ACCOUNT_ID" --host global --key-stdin
 ```
 
 `enable` and `rotate` warn when the key does not start with `iqb_` (the key is stored anyway and
@@ -107,7 +107,7 @@ With `--host global` the URL is `https://iq.cisco.com/mcp` and `headers` also ho
 written to configuration. It is not pre-seeded in `config/openclaw.json` because the region is
 mandatory. Reload the OpenClaw MCP runtime afterwards.
 
-**Upgrading from 2.0.0:** run `scripts/cisco-iq-enable.sh update`. It rewrites the registration with
+**Upgrading from 2.0.0:** run `scripts/integrations/cisco-iq-enable.sh update`. It rewrites the registration with
 `"transport": "streamable-http"` (OpenClaw otherwise selects legacy SSE for a URL-only entry, see
 spec 201) and keeps the region, host and key.
 
@@ -170,8 +170,8 @@ reviewed account, predicate and fields after confirming the advertised schema.
 ```
 
 ```bash
-scripts/cisco-iq-enable.sh read --home "$STATE" --file approved.json --dry-run
-scripts/cisco-iq-enable.sh read --home "$STATE" --file approved.json --json --evidence-dir "$PRIVATE/new-run"
+scripts/integrations/cisco-iq-enable.sh read --home "$STATE" --file approved.json --dry-run
+scripts/integrations/cisco-iq-enable.sh read --home "$STATE" --file approved.json --json --evidence-dir "$PRIVATE/new-run"
 ```
 
 The dry run performs local input checks. The second command sends live reads. Omit `--evidence-dir`
@@ -248,17 +248,17 @@ errors to the owner can support the strict policy.
 
 | Task | Command |
 |---|---|
-| Status (no values) | `scripts/cisco-iq-enable.sh status` |
-| Diagnose offline | `scripts/cisco-iq-enable.sh diagnose` |
-| Diagnose with the network | `scripts/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize, tools/list and one read-only `describe` probe; `--no-tool-probe` skips the probe) |
-| Classify a captured tool result | `scripts/cisco-iq-enable.sh explain-error --file result.json [--seen '[["code","/at"]]'] [--request original.json]` (offline; documented error model; `--request` checks that `suggestedRequest` keeps the approved scope) |
-| Explain coverage and entitlement for a saved asset | `scripts/cisco-iq-enable.sh explain-coverage --file asset.json [--as-of YYYY-MM-DD]` (offline; spec 223 rules: the source line status governs, inclusive UTC dates, highest tier by ordinal, a null tier hides findings) |
-| Lint a query body | `scripts/cisco-iq-enable.sh lint-query --file query.json` (offline; spec 224: documented string methods, nulls in lists, `max`, `count` with `after`, grouped and nested rules) |
-| Rotate the key | `printf '%s' "$NEW" | scripts/cisco-iq-enable.sh rotate --key-stdin` (backs up the env file privately, changes only the key) |
-| Change region or host | `scripts/cisco-iq-enable.sh update --region emea` / `update --host global` |
-| Disable | `scripts/cisco-iq-enable.sh disable` (keeps the key) or `disable --purge-credential` |
-| Qualify a binding before use | `scripts/cisco-iq-enable.sh qualify [--expect-account ID]` (live, read-only: config override, connectivity, read-only readiness, one `iam.account` read) |
-| Tool policy report | `scripts/cisco-iq-enable.sh policy-check --documented`, `--live` or `--tools-file tools.json` |
+| Status (no values) | `scripts/integrations/cisco-iq-enable.sh status` |
+| Diagnose offline | `scripts/integrations/cisco-iq-enable.sh diagnose` |
+| Diagnose with the network | `scripts/integrations/cisco-iq-enable.sh diagnose --live` (opt-in; MCP initialize, tools/list and one read-only `describe` probe; `--no-tool-probe` skips the probe) |
+| Classify a captured tool result | `scripts/integrations/cisco-iq-enable.sh explain-error --file result.json [--seen '[["code","/at"]]'] [--request original.json]` (offline; documented error model; `--request` checks that `suggestedRequest` keeps the approved scope) |
+| Explain coverage and entitlement for a saved asset | `scripts/integrations/cisco-iq-enable.sh explain-coverage --file asset.json [--as-of YYYY-MM-DD]` (offline; spec 223 rules: the source line status governs, inclusive UTC dates, highest tier by ordinal, a null tier hides findings) |
+| Lint a query body | `scripts/integrations/cisco-iq-enable.sh lint-query --file query.json` (offline; spec 224: documented string methods, nulls in lists, `max`, `count` with `after`, grouped and nested rules) |
+| Rotate the key | `printf '%s' "$NEW" | scripts/integrations/cisco-iq-enable.sh rotate --key-stdin` (backs up the env file privately, changes only the key) |
+| Change region or host | `scripts/integrations/cisco-iq-enable.sh update --region emea` / `update --host global` |
+| Disable | `scripts/integrations/cisco-iq-enable.sh disable` (keeps the key) or `disable --purge-credential` |
+| Qualify a binding before use | `scripts/integrations/cisco-iq-enable.sh qualify [--expect-account ID]` (live, read-only: config override, connectivity, read-only readiness, one `iam.account` read) |
+| Tool policy report | `scripts/integrations/cisco-iq-enable.sh policy-check --documented`, `--live` or `--tools-file tools.json` |
 
 ### Diagnose statuses
 
@@ -312,7 +312,7 @@ Three things are reported separately and never inferred from each other:
 | Policy classification | Each advertised tool: allowed, denied, unverified, unlisted | `policy-check` |
 | Read-only readiness | All three verified reads must be present. An advertised `mutate` (an administrator key) or any unknown or unverified tool means **not ready** | `policy-check`, `qualify` |
 
-`scripts/cisco-iq-enable.sh policy-check --documented` prints `allowed: discover, describe, query`,
+`scripts/integrations/cisco-iq-enable.sh policy-check --documented` prints `allowed: discover, describe, query`,
 `denied: mutate` and `read-only ready: no`, because the documented set includes `mutate`. A tool list alone proves neither
 row-level access nor an active DefenseClaw policy. A native server filter limits exposed tools.
 The offline policy file classifies names and grants no access by itself.
@@ -327,7 +327,7 @@ several customer accounts, use one binding each:
 - one account and one dedicated service-account-owned key, with no account switching inside a runtime;
 - the expected account recorded: `enable --region <r> --account <account-id>` (or `update --account`),
   stored as `CISCO_IQ_ACCOUNT_ID`, which is not a secret;
-- `scripts/cisco-iq-enable.sh qualify` passing before any business query. It checks, in order:
+- `scripts/integrations/cisco-iq-enable.sh qualify` passing before any business query. It checks, in order:
   - configuration within the selected home,
   - private credential permissions, unambiguous headers, transport, region and connectivity,
   - read-only readiness,

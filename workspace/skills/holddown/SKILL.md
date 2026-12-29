@@ -87,6 +87,6 @@ deadline, and wait -> identical commit -> `show bgp summary` -> `confirm_commit`
 No environment variable is needed. Setup is in `docs/HOLDDOWN.md`.
 
 ```bash
-scripts/holddown-enable.sh status
-scripts/holddown-enable.sh diagnose --live     # proves that Holddown answers and that no tool can approve
+scripts/integrations/holddown-enable.sh status
+scripts/integrations/holddown-enable.sh diagnose --live     # proves that Holddown answers and that no tool can approve
 ```

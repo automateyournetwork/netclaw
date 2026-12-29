@@ -8067,7 +8067,7 @@
         {
           "key": "CHKP_ARGOS_API_KEY",
           "label": "Chkp Argos Api Key",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "secret",
           "valueType": "string",
           "required": "optional",
@@ -8283,7 +8283,7 @@
         {
           "key": "CHKP_LOG_LEVEL",
           "label": "Chkp Log Level",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "public",
           "valueType": "string",
           "required": "optional",
@@ -8307,7 +8307,7 @@
         {
           "key": "CHKP_MGMT_API_KEY",
           "label": "Chkp Mgmt Api Key",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -8331,7 +8331,7 @@
         {
           "key": "CHKP_MGMT_DOMAIN",
           "label": "Chkp Mgmt Domain",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "private",
           "valueType": "string",
           "required": "always",
@@ -8379,7 +8379,7 @@
         {
           "key": "CHKP_MGMT_PASSWORD",
           "label": "Chkp Mgmt Password",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -8403,7 +8403,7 @@
         {
           "key": "CHKP_MGMT_PORT",
           "label": "Chkp Mgmt Port",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "public",
           "valueType": "integer",
           "required": "optional",
@@ -8499,7 +8499,7 @@
         {
           "key": "CHKP_S1C_URL",
           "label": "Chkp S1C Url",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "private",
           "valueType": "url",
           "required": "always",
@@ -8547,7 +8547,7 @@
         {
           "key": "CHKP_SASE_MGMT_HOST",
           "label": "Chkp Sase Mgmt Host",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "private",
           "valueType": "string",
           "required": "always",
@@ -8595,7 +8595,7 @@
         {
           "key": "CHKP_SPARK_API_KEY",
           "label": "Chkp Spark Api Key",
-          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+          "help": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
           "classification": "secret",
           "valueType": "string",
           "required": "optional",
@@ -12669,7 +12669,7 @@
         {
           "key": "FORWARD_AUTH_BASE64",
           "label": "Forward Auth Base64",
-          "help": "Base64 of 'accessKey:secret' for a Forward API token (Settings > Account > API tokens), sent as HTTP Basic to /api/mcp. The token's user decides which networks the MCP can reach. `echo -n 'accessKey:secret' | base64`, or run scripts/forward-enable.sh.",
+          "help": "Base64 of 'accessKey:secret' for a Forward API token (Settings > Account > API tokens), sent as HTTP Basic to /api/mcp. The token's user decides which networks the MCP can reach. `echo -n 'accessKey:secret' | base64`, or run scripts/integrations/forward-enable.sh.",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -22705,7 +22705,7 @@
         {
           "key": "CISCO_IQ_API_KEY",
           "label": "Cisco IQ Api Key",
-          "help": "Cisco IQ API key (starts with iqb_). For an unattended agent use a service-account-owned key whose owner has exactly the needed role; it receives discover, describe and query, never mutate. Set via scripts/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
+          "help": "Cisco IQ API key (starts with iqb_). For an unattended agent use a service-account-owned key whose owner has exactly the needed role; it receives discover, describe and query, never mutate. Set via scripts/integrations/cisco-iq-enable.sh (stdin or hidden prompt); sent as Authorization: Bearer.",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -22717,7 +22717,7 @@
             {
               "source": "scripts/cisco_iq.py",
               "checkedAt": "2026-12-11",
-              "note": "Variables managed by scripts/cisco-iq-enable.sh."
+              "note": "Variables managed by scripts/integrations/cisco-iq-enable.sh."
             }
           ]
         },
@@ -22736,7 +22736,7 @@
             {
               "source": "scripts/cisco_iq.py",
               "checkedAt": "2026-11-11",
-              "note": "Variables managed by scripts/cisco-iq-enable.sh."
+              "note": "Variables managed by scripts/integrations/cisco-iq-enable.sh."
             }
           ]
         }
@@ -23785,7 +23785,7 @@
       "category": "Security",
       "title": "NetAPI Threat Check",
       "description": "Is this public IP or domain a known attacker right now? NetAPI's own honeypot list (48 h) and look-alike new domains (keyless remote HTTP, 9 read-only tools, no install)",
-      "whenToChoose": "**Known-attacker check for top denied sources or top NetFlow talkers** — `check_compromised` against [NetAPI](https://netapi.com/)'s own honeypot sensors (last 48 hours) and malware/phishing domain feed, plus `search_new_domains` for look-alikes of your name. Keyless remote Streamable HTTP at `https://mcp.netapi.com/mcp/public`; free, 30 lookups a minute and 1,000 a day per client IP. Indicators leave your network (private ranges never do); the issue author operates NetAPI. Optional free token via `scripts/netapi-enable.sh`. See [spec 217](specs/217-netapi-threat-mcp/spec.md) and [threat intelligence](docs/THREAT-INTELLIGENCE.md)",
+      "whenToChoose": "**Known-attacker check for top denied sources or top NetFlow talkers** — `check_compromised` against [NetAPI](https://netapi.com/)'s own honeypot sensors (last 48 hours) and malware/phishing domain feed, plus `search_new_domains` for look-alikes of your name. Keyless remote Streamable HTTP at `https://mcp.netapi.com/mcp/public`; free, 30 lookups a minute and 1,000 a day per client IP. Indicators leave your network (private ranges never do); the issue author operates NetAPI. Optional free token via `scripts/integrations/netapi-enable.sh`. See [spec 217](specs/217-netapi-threat-mcp/spec.md) and [threat intelligence](docs/THREAT-INTELLIGENCE.md)",
       "order": 120,
       "platforms": [
         "macos",
@@ -23815,7 +23815,7 @@
         {
           "key": "NETAPI_TOKEN",
           "label": "NetAPI API Token (optional)",
-          "help": "Optional. A free NetAPI account API token for the account endpoint https://mcp.netapi.com/mcp (higher limits; adds lookup_domain/lookup_ip, 50 a day). Not needed for the default keyless public endpoint. Set it with: printf '%s' \"$TOKEN\" | scripts/netapi-enable.sh account --token-stdin (stdin only, stored in the private .env, never printed); scripts/netapi-enable.sh public switches back.",
+          "help": "Optional. A free NetAPI account API token for the account endpoint https://mcp.netapi.com/mcp (higher limits; adds lookup_domain/lookup_ip, 50 a day). Not needed for the default keyless public endpoint. Set it with: printf '%s' \"$TOKEN\" | scripts/integrations/netapi-enable.sh account --token-stdin (stdin only, stored in the private .env, never printed); scripts/integrations/netapi-enable.sh public switches back.",
           "classification": "secret",
           "valueType": "string",
           "required": "optional",
@@ -24176,7 +24176,7 @@
         {
           "key": "ELASTIC_API_KEY",
           "label": "Elastic API Key",
-          "help": "Encoded Elastic API key with read-only index privileges and feature_agentBuilder.read for the Space. Set via scripts/elastic-enable.sh (stdin or hidden prompt); sent as Authorization: ApiKey.",
+          "help": "Encoded Elastic API key with read-only index privileges and feature_agentBuilder.read for the Space. Set via scripts/integrations/elastic-enable.sh (stdin or hidden prompt); sent as Authorization: ApiKey.",
           "classification": "secret",
           "valueType": "string",
           "required": "always",
@@ -24188,7 +24188,7 @@
             {
               "source": "scripts/elastic_mcp.py",
               "checkedAt": "2026-12-12",
-              "note": "Variables managed by scripts/elastic-enable.sh."
+              "note": "Variables managed by scripts/integrations/elastic-enable.sh."
             }
           ]
         },
@@ -24207,7 +24207,7 @@
             {
               "source": "scripts/elastic_mcp.py",
               "checkedAt": "2026-12-12",
-              "note": "Variables managed by scripts/elastic-enable.sh."
+              "note": "Variables managed by scripts/integrations/elastic-enable.sh."
             }
           ]
         },
@@ -24226,7 +24226,7 @@
             {
               "source": "scripts/elastic_mcp.py",
               "checkedAt": "2026-12-12",
-              "note": "Variables managed by scripts/elastic-enable.sh."
+              "note": "Variables managed by scripts/integrations/elastic-enable.sh."
             }
           ]
         },
@@ -24245,7 +24245,7 @@
             {
               "source": "scripts/elastic_mcp.py",
               "checkedAt": "2026-12-12",
-              "note": "Variables managed by scripts/elastic-enable.sh."
+              "note": "Variables managed by scripts/integrations/elastic-enable.sh."
             }
           ]
         }
@@ -25855,7 +25855,7 @@
         {
           "key": "PROXMOX_TOKEN_SECRET",
           "label": "Proxmox Token Secret",
-          "help": "Secret of the Proxmox API token; rendered to a 0600 file by scripts/proxmox-enable.sh.",
+          "help": "Secret of the Proxmox API token; rendered to a 0600 file by scripts/integrations/proxmox-enable.sh.",
           "classification": "secret",
           "valueType": "string",
           "required": "optional",
@@ -25893,7 +25893,7 @@
         {
           "key": "PROXMOX_MCP_TOKEN",
           "label": "Proxmox Mcp Token",
-          "help": "Agent bearer token, generated by scripts/proxmox-enable.sh.",
+          "help": "Agent bearer token, generated by scripts/integrations/proxmox-enable.sh.",
           "classification": "secret",
           "valueType": "string",
           "required": "optional",
@@ -26011,7 +26011,7 @@
         {
           "key": "UNIFI_API_KEY",
           "label": "UniFi Api Key",
-          "help": "Local API key of the controller; rendered to a 0600 file by scripts/unifi-enable.sh.",
+          "help": "Local API key of the controller; rendered to a 0600 file by scripts/integrations/unifi-enable.sh.",
           "classification": "secret",
           "valueType": "string",
           "required": "optional",
@@ -26049,7 +26049,7 @@
         {
           "key": "UNIFI_MCP_TOKEN",
           "label": "UniFi Mcp Token",
-          "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/unifi-enable.sh configure.",
+          "help": "Bearer token of the NetClaw agent on the local rustunifimcp server; written by scripts/integrations/unifi-enable.sh configure.",
           "classification": "secret",
           "valueType": "string",
           "required": "optional",
@@ -27052,7 +27052,7 @@
       "title": "checkpoint",
       "description": "Inspect Check Point security policies, threat intelligence, gateways, and SASE through its MCP integrations. Use for Check Point platform questions or workflows.",
       "path": "workspace/skills/checkpoint/SKILL.md",
-      "sha256": "31877653677a891733cb1258a39449cdd40dcdd6cf07e7b0bfcbe209c51e4b80",
+      "sha256": "e7c0d837478b93328c3268f5002cd79d418d1896fc33084b64a1b695f2d207ba",
       "components": [
         "checkpoint"
       ],
@@ -29590,7 +29590,7 @@
       "title": "memory",
       "description": "NetClaw's native persistent memory (spec 033) — structured facts with temporal validity, semantic search across past sessions, decision logging, and entity relationships, backed by SQLite + ChromaDB at ~/.openclaw/memory/. This is the primary, GAIT-integrated memory system referenced by SOUL Principle #9. Use when recording or recalling operational facts, past decisions, or entity relationships across sessions. For the alternate community MemPalace tool (wing/room/drawer model with its own knowledge graph), see `mempalace` instead — the two stores don't share data, so pick one per fact rather than writing to both.",
       "path": "workspace/skills/memory/SKILL.md",
-      "sha256": "95ad648b2f49270bff76ae633dfbbe2f8c5184dbcce6dde0b4bc74f4126050a8",
+      "sha256": "67af047ce38e72ee86405ee43727d9fb3df190c9c99d14dc7cd0f2abf543922b",
       "components": [
         "memory-mcp"
       ],
@@ -29644,7 +29644,7 @@
       "title": "cisco-iq",
       "description": "Cisco IQ (official remote MCP, read-only) answers any question authorized reads can answer, planned from the schema — assets, lifecycle and coverage, bugs, assessment findings (vulnerabilities on approved devices), advisories, field notices and end-of-life, correlated with an existing investigation. Uses the documented discover/describe/query tools; describe first, page every query, never report an empty result as all-clear.",
       "path": "workspace/skills/cisco-iq/SKILL.md",
-      "sha256": "395b38a16f62263e1ba1e9b48bb7596a516b518495b06b376154ac95652f373f",
+      "sha256": "f1bde56bdf7ed0f61f28e4c840a32693c12061391632bcc05edcb228a6d1ae5f",
       "components": [
         "cisco-iq"
       ],
@@ -31512,7 +31512,7 @@
       "title": "qualys-network-assessment",
       "description": "Qualys vulnerability (VM/VMDR) findings, configuration-policy (Policy Compliance) failures and assessment coverage for the approved network inventory — routers, switches and firewalls first. Use when someone asks which known network devices have vulnerabilities, which devices fail configuration policies and why, or which devices lack a recent Qualys assessment. Read-only. Mock-tested, not live-validated.",
       "path": "workspace/skills/qualys-network-assessment/SKILL.md",
-      "sha256": "1f5902491910e1b2ffcbe296397f76632025b85bd92776c8d775e95185130f01",
+      "sha256": "bd78e46f7092b1dfd5e5dbe693724cd3c0d2491f376b0c54164984c98796e209",
       "components": [
         "qualys"
       ],
@@ -33255,7 +33255,7 @@
       "title": "navigator",
       "description": "NAVIGATOR change control (external MCP, navigator-mcp) for device reads and configuration changes that a person approves out of band. Use when NAVIGATOR is enabled and the user asks to look at, or change, devices in a NAVIGATOR inventory. Reads go through `device`; every change is `change action=propose`, then a person answers `/pushok CODE` in a separate approval channel, then NAVIGATOR applies exactly that diff with a rollback. The agent never sees, asks for or relays an approval code.",
       "path": "workspace/skills/navigator/SKILL.md",
-      "sha256": "9cc11fa8428408193f0c11cf4b0b1058fc2ce5b4104fdb29f6684bb1b11d7f75",
+      "sha256": "5bde928e26244cda139d10af235710508767a977851df73999b3597b59407367",
       "components": [
         "navigator"
       ],
@@ -33309,7 +33309,7 @@
       "title": "netapi-threat-check",
       "description": "Read-only check of top denied firewall sources or top NetFlow talkers against NetAPI's live attacker list (check_compromised), plus look-alike domain search (search_new_domains). Keyless remote MCP; private ranges never sent; rate-limited batches. Use when asked which IPs or domains are known attackers right now.",
       "path": "workspace/skills/netapi-threat-check/SKILL.md",
-      "sha256": "87afdf7115d4f4e49242a37773e5d50fc5a0e0197812fb5f55a9a2b26eecc10e",
+      "sha256": "ee82010ac77ce3e3b3fe02a6ef9f30c6567b43981011d80b872feedf2d3a141e",
       "components": [
         "netapi"
       ],
@@ -33337,7 +33337,7 @@
       "title": "elastic-observability",
       "description": "Read-only network log investigation through Elastic's official Agent Builder MCP (Kibana 9.2+/Serverless) — IPsec/VPN flaps, firewall denies, authentication failures, interface and routing events, time-window correlation and recurring-error detection over the logs you already ship to Elastic. Bounded time ranges and result sizes; every finding cites timestamp, index and document. Use for \"what happened to tunnel X in the last 24h\", \"which firewall denies spiked\", \"what keeps recurring on core-sw1\".",
       "path": "workspace/skills/elastic-observability/SKILL.md",
-      "sha256": "1dacbdd863ed1507e1200c7465dd679879be9b068e0184a731af5154b8eeb931",
+      "sha256": "59297711f33ebf9c28d5191090295dab23ebb247de25c99261e88e5ebd6d6338",
       "components": [
         "elastic-agent-builder"
       ],
@@ -33447,7 +33447,7 @@
       "title": "holddown",
       "description": "Read this before any configuration change on a Juniper router, and before advising whether one is safe, when junos-mcp lists holddown_* tools, and whenever a call is refused with \"Holddown refused this call\". Holddown is a change firewall in front of junos-mcp. Covers the order of a change (dry run, a person's approval, commit confirmed, check, confirm), changes that are never allowed, what each refusal means, and change sets over several routers. The agent never approves a change and never takes another way to a guarded router.",
       "path": "workspace/skills/holddown/SKILL.md",
-      "sha256": "8df20c47b248bba6d4fd5954b777b54bafdc90f58491109fed586ca3073763b4",
+      "sha256": "8bb2511488ff0f7c1cdd1b46850e3175e62565f65e6ea0b9dca418539869b855",
       "components": [
         "holddown"
       ],
@@ -33529,7 +33529,7 @@
       "title": "proxmox-ops",
       "description": "Read this for any question about Proxmox VE (PVE): clusters, nodes, guests (VMs and LXC containers), storage, snapshots, backups, tasks and firewall rules, for example when a vSRX, vMX or other lab guest runs on a hypervisor. Routes to the proxmox-mcp server, covers addressing by cluster and VMID, the several-cluster rule, what to do when it is not installed, when the token is refused or the cluster is unreachable, and what never to print. Also covers lab write mode: the governed plan, preview, apply and verify workflow with a GAIT record.",
       "path": "workspace/skills/proxmox-ops/SKILL.md",
-      "sha256": "fda4082443c2bfb7ec691595880163657a01996e8aa99dc2983d8fd48206ba02",
+      "sha256": "8e9c5face05844ea815b38774b163b3bd851e398b64e6e96e7545cfb2fa261ac",
       "components": [
         "proxmox"
       ],
@@ -33557,7 +33557,7 @@
       "title": "unifi-ops",
       "description": "Read this for any question about UniFi Network: controllers, sites, devices (access points, switches, gateways), clients, networks, WLANs, firewall policy, statistics, site health, topology and traffic flows. Routes to the unifi-mcp server, covers addressing by controller, the several-controller rule, what to do when it is not installed, when the API key is refused or a controller is unreachable or too old, which calls need the private API, and what never to print. Also covers lab write mode: the governed change-set workflow with a GAIT record.",
       "path": "workspace/skills/unifi-ops/SKILL.md",
-      "sha256": "47498ffa6a50075061545b72bddf66c24eca75b006a4e29a477f2dce2a8f3afb",
+      "sha256": "10a00eec30f61d449b53076232a794a3a21dcdf68e59a139e8c8c474a7e11cb8",
       "components": [
         "unifi"
       ],
@@ -36258,7 +36258,7 @@
         "checkpoint"
       ],
       "role": "install",
-      "reason": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/checkpoint-enable.sh",
+      "reason": "Check Point Security (15 MCPs). Management Server requires CHKP_MGMT_HOST + API key or username/password. Additional keys for SASE, Threat Emulation, Reputation, Spark, Argos. Enable with ./scripts/integrations/checkpoint-enable.sh",
       "fieldKeys": [
         "CHKP_MGMT_HOST",
         "CHKP_MGMT_PORT",
@@ -36401,14 +36401,14 @@
         "netapi"
       ],
       "role": "install",
-      "reason": "Keyless remote Streamable HTTP MCP (spec 217, issue #397) at https://mcp.netapi.com/mcp/public, registered in config/openclaw.json with transport streamable-http (OpenClaw would pick legacy SSE without it). 9 read-only tools: check_compromised (IP seen attacking NetAPI's own honeypot sensors in the last 48 h, or a malware/phishing domain), search_new_domains (domains registered in the last 1-7 days containing a string), domain_rank, registrar_info, dns_provider_info, tld_stats, top_websites, top_1m, list_zones. Anonymous limits per client IP: 30/min and 1000/day for lookups, 6/min and 50/day for search_new_domains. Optional NETAPI_TOKEN switches the runtime registration to the account endpoint via scripts/netapi-enable.sh. Lookups send indicators to a third party; the netapi-threat-check skill never sends private/reserved ranges. The issue author operates NetAPI (disclosed). Data CC BY 4.0. Policy: config/netapi-policy.json denies get_download_url.",
+      "reason": "Keyless remote Streamable HTTP MCP (spec 217, issue #397) at https://mcp.netapi.com/mcp/public, registered in config/openclaw.json with transport streamable-http (OpenClaw would pick legacy SSE without it). 9 read-only tools: check_compromised (IP seen attacking NetAPI's own honeypot sensors in the last 48 h, or a malware/phishing domain), search_new_domains (domains registered in the last 1-7 days containing a string), domain_rank, registrar_info, dns_provider_info, tld_stats, top_websites, top_1m, list_zones. Anonymous limits per client IP: 30/min and 1000/day for lookups, 6/min and 50/day for search_new_domains. Optional NETAPI_TOKEN switches the runtime registration to the account endpoint via scripts/integrations/netapi-enable.sh. Lookups send indicators to a third party; the netapi-threat-check skill never sends private/reserved ranges. The issue author operates NetAPI (disclosed). Data CC BY 4.0. Policy: config/netapi-policy.json denies get_download_url.",
       "fieldKeys": [
         "NETAPI_TOKEN"
       ],
       "files": [
         "config/openclaw.json (remote endpoint — no vendored server)",
         "workspace/skills/netapi-threat-check/",
-        "scripts/netapi-enable.sh",
+        "scripts/integrations/netapi-enable.sh",
         "config/netapi-policy.json"
       ]
     },
@@ -43119,21 +43119,21 @@
       "components": [
         "cisco-iq"
       ],
-      "reason": "Remote Streamable HTTP; region is a mandatory administrator choice, so the registration is written by scripts/cisco-iq-enable.sh rather than pre-seeded."
+      "reason": "Remote Streamable HTTP; region is a mandatory administrator choice, so the registration is written by scripts/integrations/cisco-iq-enable.sh rather than pre-seeded."
     },
     {
       "name": "NAVIGATOR",
       "components": [
         "navigator"
       ],
-      "reason": "External stdio server installed by its own installer; the registration needs host paths that exist only after that install, so it is written by scripts/navigator-enable.sh rather than pre-seeded."
+      "reason": "External stdio server installed by its own installer; the registration needs host paths that exist only after that install, so it is written by scripts/integrations/navigator-enable.sh rather than pre-seeded."
     },
     {
       "name": "Elastic Agent Builder",
       "components": [
         "elastic-agent-builder"
       ],
-      "reason": "Remote Streamable HTTP served by the operator's own Kibana; the URL and optional Space are per deployment, so the registration is written by scripts/elastic-enable.sh rather than pre-seeded."
+      "reason": "Remote Streamable HTTP served by the operator's own Kibana; the URL and optional Space are per deployment, so the registration is written by scripts/integrations/elastic-enable.sh rather than pre-seeded."
     },
     {
       "name": "Tines Stories MCP (hosted)",
@@ -43147,7 +43147,7 @@
       "components": [
         "holddown"
       ],
-      "reason": "External stdio proxy installed and configured by the administrator. It has no entry of its own: scripts/holddown-enable.sh changes the junos-mcp entry to start it, so nothing is pre-seeded."
+      "reason": "External stdio proxy installed and configured by the administrator. It has no entry of its own: scripts/integrations/holddown-enable.sh changes the junos-mcp entry to start it, so nothing is pre-seeded."
     }
   ]
 }

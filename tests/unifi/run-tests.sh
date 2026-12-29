@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offline contract tests for the UniFi Network integration (spec 305).
 # No network, no credentials, stdlib only; fake cosign/curl and a stand-in MCP server.
-# Live check is opt-in (lab controller only): scripts/unifi-enable.sh diagnose --live
+# Live check is opt-in (lab controller only): scripts/integrations/unifi-enable.sh diagnose --live
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 FAILED=0

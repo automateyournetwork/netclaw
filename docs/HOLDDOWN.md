@@ -20,7 +20,7 @@ On a router labelled production, which is every router the policy does not list:
 
 Every decision is in Holddown's audit log (`holddown log`).
 
-NetClaw's part is this guide, the `holddown` skill and `scripts/holddown-enable.sh`, which changes the `junos-mcp` entry
+NetClaw's part is this guide, the `holddown` skill and `scripts/integrations/holddown-enable.sh`, which changes the `junos-mcp` entry
 and checks it. Tool names stay the same, so the `junos-network` skill needs no change. ServiceNow gating stays as it is.
 
 | | |
@@ -48,7 +48,7 @@ uv tool install holddown==0.48.0
 ## 2. Policy, topology and approver
 
 ```bash
-scripts/holddown-enable.sh enable
+scripts/integrations/holddown-enable.sh enable
 ```
 
 Without a policy this changes nothing and prints the `holddown init` command for the Junos server you have registered.
@@ -72,8 +72,8 @@ rolls back when its timer ends, with Holddown or without
 ## 3. Enable it
 
 ```bash
-scripts/holddown-enable.sh enable --dry-run    # shows the entry
-scripts/holddown-enable.sh enable              # writes it, after a backup
+scripts/integrations/holddown-enable.sh enable --dry-run    # shows the entry
+scripts/integrations/holddown-enable.sh enable              # writes it, after a backup
 openclaw gateway restart
 ```
 
@@ -90,7 +90,7 @@ original entry is recorded beside the file for `disable`.
 3. Point `junos-mcp` at it, then restart the gateway:
 
 ```bash
-scripts/holddown-enable.sh enable --bastion holddown@bastion.example.net --identity ~/.ssh/holddown_agent_junos
+scripts/integrations/holddown-enable.sh enable --bastion holddown@bastion.example.net --identity ~/.ssh/holddown_agent_junos
 ```
 
 4. Take the router logins off NetClaw's machine: the Junos device list and its key, and any testbed or environment value
@@ -103,8 +103,8 @@ scripts/holddown-enable.sh enable --bastion holddown@bastion.example.net --ident
 ## 4. Check
 
 ```bash
-scripts/holddown-enable.sh status
-scripts/holddown-enable.sh diagnose --live
+scripts/integrations/holddown-enable.sh status
+scripts/integrations/holddown-enable.sh diagnose --live
 ```
 
 `diagnose --live` starts what is registered, lists its tools, and fails if Holddown is not what answers or if a tool could
@@ -132,7 +132,7 @@ NetClaw then commits with a rollback timer, checks and confirms.
 ## Turn it off, and NetClaw's installer
 
 ```bash
-scripts/holddown-enable.sh disable     # the original junos-mcp entry again; then restart the gateway
+scripts/integrations/holddown-enable.sh disable     # the original junos-mcp entry again; then restart the gateway
 ```
 
 While Holddown is enabled, an installer run that writes the Junos entry stops with `Preserved custom launch commands;

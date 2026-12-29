@@ -3,7 +3,7 @@
 # Enables Cisco DefenseClaw (model guardrail, component scanning, audit) for an
 # existing NetClaw/OpenClaw installation.
 #
-# Usage: ./scripts/defenseclaw-enable.sh
+# Usage: ./scripts/integrations/defenseclaw-enable.sh
 #
 # The DefenseClaw installer is pinned to a release and verified before it runs:
 # install.sh and checksums.txt are downloaded from the GitHub release for
@@ -39,7 +39,7 @@ log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1" >&2; }
 log_step()  { echo -e "${CYAN}[STEP]${NC} $1"; }
 
-NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # security.mode lives in ~/.openclaw/config/openclaw.json, NOT the gateway's
 # ~/.openclaw/openclaw.json. The gateway config schema has no security.mode key
 # and OpenClaw rejects the whole file if you add one ("security: Unrecognized
@@ -533,5 +533,5 @@ echo "  5. On a Risk in production mode, check posture (n2n_posture, or"
 echo "       netclaw daemon-api GET /n2n/posture )"
 echo ""
 echo "  Documentation: docs/DEFENSECLAW.md, docs/N2N-RISK.md"
-echo "  To disable:    ./scripts/defenseclaw-disable.sh"
+echo "  To disable:    ./scripts/integrations/defenseclaw-disable.sh"
 echo ""

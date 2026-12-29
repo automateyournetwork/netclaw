@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "919423aeefc029931241e41d283e6d0473374b0dea5aa1783f6ef411663836f9",
+  "sourceSha256": "5674c88884c76e3ac6b0a13d955536baed44ffc544e31a07e63efe09ece8d1e2",
   "components": [
     {
       "id": "hermes-hud",
@@ -313,7 +313,7 @@
     {
       "id": "checkpoint",
       "function": "component_install_checkpoint",
-      "sha256": "8b6c3e8fc8a36740d4d4263588dd515ee7d28b15927b5c0fb9e5c1f771b2c80d",
+      "sha256": "8f8ba20aa7b5aa693b149698ca3e7a3658dd0fbc345d00128da51e50fbb39f75",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -505,7 +505,7 @@
     {
       "id": "ipfabric",
       "function": "component_install_ipfabric",
-      "sha256": "6bc410bee9a25f246cbc228364bb5c5f0facda3bb982892d1d634486b449edc4",
+      "sha256": "d0cff64e300007fc880abc93a25648b2acba6df4e82b012ede36e4dcecba8bf1",
       "adapter": "scoped-special",
       "reason": "Dedicated dependency-only recipe; no legacy credential prompt, global package/service change, container start or API call.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -515,7 +515,7 @@
     {
       "id": "forward",
       "function": "component_install_forward",
-      "sha256": "cc0f199d606c19300e76e089a079250a127f5b0da3d6e6fff0fe3b29b2eec96d",
+      "sha256": "a004f58ea26cb127b65e0fe61abc74bfd60f3ba8da5b2c548d9b48292795d5a7",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -569,7 +569,7 @@
     {
       "id": "qualys",
       "function": "component_install_qualys",
-      "sha256": "52263ba50d779b3efe8221a387ccf8276ecd4a3b1e07bf39c97168a28106c672",
+      "sha256": "300c33638ae7e356b840f4a12f1f6880808a6f614297c87593aa7303cf3c1727",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -687,7 +687,7 @@
     {
       "id": "in2n-production",
       "function": "component_install_in2n_production",
-      "sha256": "704de1bba369c6306c4beeccbec059450c8703047371494824237cad15968329",
+      "sha256": "701cbc54e2418b210d648e3ab23a277cf384e7b42478bb75d46d91f1a802c38c",
       "adapter": "native",
       "reason": "dedicated-control-adapter",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -881,7 +881,7 @@
     {
       "id": "chrome-devtools",
       "function": "component_install_chrome_devtools",
-      "sha256": "cfa3b0959b796a10cd9c9612cd520dde206d07c677b642626cf9acebd3191e31",
+      "sha256": "80ee2aa2a41cb3ba946b627d8098d11b2783d263e17f198511c34801c9bccfe7",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -917,7 +917,7 @@
     {
       "id": "twitter",
       "function": "component_install_twitter",
-      "sha256": "14a819f0f2453e05ff04dfaf4aad8c9e8e54a986a278f2ec764746a66fb937f4",
+      "sha256": "3042ee5754169e1dee9bd49ae2fc3c4ca2073caea6a573e59d8cebde1ba32403",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -926,7 +926,7 @@
     {
       "id": "twilio",
       "function": "component_install_twilio",
-      "sha256": "9b1a6e294b581c16071ae4d63c7bdaac5f37f7c4297fbc1a9225bda53d5b080d",
+      "sha256": "c297adb9adac01a0bf8357caeaecb62578cd3433e9a1a7f3d6b7a3b108ce3e1c",
       "adapter": "isolated-shell",
       "reason": "Owned source copy, isolated OS home, prefix/cache and component Python; no credentials during dependency installation.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1044,9 +1044,9 @@
     {
       "id": "cisco-iq",
       "function": "component_install_cisco_iq",
-      "sha256": "effb0e231a1e8b4b2bf30e7ad0cf1cc39fff068e86810448373bb9124e99b4e8",
+      "sha256": "f8edee1ec5babc492f22b3c715ef6f648753e9f851fd4801089e28b0cc0d8aa2",
       "adapter": "isolated-shell",
-      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/cisco-iq-enable.sh.",
+      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/integrations/cisco-iq-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_cisco_iq"
     },
@@ -1098,25 +1098,25 @@
     {
       "id": "navigator",
       "function": "component_install_navigator",
-      "sha256": "a0455355498defe9542f9a51b1144cd9ef4e32ade8a7c2d8d5a89561e16eb3c3",
+      "sha256": "33c9ab4536f9d7a85d7af88e2dc2bff8ece153a89bf34dde304378e4d92f7ab2",
       "adapter": "isolated-shell",
-      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/navigator-enable.sh.",
+      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/integrations/navigator-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_navigator"
     },
     {
       "id": "elastic-agent-builder",
       "function": "component_install_elastic_agent_builder",
-      "sha256": "1601050128042377c1cf3cfecd0b695b1944f6e4fea1d6ec36d467a9282657d8",
+      "sha256": "e0697a99a967447e67dc23d5c5b8f142c2de1b13012a8f5a5216629b60578900",
       "adapter": "isolated-shell",
-      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/elastic-enable.sh.",
+      "reason": "Prints administrator instructions only; no install, download or credential access during setup. Registration is written by scripts/integrations/elastic-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_elastic_agent_builder"
     },
     {
       "id": "netapi",
       "function": "component_install_netapi",
-      "sha256": "d2251624ac9ef57007b91a1ecf00509cd5a4fe983cf64ae3599534734f2b6c40",
+      "sha256": "9b0bb06317091237b08332062376d6dbf89f122916dbaa3f3562b2305b152187",
       "adapter": "isolated-shell",
       "reason": "Prints the egress/privacy note, the published rate limits and the optional-token command; no install, download, credential or network access during setup. Registration is the pre-seeded keyless config/openclaw.json entry.",
       "postcondition": "selected-registration-artifacts-and-discovery",
@@ -1143,27 +1143,27 @@
     {
       "id": "holddown",
       "function": "component_install_holddown",
-      "sha256": "018d7a4728b5fa310f15b7d5542f3cd1fbde8e1c2edafc7ce8f5fcb180c93897",
+      "sha256": "fb94b01c34f9cb6e0056b6f295309784836eff68fd0b0e3d76c6666a8240364d",
       "adapter": "isolated-shell",
-      "reason": "Prints administrator instructions only; no install, download or credential access during setup. The junos-mcp entry is changed by scripts/holddown-enable.sh.",
+      "reason": "Prints administrator instructions only; no install, download or credential access during setup. The junos-mcp entry is changed by scripts/integrations/holddown-enable.sh.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_holddown"
     },
     {
       "id": "proxmox",
       "function": "component_install_proxmox",
-      "sha256": "259d984a3a8de98c650b323b3c64012761e25c1752ff1ad9a714ea945a4571fc",
+      "sha256": "5ea879d954580c1c595d28c2acd3a62ffe2fd56a3a7e5e60241cc6cc9a89e2ba",
       "adapter": "isolated-shell",
-      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/proxmox-enable.sh does those.",
+      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/integrations/proxmox-enable.sh does those.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_proxmox"
     },
     {
       "id": "unifi",
       "function": "component_install_unifi",
-      "sha256": "5927cdfe3f6681451733df942fb1a94a77b8cbdb384e5d449e63bf3e13adc0e8",
+      "sha256": "ea51a0ddd35c791c6c767526315409ed5e3013c172cb37247dc759d9d74d4d99",
       "adapter": "isolated-shell",
-      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/unifi-enable.sh does those.",
+      "reason": "Downloads one pinned release into the isolated runtime home after sha256 and cosign checks; no credentials, units or services during setup. scripts/integrations/unifi-enable.sh does those.",
       "postcondition": "selected-registration-artifacts-and-discovery",
       "source": "scripts/lib/install-steps.sh#component_install_unifi"
     },

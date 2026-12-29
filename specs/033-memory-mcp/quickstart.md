@@ -23,7 +23,7 @@
 
 ```bash
 # Run the enable script
-./scripts/memory-enable.sh
+./scripts/integrations/memory-enable.sh
 
 # Verify installation
 uvx --from netclaw-memory-mcp memory-mcp-server --version

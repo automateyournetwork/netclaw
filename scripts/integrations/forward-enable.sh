@@ -14,7 +14,7 @@ log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 log_step()  { echo -e "${CYAN}[STEP]${NC} $1"; }
 
-NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NETCLAW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OPENCLAW_DIR="$HOME/.openclaw"
 OPENCLAW_ENV="$OPENCLAW_DIR/.env"
 OPENCLAW_CONFIG="$OPENCLAW_DIR/openclaw.json"

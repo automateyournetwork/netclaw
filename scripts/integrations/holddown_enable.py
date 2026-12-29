@@ -241,7 +241,7 @@ def cmd_enable(a) -> int:
     servers[SERVER] = want
     write_private(path, data)
     say(f"enabled: {SERVER} in {path} starts Holddown (backup {backup.name})")
-    say("restart the gateway to load it, then: scripts/holddown-enable.sh diagnose --live")
+    say("restart the gateway to load it, then: scripts/integrations/holddown-enable.sh diagnose --live")
     return 0
 
 
