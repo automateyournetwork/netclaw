@@ -177,6 +177,7 @@ def inspect(path, name, version, commit):
     """Read the saved archive without loading or extracting it."""
     if not 0 < path.stat().st_size <= MAX_IMAGE:
         raise ValueError("Image exceeds the kit budget")
+    directories = {}
     files = set()
     size = 0
     with tarfile.open(path) as tar:
@@ -203,8 +204,8 @@ def inspect(path, name, version, commit):
                     entry = str(p)
                     if not entry.startswith("opt/netclaw/"):
                         continue
-                    if name == "netclaw-edge" and item.isdir() and item.mode & 0o005 != 0o005:
-                        raise ValueError("Application directory is not traversable by Edge")
+                    if item.isdir():
+                        directories[entry] = item.mode
                     if FORBIDDEN.search(entry) or (not item.isdir() and not item.isfile()):
                         raise ValueError("Unexpected application entry " + entry)
                     if item.isfile():
@@ -213,6 +214,9 @@ def inspect(path, name, version, commit):
                             raw = layer.extractfile(item).read().lower()
                             if b"scenario" in raw or b"-----begin private key-----" in raw:
                                 raise ValueError("Unexpected application contents in " + entry)
+    for directory, mode in directories.items():
+        if mode & 0o005 != 0o005:
+            raise ValueError("Service cannot traverse " + directory)
     if not REQUIRED[name] <= files:
         raise ValueError("Missing application files " + str(REQUIRED[name] - files))
     return dict(id=config_id, tag=name + ":" + version, layer_bytes=size, application_files=len(files))
