@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Spec 315 fixture: the identity keys of OpenClaw.app 2026.12.21 (observed 2026-12-27). -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>ai.openclaw.mac</string>
+	<key>CFBundleName</key>
+	<string>OpenClaw</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2026.12.21</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.2</string>
+</dict>
+</plist>

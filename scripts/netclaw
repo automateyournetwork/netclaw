@@ -2,6 +2,7 @@
 # netclaw — top-level NetClaw command.
 #
 #   netclaw                 interactive menu (TUI launcher, installer, peering)
+#   netclaw setup [...]     set up a new NetClaw installation (wizard; `netclaw setup --help`)
 #   netclaw sso --help      named sign-in and account linking on a Border
 #   netclaw tui             open the NetClaw chat TUI (openclaw tui)
 #   netclaw install [...]   run the component installer (flags pass through)
@@ -36,6 +37,16 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 NETCLAW_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 # shellcheck source=lib/tui.sh
 source "$NETCLAW_ROOT/scripts/lib/tui.sh"
+
+# Spec 315: the setup wizard needs no existing installation, so it runs before
+# the persisted-installation lookup below (which assumes one).
+if [ "${1:-}" = "setup" ]; then
+    shift
+    # shellcheck source=lib/python-select.sh
+    source "$NETCLAW_ROOT/scripts/lib/python-select.sh"
+    NETCLAW_SETUP_PYTHON="$(netclaw_python_select)" || exit 2
+    exec "$NETCLAW_SETUP_PYTHON" "$NETCLAW_ROOT/scripts/netclaw-setup.py" "$@"
+fi
 
 if [ "${1:-}" = "sso" ]; then
     shift

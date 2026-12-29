@@ -198,4 +198,69 @@ class PlanTests(unittest.TestCase):
         self.assertIn('unsupported_member_profile', self.codes(plan))
 
 
+class ReservedTests(unittest.TestCase):
+    """Spec 315 FR-022/FR-023: homes and ports of installations the engine did not create."""
+    def setUp(self):
+        import tempfile
+        sys.path.insert(0, str(ROOT / 'tests'))
+        from setup_app_fixture import build
+        import setup_existing
+        self.temp = tempfile.TemporaryDirectory(dir='/tmp'); self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name).resolve()
+        self.home, apps = build(root)
+        self.records = setup_existing.observe(home=self.home, env={'HOME': str(self.home)}, platform_name='macos',
+                                              app_roots=[str(apps)], runner=lambda argv: '')
+        from setup_plan import PlanValidator
+        self.validator = PlanValidator(ROOT, existing=self.records)
+        self.plain = PlanValidator(ROOT)
+        self.root = root
+
+    def plan(self, home):
+        plan = sample_plan(str(self.root))
+        claw = plan['claws'][0]
+        claw.update(runtimeHome=home, workspace=home + '/workspace')
+        claw['endpoints']['gatewayPort'] = 18900
+        return plan
+
+    def codes(self, plan):
+        return [e['code'] for e in self.validator.inspect(plan)['errors']]
+
+    def test_app_home_inside_and_parent_are_refused(self):
+        for home in (str(self.home / '.openclaw'), str(self.home / '.openclaw/netclaw'), str(self.home)):
+            with self.subTest(home=home):
+                self.assertIn('home_belongs_to_existing_installation', self.codes(self.plan(home)))
+
+    def test_app_home_is_reserved_even_before_the_app_is_opened(self):
+        import shutil, setup_existing
+        shutil.rmtree(self.home / '.openclaw')
+        records = setup_existing.observe(home=self.home, env={'HOME': str(self.home)}, platform_name='macos',
+                                         app_roots=[str(self.root / 'Applications')], runner=lambda argv: '')
+        from setup_plan import PlanValidator
+        report = PlanValidator(ROOT, existing=records).inspect(self.plan(str(self.home / '.openclaw')))
+        self.assertIn('home_belongs_to_existing_installation', [e['code'] for e in report['errors']])
+
+    def test_ports_in_reserved_bands_are_refused(self):
+        for port in (18789, 18791, 18897, 18799):
+            with self.subTest(port=port):
+                plan = self.plan(str(self.root / 'claw'))
+                plan['claws'][0]['endpoints']['gatewayPort'] = port
+                self.assertIn('endpoint_reserved_by_existing_installation', self.codes(plan))
+        self.assertEqual(self.codes(self.plan(str(self.root / 'claw'))), [])
+
+    def test_without_observations_validation_is_unchanged(self):
+        plan = sample_plan(str(self.root))
+        self.assertTrue(self.plain.inspect(plan)['valid'])
+        self.assertTrue(self.plain.inspect(loads(Path(ROOT / 'tests/fixtures/setup/plan-valid.json').read_bytes()))['valid'])
+
+    def test_overlap_inside_one_plan_is_still_accepted(self):
+        plan = sample_plan(str(self.root)); border = plan['claws'][0]
+        border['role'] = 'border'; border['capabilities']['components'] = ['gait', 'n2n', 'protocol']; border['capabilities']['skills'] = []
+        member = copy.deepcopy(border); member.update(id='member', role='member', runtimeHome=str(self.root / 'm'), workspace=str(self.root / 'm/workspace'))
+        member['settings']['ANTHROPIC_API_KEY']['owner'] = 'member'; member['service']['name'] = 'member'
+        member['capabilities'] = {'profile': 'subnet', 'components': ['subnet-calc', 'n2n'], 'skills': [], 'trustDomain': 'lab'}
+        member['endpoints'] = {'gatewayPort': 18811, 'hudPort': 3101, 'hudUiPort': 3100, 'companionPort': 8644, 'bgpApiPort': 8180, 'bgpPort': 1180, 'federationPort': 5101}
+        plan['shape'] = 'risk'; plan['verification']['risk'] = True; plan['claws'].append(member)
+        self.assertNotIn('endpoint_collision', [e['code'] for e in self.plain.inspect(plan)['errors']])
+
+
 if __name__ == '__main__': unittest.main()

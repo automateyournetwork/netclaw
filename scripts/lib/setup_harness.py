@@ -222,7 +222,12 @@ class Harness:
             'http':{'endpoints':{'chatCompletions':{'enabled':True}}},
             'auth':{'mode':'token','token':{'source':'env','provider':'default','id':'OPENCLAW_GATEWAY_TOKEN'}}},
             'agents':{'defaults':{'workspace':claw['workspace'],'model':{'primary':primary},'models':{primary:{}}}},
-            'models':{'providers':{}},'mcp':{'servers':{}},'channels':{}}
+            'models':{'providers':{}},'mcp':{'servers':{}},'channels':{},
+            # Spec 315: per-install file log instead of the shared /tmp/openclaw,
+            # and no Bonjour advert, so an OpenClaw app on the same host or LAN
+            # sees no renamed "(2)" gateway. Both keys pass the pinned validate.
+            'logging':{'file':str(Path(claw['runtimeHome'])/'logs/openclaw.log')},
+            'discovery':{'mdns':{'mode':'off'}}}
         if claw.get('role') == 'member':
             # Match in2n-member-home.py. Local agent turns require no gateway;
             # omitting gateway.mode also prevents normal native gateway startup.

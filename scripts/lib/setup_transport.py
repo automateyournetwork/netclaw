@@ -46,6 +46,8 @@ def emit(value):
 
 
 class TerminalSession:
+    tools_text=None  # spec 315: chosen tool paths, shown before the APPLY prompt
+
     def __init__(self):
         # BufferedRandom (open(..., 'r+')) requires seeking and rejects a real
         # PTY on macOS. A raw duplex device supports independent reads/writes.
@@ -60,6 +62,7 @@ class TerminalSession:
         self.tty.write(json.dumps(plan,ensure_ascii=False,indent=2)+'\n')
         self.tty.write(json.dumps(engine.validator.explain(plan),ensure_ascii=False,indent=2)+'\n')
         self.tty.write('Review includes runtime/dependency downloads, powerful agent execution, and listed owned services.\n')
+        if self.tools_text:self.tty.write(self.tools_text+'\n')
         expected='APPLY '+binding['planHash'][:12]
         self.tty.write('Type '+expected+' to proceed: ');self.tty.flush()
         if self.tty.readline(128).strip()!=expected:raise ReviewRefused('review_cancelled')

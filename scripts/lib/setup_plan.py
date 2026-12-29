@@ -48,8 +48,10 @@ def condition_met(condition, settings):
 
 
 class PlanValidator:
-    def __init__(self, repository):
+    def __init__(self, repository, *, existing=None):
         self.repository = Path(repository)
+        # ExistingInstallation records (setup_existing.observe) or None to skip.
+        self.existing = existing
         self.schema = loads(guarded_read(self.repository / 'config/claw-plan.schema.json'), 1024*1024)
         self.catalog = loads(guarded_read(self.repository / 'config/components/catalog.json',16*1024*1024), 16*1024*1024)
         self.components = {c['id']: c for c in self.catalog['components']}
@@ -284,6 +286,12 @@ class PlanValidator:
             key=(channel['owner'],channel['channel'],channel.get('direction','outbound'),channel['destinationRef'])
             if key in channel_tests:bad('/verification/channelTests','duplicate_channel_test')
             channel_tests.add(key)
+        # Spec 315: homes and ports of installations this engine did not create
+        # (the OpenClaw app, CLI installs, legacy install.sh homes, Hermes) are
+        # reserved. Observations are injected; validation itself never probes.
+        if self.existing is not None:
+            from setup_existing import conflicts
+            errors.extend(conflicts(plan, self.existing))
         valid = not errors
         return {'valid': valid, 'applyReady': valid and not plan['unresolved'], 'hash': digest,
                 'errors': errors, 'configurationRequired': required}

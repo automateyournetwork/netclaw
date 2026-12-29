@@ -57,6 +57,25 @@ class SecretInbox:
         self.pending.clear(); self.values.clear()
 
 
+def openclaw_profile(home):
+    """Spec 315 (research R1/R2): the OpenClaw profile name for an owned home.
+
+    OPENCLAW_PROFILE in the environment only names OpenClaw's own service labels
+    (ai.openclaw.<profile>, openclaw-gateway-<profile>). State still comes from
+    OPENCLAW_STATE_DIR/OPENCLAW_CONFIG_PATH, which are always set alongside it.
+    Without a profile, a native service step would claim the default label that
+    an OpenClaw app or CLI install on the same host already uses. The name is
+    derived from the home alone so every caller (harness steps, setup-service,
+    comms launch) computes the same value, and two plans that reuse a claw id
+    still get distinct labels. It matches OpenClaw's ^[a-z0-9][a-z0-9_-]{0,63}$.
+    """
+    home = str(Path(home))
+    slug = re.sub(r'[^a-z0-9]+', '-', Path(home).name.lower()).strip('-')
+    slug = re.sub(r'^netclaw(-|$)', '', slug)  # a home named netclaw-q2 gives netclaw-q2-<hash>
+    slug = slug[:32].strip('-') or 'claw'
+    return 'netclaw-' + slug + '-' + hashlib.sha256(home.encode()).hexdigest()[:10]
+
+
 def child_environment(home, harness, credentials=None, *, tool_directories=()):
     home = Path(home)
     if not home.is_absolute() or harness not in ('openclaw','hermes'):
@@ -77,7 +96,8 @@ def child_environment(home, harness, credentials=None, *, tool_directories=()):
            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0',
            'PYTHONNOUSERSITE': '1', 'NETCLAW_RUNTIME': harness, 'LANG': 'en_US.UTF-8', 'LC_ALL': 'en_US.UTF-8'}
     if harness == 'openclaw':
-        env.update(OPENCLAW_STATE_DIR=str(home), OPENCLAW_CONFIG_PATH=str(home/'openclaw.json'))
+        env.update(OPENCLAW_STATE_DIR=str(home), OPENCLAW_CONFIG_PATH=str(home/'openclaw.json'),
+                   OPENCLAW_PROFILE=openclaw_profile(home))
     else:
         env['HERMES_HOME'] = str(home)
     for key, value in (credentials or {}).items():

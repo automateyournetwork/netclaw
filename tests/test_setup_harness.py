@@ -192,4 +192,79 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse(self.calls)
 
 
+class IsolationTests(unittest.TestCase):
+    """Spec 315 T010: every OpenClaw call is isolated from other installs on the host."""
+    def setUp(self):
+        from setup_deploy import Deployment
+        from setup_harness import Harness
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name).resolve();self.plan=sample_plan(str(self.root));self.claw=self.plan['claws'][0]
+        self.context={'plan':self.plan,'runId':'run-test','planHash':'d'*64,'lockFds':(),
+            'journal':{'effects':[]},'artifactIntent':lambda *args:None,'writerStarted':lambda *args:None}
+        self.deploy=Deployment(ROOT,self.claw,self.context)
+        self.harness=Harness(ROOT,self.claw,self.context,self.deploy,execute=lambda *a,**k:{'returncode':0,'stdout':b''})
+
+    def test_openclaw_environment_carries_state_config_and_profile(self):
+        import re
+        from setup_secrets import child_environment, openclaw_profile
+        home=Path(self.claw['runtimeHome'])
+        env=child_environment(home,'openclaw')
+        self.assertEqual(env['OPENCLAW_STATE_DIR'],str(home))
+        self.assertEqual(env['OPENCLAW_CONFIG_PATH'],str(home/'openclaw.json'))
+        self.assertEqual(env['OPENCLAW_PROFILE'],openclaw_profile(home))
+        # OpenClaw's own rule for profile names, from the pinned 2026.7.1-2 CLI.
+        self.assertRegex(env['OPENCLAW_PROFILE'],re.compile(r'^[a-z0-9][a-z0-9_-]{0,63}$',re.I))
+        self.assertTrue(env['OPENCLAW_PROFILE'].startswith('netclaw-'))
+        self.assertNotEqual(env['HOME'],os.path.expanduser('~'))
+        # The harness's own environment is the same one every other caller builds.
+        self.assertEqual(self.harness.environment()['OPENCLAW_PROFILE'],env['OPENCLAW_PROFILE'])
+        self.assertNotIn('OPENCLAW_PROFILE',child_environment(home,'hermes'))
+
+    def test_profile_is_stable_distinct_and_never_the_default(self):
+        from setup_secrets import openclaw_profile, child_environment
+        from setup_schema import Invalid
+        a=openclaw_profile('/srv/claws/border');b=openclaw_profile('/other/claws/border')
+        self.assertEqual(a,openclaw_profile(Path('/srv/claws/border')))
+        self.assertNotEqual(a,b)
+        self.assertTrue(a.startswith('netclaw-border-'))
+        for name in (openclaw_profile('/'),openclaw_profile('/x/'+'Ä'*80),openclaw_profile('/x/'+'a'*90)):
+            self.assertRegex(name,r'^netclaw-[a-z0-9-]+-[0-9a-f]{10}$');self.assertLessEqual(len(name),64)
+        self.assertNotIn(a,('default','',None))
+        self.assertTrue(openclaw_profile('/u/netclaw-q2').startswith('netclaw-q2-'))
+        self.assertTrue(openclaw_profile('/u/netclaw').startswith('netclaw-claw-'))
+        self.assertTrue(openclaw_profile('/u/netclawx').startswith('netclaw-netclawx-'))
+        home=Path(self.claw['runtimeHome'])
+        with self.assertRaises(Invalid):child_environment(home,'openclaw',{'OPENCLAW_PROFILE':'default'})
+
+    def test_base_config_logs_in_home_and_disables_mdns(self):
+        home=Path(self.claw['runtimeHome'])
+        for role in ('focused','member'):
+            with self.subTest(role=role):
+                self.claw['role']=role
+                config=self.harness.base_config()
+                self.assertEqual(config['logging'],{'file':str(home/'logs/openclaw.log')})
+                self.assertEqual(config['discovery'],{'mdns':{'mode':'off'}})
+        self.claw['role']='focused'
+
+    @unittest.skipUnless(os.environ.get('NETCLAW_TEST_PINNED_OPENCLAW'),'set NETCLAW_TEST_PINNED_OPENCLAW=<npm prefix of openclaw@2026.7.1-2>')
+    def test_pinned_openclaw_validates_the_base_config(self):
+        import json, subprocess
+        prefix=Path(os.environ['NETCLAW_TEST_PINNED_OPENCLAW'])
+        cli=prefix/'bin/openclaw'
+        self.assertTrue(cli.is_file(),cli)
+        home=self.root/'validate-home';home.mkdir(mode=0o700)
+        self.claw.update(runtimeHome=str(home),workspace=str(home/'workspace'))
+        (home/'openclaw.json').write_text(json.dumps(self.harness.base_config()))
+        node=Path(os.environ.get('NETCLAW_TEST_NODE','/opt/homebrew/bin/node')).parent
+        env={'HOME':str(home/'os-home'),'TMPDIR':str(self.root),'PATH':':'.join([str(prefix/'bin'),str(node),os.defpath]),
+             'OPENCLAW_STATE_DIR':str(home),'OPENCLAW_CONFIG_PATH':str(home/'openclaw.json'),'OPENCLAW_PROFILE':'netclaw-validate'}
+        # OpenClaw logs CLI commands to /tmp/openclaw before it reads logging.file.
+        shared_log=Path('/tmp/openclaw');created=not shared_log.exists()
+        result=subprocess.run([str(cli),'config','validate'],env=env,capture_output=True,text=True,timeout=120)
+        if created and shared_log.is_dir():
+            import shutil;shutil.rmtree(shared_log)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('Config valid',result.stdout+result.stderr)
+
+
 if __name__=='__main__':unittest.main()

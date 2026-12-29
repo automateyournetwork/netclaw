@@ -1,0 +1,5 @@
+#!/bin/sh
+# OpenClaw.app managed CLI (bundled runtime)
+# Spec 315 fixture: shape of the 2026.12.21 wrapper; paths are placeholders and it is never executed by tests.
+export OPENCLAW_PROFILE="${OPENCLAW_PROFILE:-default}"
+exec '/fixture/.openclaw/runtime/current/bin/bun' '/fixture/.openclaw/runtime/current/lib/node_modules/openclaw/openclaw.mjs' "$@"
