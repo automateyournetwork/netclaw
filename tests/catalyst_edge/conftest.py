@@ -3,6 +3,8 @@ _os.environ.setdefault('NETCLAW_EDGE_SCHED_START_DELAY_S', '5')      # productio
 _os.environ.setdefault('NETCLAW_EDGE_SCHED_JOB_GAP_S', '20')
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "mcp-servers" / "catalyst-edge-mcp"))
+# The provisioning modules (risk_init, risk_bootstrap) live with the image; no test file may rely on another one having added this path.
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge"))
 import pytest
 from device import Transport, DeviceError
 

@@ -1,0 +1,8 @@
+# Runtime for guarded_server.py, the only entry point NetClaw runs. It imports the vendored code from src/ directly.
+# pyproject.toml is upstream's own manifest, kept unmodified. Its fastmcp<3 range is not what NetClaw runs or audits.
+fastmcp==4.1.2
+mcp==2.3.0
+httpx>=0.28.1
+pydantic>=2.0
+pydantic-settings>=2.0
+python-dotenv>=1.0

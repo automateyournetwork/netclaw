@@ -83,7 +83,10 @@ def test_script_paths_come_from_the_installer_contract_and_exist(box):
         rule = contract[comp]
         got = ri.component_scripts(member)
         assert got == {rule["script_env"]: str(ROOT / rule["script"])}, member
-        assert pathlib.Path(next(iter(got.values()))).is_file(), (member, got)
+        # The component sources are git-ignored clones the installer fetches: a clean checkout has none, but a present clone must hold the script.
+        clone = ROOT.joinpath(*pathlib.Path(rule["script"]).parts[:2])
+        if clone.is_dir():
+            assert pathlib.Path(next(iter(got.values()))).is_file(), (member, got)
         assert ri.FALLBACK_SCRIPTS[member] == {rule["script_env"]: rule["script"]}, f"FALLBACK_SCRIPTS drifted for {member}"
     assert ri.component_scripts("cve")["NVD_MCP_SCRIPT"].endswith("mcp-servers/mcp-nvd/mcp_nvd/main.py")
 

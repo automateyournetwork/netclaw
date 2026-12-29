@@ -1,0 +1,5 @@
+# This server runs in the Edge image's interpreter and reuses catalyst-edge-mcp's SSH transport.
+# Keep these pins equal to mcp-servers/catalyst-edge-mcp/requirements.txt.
+fastmcp==4.1.2
+mcp==2.3.0
+paramiko>=3.4,<6

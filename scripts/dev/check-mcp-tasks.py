@@ -39,6 +39,8 @@ def audit(root=ROOT, catalogs=None):
             extensions=[]
             for file in files:
                 if not file.startswith('mcp-servers/'+server+'/') or not file.endswith('.py') or '/vendor/' in file:continue
+                # A test may register its own extension on a throwaway server (same rule as check-fastmcp-compat.py).
+                if 'tests' in Path(file).parts:continue
                 tree=ast.parse((root/file).read_text())
                 extensions.extend(n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='TasksExtension')
             if len(extensions)!=1:failures.append(server+': expected one extension registration')

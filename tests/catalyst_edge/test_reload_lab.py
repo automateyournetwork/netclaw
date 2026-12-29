@@ -10,7 +10,9 @@ import catalyst_edge_reload as rl   # noqa: E402
 def run(args, env_mode=None):
     import os
     env = {k: v for k, v in os.environ.items() if k != "NETCLAW_EDGE_MODE"}
-    env.setdefault("C9K_HOST", "192.0.2.1")      # documentation address: these tests are refused before any connection; a clean checkout has no .env
+    # A documentation address and fixture credentials: these tests are refused before any connection; a clean checkout has no .env.
+    for key, value in (("C9K_HOST", "192.0.2.1"), ("C9K_USERNAME", "fixture"), ("C9K_PASSWORD", "fixture")):
+        env.setdefault(key, value)
     if env_mode:
         env["NETCLAW_EDGE_MODE"] = env_mode
     return subprocess.run([sys.executable, str(ROOT / "scripts/catalyst_edge_reload.py"), *args], capture_output=True, text=True, env=env, timeout=60)
