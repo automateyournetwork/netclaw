@@ -28,6 +28,9 @@ import os
 from pathlib import Path
 import sys
 
+# The wizard runs from the user's source checkout: leave it byte-for-byte as cloned.
+sys.dont_write_bytecode = True
+
 if sys.version_info < (3, 10):
     sys.stderr.write('netclaw setup needs Python 3.10 or newer; this is %d.%d. '
                      'Run it through scripts/netclaw, or set NETCLAW_PYTHON.\n' % sys.version_info[:2])
