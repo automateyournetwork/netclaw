@@ -198,7 +198,8 @@ def load_manifest(path: Path, repo_root: Path) -> dict:
 
     for suite_id, config in suites.items():
         prefix = f"suite {suite_id}"
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", suite_id):
+        # A directory-backed suite is named after its tests/<suite> directory, which may use underscores.
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", suite_id):
             raise ManifestError(f"invalid suite id: {suite_id!r}")
         if not isinstance(config, dict):
             raise ManifestError(f"{prefix} must be an object")

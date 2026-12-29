@@ -73,9 +73,17 @@ def test_old_builtin_check_results_are_shown_as_unknown_with_their_age():
     assert "older than 2 hours is no longer evidence" in src and 'status="unknown", stale=True' in src
 
 
+def _nvd_source():
+    """The NVD server is a git-ignored clone, so a clean checkout has none."""
+    path = ROOT / "mcp-servers/mcp-nvd/mcp_nvd/server.py"
+    if not path.is_file():
+        import pytest
+        pytest.skip("mcp-servers/mcp-nvd is an installer-fetched clone and is not present")
+    return path.read_text()
+
+
 def test_nvd_tool_normalises_ios_xe_release_names():
-    import re
-    src = (ROOT / "mcp-servers/mcp-nvd/mcp_nvd/server.py").read_text()
+    src = _nvd_source()
     assert "async def cves_for_release" in src and "cpeName=" in src and "isVulnerable" in src
     ns = {}
     exec("import re\n" + src[src.index("def nvd_release"):src.index("def _kev")], ns)
@@ -224,13 +232,16 @@ def test_pyats_engine_accepts_flat_feed_statuses_from_the_member_runner(monkeypa
     assert seen["ctx"]["feeds"] == {"syslog": {"status": "ok"}, "netflow": {"status": "stalled"}}
 
 
-def test_tunnel_tolerates_a_busy_box_and_cve_review_count_excludes_duplicates():
+def test_tunnel_tolerates_a_busy_box_and_cve_answer_comes_first():
     t = (ROOT / "mcp-servers/catalyst-edge-mcp/tunnel.py").read_text()
     assert "ping_timeout=60" in t          # a 23:15 drop was 'keepalive ping timeout' while the box was busy applying a change
-    n = (ROOT / "mcp-servers/mcp-nvd/mcp_nvd/server.py").read_text()
-    assert "total = max(0, total - dup)" in n and "not proof the switch is exploitable" in n
     w = (ROOT / "deploy/catalyst-edge/risk_warm.py").read_text()
     assert "Your FIRST line must be the answer" in w
+
+
+def test_cve_review_count_excludes_duplicates():
+    n = _nvd_source()
+    assert "total = max(0, total - dup)" in n and "not proof the switch is exploitable" in n
 
 
 def test_dashboard_cve_request_asks_for_the_answer_first():

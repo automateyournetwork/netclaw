@@ -486,6 +486,30 @@
       },
       "timeout_seconds": 300
     },
+    "catalyst_edge": {
+      "kind": "pytest",
+      "paths": [
+        "tests/catalyst_edge"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/catalyst-edge",
+        "requirements": [
+          "mcp-servers/catalyst-edge-mcp/requirements.txt"
+        ],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest",
+          "fastmcp",
+          "paramiko",
+          "ncclient",
+          "httpx"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 900
+    },
     "contract": {
       "kind": "pytest",
       "paths": [
