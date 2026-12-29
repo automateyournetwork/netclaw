@@ -148,6 +148,11 @@ def stage(commit, dest, cwd=ROOT):
         proc.stdin.close()
         if proc.wait():
             raise ValueError("Could not read source")
+    # The private parent remains 0700. Directories copied into the image
+    # must allow its unprivileged service accounts to traverse the source.
+    for folder in dest.rglob("*"):
+        if folder.is_dir():
+            folder.chmod(0o755)
     version = (dest / "VERSION").read_text().strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Unexpected version")
@@ -198,6 +203,8 @@ def inspect(path, name, version, commit):
                     entry = str(p)
                     if not entry.startswith("opt/netclaw/"):
                         continue
+                    if name == "netclaw-edge" and item.isdir() and item.mode & 0o005 != 0o005:
+                        raise ValueError("Application directory is not traversable by Edge")
                     if FORBIDDEN.search(entry) or (not item.isdir() and not item.isfile()):
                         raise ValueError("Unexpected application entry " + entry)
                     if item.isfile():

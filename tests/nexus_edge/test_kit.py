@@ -63,6 +63,7 @@ def test_reviewed_blobs_only(tmp_path):
     assert kit.stage(commit, dest, repo) == "2.2.8"
     assert not (dest / kit.NEXUS / ".env").exists()
     assert not list(dest.rglob(".git"))
+    assert (dest / kit.NEXUS).stat().st_mode & 0o005 == 0o005
     with pytest.raises(ValueError):
         kit.stage("HEAD", dest, repo)
     link = repo / kit.EDGE / "nxos" / "local.py"
@@ -78,6 +79,9 @@ def test_preflight_is_explicit_about_virtual_proof():
     manifest = dict(profile="nxos", images={name: dict(layer_bytes=512 * 1024**2) for name in kit.TAGS})
     assert host.validate(manifest, 12, 2200, 2048, True, "x86_64")["ok"]
     assert host.validate(manifest, 16, 2200, 2048, False, "x86_64")["ok"]
+    manifest["files"] = {"nexusclaw-peer.tar": {"bytes": 120 * 1024**2}}
+    assert host.validate(manifest, 12, 2200, 900, True, "x86_64", peer_update=True)["ok"]
+    assert not host.validate(manifest, 12, 2200, 900, True, "x86_64")["ok"]
     failed = host.validate(manifest, 12, 512, 1024, False, "arm64")
     assert len(failed["issues"]) == 4 and not failed["ok"]
     with pytest.raises(ValueError):

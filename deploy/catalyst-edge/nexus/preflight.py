@@ -14,7 +14,7 @@ import shutil
 import subprocess
 
 
-def validate(manifest, installed, available, free, cml, architecture):
+def validate(manifest, installed, available, free, cml, architecture, peer_update=False):
     problems = []
     if architecture not in ("x86_64", "amd64"):
         problems.append("The images require linux/amd64.")
@@ -29,12 +29,22 @@ def validate(manifest, installed, available, free, cml, architecture):
     sizes = [v["layer_bytes"] for v in manifest["images"].values()]
     if any(type(s) is not int or s <= 0 for s in sizes):
         raise ValueError("Invalid image sizes")
-    needed = (sum(sizes) + 1048575) // 1048576 + 512
+    # A rolling peer update retains the running Edge and existing state.
+    # Budget the new peer layers and Docker's temporary copy of the archive.
+    if peer_update:
+        peer = manifest["images"]["nexusclaw-peer"]
+        archive = manifest["files"]["nexusclaw-peer.tar"]["bytes"]
+        if type(archive) is not int or archive <= 0:
+            raise ValueError("Invalid peer archive")
+        needed = (peer["layer_bytes"] + archive + 1048575) // 1048576 + 192
+    else:
+        needed = (sum(sizes) + 1048575) // 1048576 + 512
     if free < needed:
-        problems.append("Insufficient space for the image layers plus a 512 MiB state allowance.")
+        problems.append("Insufficient space for image loading and runtime state.")
     return dict(
         ok=not problems,
         virtual_lab=cml,
+        peer_update=peer_update,
         available_mib=available,
         free_mib=free,
         required_mib=needed,
@@ -49,6 +59,9 @@ def main():
         "--installed-gib", type=int, required=True, help="Installed memory from the platform inventory"
     )
     ap.add_argument("--cml", action="store_true", help="Virtual lab only")
+    ap.add_argument(
+        "--peer-update", action="store_true", help="Update only the peer image of a running installation"
+    )
     args = ap.parse_args()
     manifest = json.loads(args.manifest.read_bytes())
     info = Path("/proc/meminfo").read_text().splitlines()
@@ -68,7 +81,16 @@ def main():
     if not root.startswith("/") or not Path(root).is_dir():
         raise SystemExit("Cannot establish the Docker data root.")
     actual = shutil.disk_usage(root).free // 1048576
-    result = validate(manifest, args.installed_gib, available, actual, args.cml, platform.machine())
+    if args.peer_update:
+        for name in ("nexusclaw", "nexus-peer"):
+            status = subprocess.check_output(
+                [docker, "inspect", "-f", "{{.State.Running}}", name], timeout=10
+            )
+            if status.strip() != b"true":
+                raise SystemExit("A rolling update needs an existing running pair of services.")
+    result = validate(
+        manifest, args.installed_gib, available, actual, args.cml, platform.machine(), args.peer_update
+    )
     print(json.dumps(dict(result, docker_root=root), indent=2))
     raise SystemExit(0 if result["ok"] else 1)
 
