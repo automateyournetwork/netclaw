@@ -39,7 +39,7 @@ import os
 import re
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TRUTH = os.path.join(REPO_ROOT, "specs", "089-meraki-official", "contracts",
                      "meraki-capability-ids.json")
 SKILL_GLOB = os.path.join(REPO_ROOT, "workspace", "skills", "meraki-*", "SKILL.md")

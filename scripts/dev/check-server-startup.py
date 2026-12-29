@@ -39,7 +39,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONFIG = os.path.join(REPO_ROOT, "config", "openclaw.json")
 # A server that is going to fail on import dies in well under a second; one that is
 # healthy blocks on stdio forever. So the timeout only needs to be long enough to

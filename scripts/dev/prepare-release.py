@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 VERSION_RE = re.compile(r"[12]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 

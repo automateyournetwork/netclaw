@@ -8,8 +8,8 @@ on:
       - 'CONTRIBUTING.md'
       - 'docs/RELEASING.md'
       - 'docs/releases/**'
-      - 'scripts/prepare-release.py'
-      - 'scripts/test-prepare-release.py'
+      - 'scripts/dev/prepare-release.py'
+      - 'scripts/dev/test-prepare-release.py'
       - '.github/workflows/release-metadata.yml'
   push:
     branches: [main]
@@ -27,8 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 scripts/test-prepare-release.py
-      - run: python3 scripts/prepare-release.py --check
+      - run: python3 scripts/dev/test-prepare-release.py
+      - run: python3 scripts/dev/prepare-release.py --check
       - name: Verify tag matches source version
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash

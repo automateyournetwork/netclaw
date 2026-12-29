@@ -16,7 +16,7 @@ import tempfile
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
-RUNNER_PATH = REPO / "scripts" / "run-contract-tests.py"
+RUNNER_PATH = REPO / "scripts" / "dev" / "run-contract-tests.py"
 
 
 def load_runner():

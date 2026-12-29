@@ -69,7 +69,7 @@ patched versions. They are compiled against the updated constraints file. Their 
 2. Edit `config/security-overrides.txt` and the same line in `config/hermes-hud-agent-constraints.txt`.
 3. Regenerate each affected channel lock with the `uv pip compile` command recorded in its header. A lock
    without a header uses the same command plus `--no-header`. Then refresh its `sha256-` integrity in
-   `config/components/comms.json` and run `python3 scripts/check-comms-catalog.py`.
+   `config/components/comms.json` and run `python3 scripts/dev/check-comms-catalog.py`.
 4. Re-qualify: `python3 tests/hermes-hud/run_real_fixture.py` and
    `pytest tests/unit/test_211_security_overrides.py`.
 5. If an override breaks the runtime, remove only that line, record why, and keep the rest.

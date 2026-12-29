@@ -55,4 +55,4 @@ scripts/qualys-admin.sh policy-check
 scripts/qualys-admin.sh diagnose --live
 ```
 
-Tests: `python3 scripts/run-contract-tests.py --suite qualys --prepare`, then run the suite (see `tests/qualys/run-tests.sh`).
+Tests: `python3 scripts/dev/run-contract-tests.py --suite qualys --prepare`, then run the suite (see `tests/qualys/run-tests.sh`).

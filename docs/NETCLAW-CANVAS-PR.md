@@ -52,7 +52,7 @@ npm test
 From the repository root with Python available:
 
 ```sh
-python scripts/test-install-pyats-genie.py
+python scripts/dev/test-install-pyats-genie.py
 python ui/netclaw-visual/test/genie_adapter_test.py
 ```
 

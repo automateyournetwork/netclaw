@@ -6,6 +6,7 @@ on:
       - 'extensions/netclaw-vscode/**'
       - 'ui/netclaw-visual/**'
       - 'scripts/*mcp*'
+      - 'scripts/dev/*mcp*'
       - '.github/workflows/vscode-extension-ci.yml'
   push:
     branches: [main, prod-ready]

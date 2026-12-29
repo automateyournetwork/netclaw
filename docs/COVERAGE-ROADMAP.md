@@ -221,7 +221,7 @@ minutes; discovering it after the spec is written costs a day, which is exactly 
 # R0 — MCP config reconciliation
 
 > **Complete.** R1–R24 are unblocked. Every one of them must follow `docs/ADDING-AN-MCP.md`
-> and pass `python3 scripts/reconcile-mcp.py` before merge.
+> and pass `python3 scripts/dev/reconcile-mcp.py` before merge.
 
 **Status:** `DONE` (2026-07-30, spec 075)
 **Blocks:** every other item in this roadmap — now unblocked
@@ -264,8 +264,8 @@ produced.
 
 | Artifact | Purpose |
 |---|---|
-| `scripts/reconcile-mcp.py` | Single entry point across all surfaces (the fix for "nothing ran the checks") |
-| `scripts/check-mcp-portability.py` | Catches machine-specific paths; distinguishes `/usr/bin/python3` (fine) from `/home/ubuntu/...` (fatal) |
+| `scripts/dev/reconcile-mcp.py` | Single entry point across all surfaces (the fix for "nothing ran the checks") |
+| `scripts/dev/check-mcp-portability.py` | Catches machine-specific paths; distinguishes `/usr/bin/python3` (fine) from `/home/ubuntu/...` (fatal) |
 | `.github/workflows/mcp-reconciliation.yml` | CI hard-fail. Deliberately never uses `--warn-only` |
 | `tests/reconcile/run-tests.sh` | 14 exit-code contract tests, no framework, no dependencies |
 | `docs/ADDING-AN-MCP.md` | The one procedure R1–R24 each follow |
@@ -282,7 +282,7 @@ explicit open finding rather than silently absorbed, because resolving it raises
 
 ### Durable rule for R1–R24
 
-Follow **`docs/ADDING-AN-MCP.md`**, then run `python3 scripts/reconcile-mcp.py` before pushing. CI
+Follow **`docs/ADDING-AN-MCP.md`**, then run `python3 scripts/dev/reconcile-mcp.py` before pushing. CI
 runs the same command and fails the merge on non-zero. And never read an exit code through a pipe.
 
 # Tier 1 — Multivendor holes where a mature MCP already exists
@@ -439,7 +439,7 @@ Juniper ships an **official** Mist MCP server (Claude Desktop beta) — **measur
 > **Adoption is not available.** `https://mcp.ai.juniper.net/mcp/mist` exposes 7 tools costing
 > **11,783 tokens against the 5,000 ceiling (2.36×)**, counted with `count_tokens`, not estimated.
 > No tool-filtering key exists in `config/openclaw.json` across 101 registered servers, so a
-> cheaper subset cannot be loaded. Re-check with `python3 scripts/probe-mist-mcp.py --count`.
+> cheaper subset cannot be loaded. Re-check with `python3 scripts/dev/probe-mist-mcp.py --count`.
 
 > **The build is gated, not merely unstarted.** The verification org has **1 site, 0 devices**.
 > `sites_sle` there returns `count: 1` with no metrics — a site with no telemetry and a site with

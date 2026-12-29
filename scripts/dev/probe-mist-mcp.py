@@ -4,8 +4,8 @@
 Reads MIST_API_TOKEN, MIST_API_HOST and MIST_ORG_ID from the environment
 (`set -a; source ~/.openclaw/.env; set +a`).
 
-    python3 scripts/probe-mist-mcp.py            # initialize + tools/list, chars/4 sizing
-    python3 scripts/probe-mist-mcp.py --count    # exact token count (needs ANTHROPIC_API_KEY)
+    python3 scripts/dev/probe-mist-mcp.py            # initialize + tools/list, chars/4 sizing
+    python3 scripts/dev/probe-mist-mcp.py --count    # exact token count (needs ANTHROPIC_API_KEY)
 
 Spec 095 measured 11,783 tokens against a 5,000 ceiling. A materially different
 number means Juniper changed the manifest and the adoption decision is stale.

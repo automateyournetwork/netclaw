@@ -10,7 +10,10 @@ Everything else is grouped by purpose:
 | `enterprise/` | Enterprise and JEV adoption, compatibility checks, Foundry services, Border hardening and named-audit tools. |
 | `ha-cloud/` | HA Border cloud campaigns: R09 GCP, R10 Azure/GCP, R20a multi-cloud, and their estimators and DNS helpers. The Azure installer menu calls `ha-r10-*`. |
 | `pal/` | The Tavus PAL avatar build and agent preparation. |
+| `dev/` | Repository checks, CI gates, contract and isolation suites, release preparation, MCP scanners and probes. Nothing an installation runs. |
 | `genie-worlds/`, `jev-audit/`, `lab_stages/`, `patches/`, `systemd/`, `workspace-runtime/` | Feature-specific helpers. |
+
+Some checks stay at the top level because install or runtime code calls them: `build-catalog.py` (the installer and the HUD), `build-hud-reference.py` (the HUD), `check-dependency-pins.py` (`lib/pip-helper.sh`), `verify-catalog-coverage.py` and `verify-inventory-counts.py` (the VS Code extension), `claw-control.mjs` (the VS Code extension) and `install-pyats-genie.py` (`Install-NetClaw-pyATS.ps1`).
 
 Historical specs and release notes keep the paths that were current when they were written.
 
@@ -27,6 +30,7 @@ Ask who runs it.
 | An operator, once, to upgrade an existing installation | `migrations/` |
 | An operator, for an enterprise, JEV or Foundry deployment | `enterprise/` |
 | A cloud or HA campaign: deploy, push, teardown, cost or DNS | `ha-cloud/` |
+| CI, a maintainer or a release: repository checks, test runners, scanners, probes | `dev/` |
 | None of these, but it belongs with an existing feature folder | That folder |
 | A new feature with three or more scripts of its own | A new folder named for the feature, lower case with hyphens, added to the table above |
 
@@ -47,6 +51,8 @@ Never use the current directory.
 | Top level | `Path(__file__).resolve().parents[1]` | `"$(cd "$(dirname "$0")/.." && pwd)"` | `path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')` |
 | One folder down | `parents[2]` | `"$(dirname "$0")/../.."` | `'..', '..'` |
 
+Relative imports count too. A Node `import … from '../extensions/…'` or a Python import of a module that sits in `scripts/` itself is resolved from the script's own folder, so it breaks when the script moves.
+
 Use the root to reach everything outside the script's own folder, for example `ROOT / 'scripts/lib/…'`, `ROOT / 'mcp-servers/…'` or `"$here/labs/…"`. `Path(__file__).with_name(…)` is only for files in the same folder.
 
 ### 4. Reference it by its full path
@@ -61,8 +67,10 @@ Put the tests under `tests/`, in the folder for the feature. Load the script thr
 
 1. Run `git mv` on the file. Fix the root lookup from step 3 if the folder depth changed.
 2. Rewrite every `scripts/<old path>` reference outside `specs/`, `docs/releases/` and `CHANGELOG.md`. Then search for the bare file name, which catches tests that build the path from parts.
+   - Tests that build a fake repository and copy the script into `$FAKE/scripts/` must copy it into the same subfolder there. Otherwise its root lookup points outside the fake repository.
+   - CI workflow `paths:` filters with a glob such as `scripts/*mcp*` do not match a subfolder. Add a `scripts/<folder>/…` line next to each one, or the workflow stops running when the moved script changes.
 3. If the script is called from `lib/install-steps.sh`, updating that call changes `sourceSha256` in `config/components/effects.json`. Because `sourceSha256` hashes the whole file, any edit there changes it. If the call is inside a `component_install_*` function, that component's `sha256` changes too. If these are not refreshed, the setup engine refuses every apply with `component_effects_changed`. Check that the path is the only change, then refresh only those hash lines.
-4. Run the affected tests on `main` and on your branch, and compare the results. Also run `bash tests/setup-installer/run-tests.sh`.
+4. Run the affected tests on `main` and on your branch, and compare the results. Run shell suites through their own `run-tests.sh` too, not only the Python tests. Also run `bash tests/setup-installer/run-tests.sh` from a checkout under your home folder. The setup engine refuses a checkout below a group-writable folder (`unsafe_parent`), which turns most of that suite into errors.
 5. Run each moved command's `--help`, if it has one, so its startup paths load.
 
 Do not leave forwarding copies at old paths.

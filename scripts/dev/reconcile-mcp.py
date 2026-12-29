@@ -36,8 +36,12 @@ import os
 import subprocess
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
+DEV = os.path.join(SCRIPTS, "dev")
+# Surface checks that install or runtime code also calls stay in scripts/; the rest are
+# repository checks in scripts/dev/.
+TOP_LEVEL = {"verify-catalog-coverage.py", "verify-inventory-counts.py", "check-dependency-pins.py"}
 
 # surface name -> (script filename, human summary noun)
 SURFACES = {
@@ -101,7 +105,7 @@ EXIT_CANNOT_RUN = 2
 def run_surface(name, warn_only):
     """Run one surface check. Returns (exit_code, output_lines)."""
     script, _ = SURFACES[name]
-    path = os.path.join(SCRIPTS, script)
+    path = os.path.join(SCRIPTS if script in TOP_LEVEL else DEV, script)
     if not os.path.isfile(path):
         return EXIT_CANNOT_RUN, [f"{name}: check script missing at {path}"]
 

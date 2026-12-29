@@ -13,6 +13,7 @@ on:
       - 'tests/test_testbed_setup.py'
       - 'tests/fixtures/pyats-testbeds/**'
       - 'scripts/*catalog*'
+      - 'scripts/dev/*catalog*'
       - 'scripts/lib/catalog.sh'
       - 'scripts/lib/install-steps.sh'
       - 'workspace/skills/**'
@@ -38,9 +39,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm --prefix extensions/netclaw-vscode ci --ignore-scripts
-      - run: node scripts/build-catalog.mjs --check
+      - run: node scripts/dev/build-catalog.mjs --check
       - run: python3 scripts/build-catalog.py --check
-      - run: python3 scripts/check-catalog-metadata.py
+      - run: python3 scripts/dev/check-catalog-metadata.py
       - run: python3 scripts/verify-catalog-coverage.py
       - run: python3 -m unittest discover -s tests -p test_setup_catalog.py
       - run: python3 -m unittest discover -s tests -p test_pyats_testbeds.py
@@ -49,10 +50,10 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           CATALOG_BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/check-catalog-links.py --base-ref "$CATALOG_BASE_REF" --output catalog-links.json
+        run: python3 scripts/dev/check-catalog-links.py --base-ref "$CATALOG_BASE_REF" --output catalog-links.json
       - name: Check all public documentation links
         if: github.event_name != 'pull_request'
-        run: python3 scripts/check-catalog-links.py --output catalog-links.json
+        run: python3 scripts/dev/check-catalog-links.py --output catalog-links.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

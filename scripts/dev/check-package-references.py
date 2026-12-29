@@ -41,7 +41,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MANIFEST = os.path.join(REPO_ROOT, "specs", "093-package-reference-check", "contracts",
                         "verified-packages.json")
 SKILL_GLOB = os.path.join(REPO_ROOT, "workspace", "skills", "*", "SKILL.md")
@@ -165,12 +165,12 @@ def refresh() -> int:
     os.makedirs(os.path.dirname(MANIFEST), exist_ok=True)
     with open(MANIFEST, "w", encoding="utf-8") as fh:
         json.dump({
-            "_why": ("Ground truth for scripts/check-package-references.py. Skills invoke "
+            "_why": ("Ground truth for scripts/dev/check-package-references.py. Skills invoke "
                      "packages on demand via npx/uvx; those references are neither counted by "
                      "verify-inventory-counts.py nor launched by check-server-startup.py, so "
                      "nothing verified they exist. @anthropic-ai/microsoft-graph-mcp did not, "
                      "and three skills documented 14 tool names against it."),
-            "_refresh": "python3 scripts/check-package-references.py --refresh  (needs network)",
+            "_refresh": "python3 scripts/dev/check-package-references.py --refresh  (needs network)",
             "_verified_at": datetime.datetime.now(datetime.timezone.utc)
                                     .replace(microsecond=0).isoformat(),
             "packages": dict(sorted(packages.items())),
@@ -193,7 +193,7 @@ def main() -> int:
     manifest = load_manifest()
     if not manifest:
         print(f"packages: manifest missing or empty at {MANIFEST}", file=sys.stderr)
-        print("  Remedy: python3 scripts/check-package-references.py --refresh", file=sys.stderr)
+        print("  Remedy: python3 scripts/dev/check-package-references.py --refresh", file=sys.stderr)
         return 2
 
     refs = extract()

@@ -875,7 +875,7 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 **FastMCP modernization:** see the [upgrade, rollback and compatibility guide](docs/FASTMCP-UPGRADE.md) for spec 141 and the remaining external exceptions.
 
 > Adding one? Follow **[docs/ADDING-AN-MCP.md](docs/ADDING-AN-MCP.md)** and run
-> `python3 scripts/reconcile-mcp.py` before pushing — CI enforces it.
+> `python3 scripts/dev/reconcile-mcp.py` before pushing — CI enforces it.
 
 > Adding a new MCP server or skill? Run `python3 scripts/verify-inventory-counts.py` before opening your PR — it computes the true skill/MCP counts from the codebase and flags any documentation that has drifted out of sync, so these numbers don't need to be manually recounted (see [spec 047](specs/047-docs-inventory-reconciliation/quickstart.md) for details).
 

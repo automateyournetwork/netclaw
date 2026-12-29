@@ -38,16 +38,16 @@ Check the selected number before proceeding. Use `--number N` only for a coordin
 Run these from the repository root:
 
 ```bash
-python3 scripts/verify-spec-artifacts.py
-python3 scripts/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability
-python3 scripts/run-contract-tests.py --list
-python3 scripts/run-contract-tests.py --matrix
+python3 scripts/dev/verify-spec-artifacts.py
+python3 scripts/dev/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability
+python3 scripts/dev/run-contract-tests.py --list
+python3 scripts/dev/run-contract-tests.py --matrix
 ```
 
 Select the suites affected by your change, using names from `--list`. For example:
 
 ```bash
-python3 scripts/run-contract-tests.py --suite reconcile --prepare
+python3 scripts/dev/run-contract-tests.py --suite reconcile --prepare
 ```
 
 `--prepare` downloads dependencies and writes isolated, ignored environments; it does not install into the system interpreter. For broad changes, run `--suite all --prepare` (potentially substantial downloads). The suite manifest determines CI coverage; do not assume a fixed number of suites. Add new test families to that manifest and justify any CI exclusion. See the [quality-gate quickstart](specs/123-contributor-quality-gates/quickstart.md) for the runner workflow; the current manifest is authoritative for counts.
@@ -72,7 +72,7 @@ Keep dependencies isolated and bounded, preserve existing tool interfaces or doc
 
 ## Version the completed spec
 
-Every completed spec advances NetClaw once: a new capability gets a minor bump (`1.0.0` → `1.1.0`); a fix, documentation or maintenance change gets a patch (`1.1.0` → `1.1.1`). Draft specs and individual tasks do not trigger releases. Before merge, use `scripts/prepare-release.py` to prepare `VERSION`, changelog and release notes as described in [the release process](docs/RELEASING.md). Coordinate the version against current main; spec numbers and release numbers are independent. Breaking changes require a maintainer compatibility decision.
+Every completed spec advances NetClaw once: a new capability gets a minor bump (`1.0.0` → `1.1.0`); a fix, documentation or maintenance change gets a patch (`1.1.0` → `1.1.1`). Draft specs and individual tasks do not trigger releases. Before merge, use `scripts/dev/prepare-release.py` to prepare `VERSION`, changelog and release notes as described in [the release process](docs/RELEASING.md). Coordinate the version against current main; spec numbers and release numbers are independent. Breaking changes require a maintainer compatibility decision.
 
 ## Review and merge
 

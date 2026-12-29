@@ -168,6 +168,6 @@ bounds.
 - The upstream image is linux/amd64 only.
 - DNS-rebinding protection is disabled upstream; keep it on 127.0.0.1.
 - Re-run the offline suite and the Docker lab whenever the pinned digest changes:
-  `python3 scripts/run-contract-tests.py --suite netscaler --prepare`,
-  `python3 scripts/run-contract-tests.py --suite netscaler`, and
+  `python3 scripts/dev/run-contract-tests.py --suite netscaler --prepare`,
+  `python3 scripts/dev/run-contract-tests.py --suite netscaler`, and
   `.contract-test-envs/netscaler/bin/python tests/netscaler/live_lab.py`.

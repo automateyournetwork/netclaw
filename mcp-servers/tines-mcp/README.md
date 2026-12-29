@@ -93,6 +93,6 @@ Stories can also publish their own tools to MCP clients with the **MCP server** 
 
 ## Tests
 
-Offline: `python3 scripts/run-contract-tests.py --suite tines --prepare` (`tests/tines/`). A fake Tines
+Offline: `python3 scripts/dev/run-contract-tests.py --suite tines --prepare` (`tests/tines/`). A fake Tines
 answers every request; the tests check the routes called, the switches, the team and run scope, the
 preview, secret redaction and restore, and the MCP manifest.

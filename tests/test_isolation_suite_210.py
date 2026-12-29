@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('isolation_suite', ROOT / 'scripts/isolation-suite.py')
+spec = importlib.util.spec_from_file_location('isolation_suite', ROOT / 'scripts/dev/isolation-suite.py')
 iso = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(iso)
 

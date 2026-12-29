@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {parseDocument} from '../extensions/netclaw-vscode/node_modules/yaml/dist/index.js';
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import {parseDocument} from '../../extensions/netclaw-vscode/node_modules/yaml/dist/index.js';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const file = path.join(root, 'config/components/catalog.json');
 const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
 const actual = fs.readdirSync(path.join(root, 'workspace/skills')).filter(id => fs.existsSync(path.join(root, 'workspace/skills', id, 'SKILL.md'))).sort();
@@ -24,7 +24,7 @@ for (const skill of catalog.skills) {
   for (const [key,value] of Object.entries(next)) { if (skill[key] !== value) drift = true; skill[key] = value; }
 }
 if (process.argv.includes('--check')) {
-  if (drift) throw Error('Skill descriptors differ; run node scripts/build-catalog.mjs then python3 scripts/build-catalog.py.');
+  if (drift) throw Error('Skill descriptors differ; run node scripts/dev/build-catalog.mjs then python3 scripts/build-catalog.py.');
 } else {
   // Spec 211 F-055: write a sibling temp file, flush it, then rename over the catalog so readers never see a partial file.
   const temp = `${file}.${process.pid}.tmp`;

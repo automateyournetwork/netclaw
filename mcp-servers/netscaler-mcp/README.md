@@ -16,4 +16,4 @@ container runs on 127.0.0.1 and is started by `scripts/netscaler-mcp.sh up`.
 
 Install: `./scripts/install.sh --add netscaler`. Setup, command policy, TLS and limits:
 `docs/NETSCALER.md`. Contract: `specs/218-netscaler-adc-mcp/contracts/`. Tests:
-`python3 scripts/run-contract-tests.py --suite netscaler`.
+`python3 scripts/dev/run-contract-tests.py --suite netscaler`.

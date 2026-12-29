@@ -3,7 +3,7 @@
 
 OUTPUT="${1:-DefenseClawMCPScan.md}"
 MCP_DIR="mcp-servers"
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 
 echo "# DefenseClaw MCP Source Code Scan Report" > "$OUTPUT"
 echo "Generated: $(date)" >> "$OUTPUT"

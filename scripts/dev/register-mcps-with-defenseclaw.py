@@ -5,7 +5,7 @@ Reads MCP server configurations from openclaw.json and registers them
 with DefenseClaw using 'defenseclaw mcp set'.
 
 Usage:
-    python3 scripts/register-mcps-with-defenseclaw.py [--dry-run] [--skip-scan]
+    python3 scripts/dev/register-mcps-with-defenseclaw.py [--dry-run] [--skip-scan]
 """
 
 import argparse

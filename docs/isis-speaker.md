@@ -38,7 +38,7 @@ async def _get_isis():
 _isis_tools.register(mcp, _get_isis, _gcf_dumps)
 ```
 
-Then `python3 scripts/reconcile-mcp.py` (tool counts in docs/server docstring will need updating).
+Then `python3 scripts/dev/reconcile-mcp.py` (tool counts in docs/server docstring will need updating).
 Do not register a Border/Catalyst deployment before reviewing the gaps below.
 
 ## Standalone run

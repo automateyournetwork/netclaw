@@ -32,20 +32,22 @@ on:
       - 'scripts/lib/catalog.sh'
       - 'scripts/lib/install-steps.sh'
       - 'scripts/verify-*.py'
-      - 'scripts/check-mcp-portability.py'
+      - 'scripts/dev/verify-*.py'
+      - 'scripts/dev/check-mcp-portability.py'
       - 'scripts/*fastmcp*.py'
-      - 'scripts/check-mcp-tasks.py'
+      - 'scripts/dev/*fastmcp*.py'
+      - 'scripts/dev/check-mcp-tasks.py'
       - 'scripts/setup-pyats-runtime.py'
       - 'scripts/pyats-stdio.py'
       - 'config/mcp-task-tools.json'
       - 'config/python-components/**'
       - 'config/fastmcp-external-patches.json'
-      - 'scripts/reconcile-mcp.py'
+      - 'scripts/dev/reconcile-mcp.py'
       - 'config/skill-limits.json'
-      - 'scripts/check-skill-limits.py'
+      - 'scripts/dev/check-skill-limits.py'
       - 'scripts/lib/skill_limits.py'
       - 'scripts/install-mcp-config.py'
-      - 'scripts/run-contract-tests.py'
+      - 'scripts/dev/run-contract-tests.py'
       - 'specs/**'
       - 'workspace/skills/**'
       - 'tests/**'
@@ -75,7 +77,7 @@ jobs:
         # Assign first: `echo "matrix=$(...)"` masks the runner's exit code, so a manifest
         # mismatch used to export an empty matrix and fail later with no message.
         run: |
-          matrix="$(python3 scripts/run-contract-tests.py --matrix)"
+          matrix="$(python3 scripts/dev/run-contract-tests.py --matrix)"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   reconcile:
@@ -102,17 +104,17 @@ jobs:
       # sampling the three most recent specs made the gap look like the convention.
       # Stdlib only, reads only the repo -- same SC-013 posture as everything above.
       - name: Verify spec SDD artifacts
-        run: python3 scripts/verify-spec-artifacts.py
+        run: python3 scripts/dev/verify-spec-artifacts.py
 
       - name: Audit owned FastMCP version coverage
-        run: python3 scripts/check-fastmcp-compat.py
+        run: python3 scripts/dev/check-fastmcp-compat.py
 
       - name: Audit MCP task adoption
-        run: python3 scripts/check-mcp-tasks.py
+        run: python3 scripts/dev/check-mcp-tasks.py
 
       - name: Reconcile MCP registration surfaces
         run: |
-          python3 scripts/reconcile-mcp.py \
+          python3 scripts/dev/reconcile-mcp.py \
             --surface catalog \
             --surface dependencies \
             --surface docs \
@@ -128,11 +130,11 @@ jobs:
       # clones), so here it reports "not installed" for ~30 servers and proves nothing.
       # Spec 090 learned this by making it a gate and watching CI fail on a healthy tree.
       #
-      # It IS a hard gate where install state is real: `scripts/reconcile-mcp.py` run
+      # It IS a hard gate where install state is real: `scripts/dev/reconcile-mcp.py` run
       # locally before pushing fails on a server that cannot start. Run informationally
       # here so a regression is still visible in the log.
       - name: Server startup (informational — CI has no components installed)
-        run: python3 scripts/reconcile-mcp.py --surface startup --warn-only
+        run: python3 scripts/dev/reconcile-mcp.py --surface startup --warn-only
 
   contract-tests:
     name: Contract suite / ${{ matrix.suite }}
@@ -169,4 +171,4 @@ jobs:
           node-version: '24.19.0'
 
       - name: Prepare isolated dependencies and run offline contracts
-        run: python3 scripts/run-contract-tests.py --suite "${{ matrix.suite }}" --prepare
+        run: python3 scripts/dev/run-contract-tests.py --suite "${{ matrix.suite }}" --prepare
