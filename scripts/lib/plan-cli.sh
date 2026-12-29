@@ -38,11 +38,11 @@ netclaw_setup_route() {
     # shellcheck source=python-select.sh
     source "$lib/python-select.sh"
     python="$(netclaw_python_select 2>/dev/null)" || return 0
-    if "$python" "$lib/setup_existing.py" --has-existing >/dev/null 2>&1; then
+    if "$python" -B "$lib/setup_existing.py" --has-existing >/dev/null 2>&1; then
         netclaw_setup_notice
         return 0
     fi
-    "$python" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from setup_observation import host_identity; host_identity()' \
+    "$python" -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from setup_observation import host_identity; host_identity()' \
         "$lib" >/dev/null 2>&1 || return 0
     exec "$python" "$lib/../netclaw-setup.py"
 }
