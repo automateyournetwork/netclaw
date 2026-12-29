@@ -140,9 +140,11 @@ class NativeCleanup:
     def stop(self,groups):
         work=sorted([(group,item) for group in groups for item in group['services']],key=lambda pair:ORDER[pair[1]['role']])
         for group,item in work:
-            if self.observe(group['platform'],item)!=item['observed']:raise Conflict('cleanup_service_state_changed')
-            previous=item['observed']['pid']
-            if item['observed']['loaded']:
+            current=self.observe(group['platform'],item)
+            if current['loaded']!=item['observed']['loaded']:raise Conflict('cleanup_service_state_changed')
+            # The reviewed job may have restarted since preview; wait on its current process.
+            previous=current['pid']
+            if current['loaded']:
                 args=['/bin/launchctl','bootout','gui/'+str(os.getuid())+'/'+item['label']] if group['platform']=='macos' else ['/usr/bin/systemctl','--user','stop',Path(item['file']).name]
                 self.call(args)
             deadline=time.monotonic()+10
