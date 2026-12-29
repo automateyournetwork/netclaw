@@ -38,6 +38,64 @@ def wait_quiet(cli, timeout_s):
         time.sleep(20)
 
 
+# The IOx copy receipt only acknowledges transfer. A live copy can land as
+# root:0600 after the entrypoint's ownership pass. Verify the same open file
+# before changing its owner, then prove the service user can read it.
+OVERLAY_CHECK = """
+import hashlib, os, pwd, stat, sys
+name, digest = sys.argv[1:]
+user = pwd.getpwnam('netclaw')
+directory = os.open('/var/lib/netclaw/overlay', os.O_DIRECTORY | os.O_NOFOLLOW)
+fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
+s = os.fstat(fd)
+if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_uid not in (0, user.pw_uid):
+    sys.exit(1)
+if hashlib.file_digest(os.fdopen(os.dup(fd), 'rb'), 'sha256').hexdigest() != digest:
+    sys.exit(1)
+if s.st_uid == 0 and stat.S_IMODE(s.st_mode) == 0o600:
+    os.fchown(fd, user.pw_uid, -1)
+if os.geteuid() == 0:
+    os.setgroups([])
+    os.setgid(user.pw_gid)
+    os.setuid(user.pw_uid)
+if os.geteuid() != user.pw_uid:
+    sys.exit(1)
+with open('/var/lib/netclaw/overlay/' + name, 'rb') as check:
+    if os.path.samestat(s, os.fstat(check.fileno())) and hashlib.file_digest(check, 'sha256').hexdigest() == digest:
+        print('EDGE-READABLE-' + digest)
+"""
+
+
+def overlay_digest(source, name):
+    import hashlib
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.(?:py|js)", name):
+        raise ValueError("Expected an overlay code filename")
+    path = source / name
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a regular overlay source file")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_overlay(cli, name, digest):
+    import base64
+    import shlex
+    code = base64.b64encode(OVERLAY_CHECK.encode()).decode()
+    command = shlex.join(["python3", "-I", "-S", "-c", f"import base64;exec(base64.b64decode('{code}'))", name, digest])
+    cli.sh.sendall(f"app-hosting connect appid {APPID} session /bin/sh\n")
+    cli._read(4)
+    # Never mistake an IOS prompt or an echoed command for the app console.
+    cli.sh.sendall("printf 'EDGE-%s\\n' CONSOLE\n")
+    if "EDGE-CONSOLE" not in cli._read(2).splitlines():
+        return False
+    try:
+        cli.sh.sendall(command + "\n")
+        result = cli._read(4)
+        return f"EDGE-READABLE-{digest}" in result.splitlines()
+    finally:
+        cli.sh.sendall("exit\n")
+        cli._read(2)
+
+
 def load_env(path=".env"):
     env = dict(os.environ)
     p = Path(path)
@@ -374,6 +432,7 @@ def main(argv=None):
             from scp import SCPClient
             src = Path(__file__).resolve().parent.parent / "mcp-servers" / "catalyst-edge-mcp"
             names = a.files or sorted(p.name for p in src.glob("*.py") if p.name != "__init__.py")
+            digests = {name: overlay_digest(src, name) for name in names}
             bad = 0
             for n in names:
                 if a.slow:
@@ -397,11 +456,17 @@ def main(argv=None):
                     if ok:
                         break
                 bad += 0 if ok else 1
-                print(f"overlay/{n}", "ok" if ok else "FAILED: " + " ".join(out.split())[-80:])
+                if not ok:
+                    print(f"overlay/{n}", "FAILED: " + " ".join(out.split())[-80:])
                 o = cli.run("delete flash:ov-tmp.py", 2)
                 for _ in range(3):
                     if "confirm" in o.lower() or "filename" in o.lower():
                         o = cli.run("", 2)
+                if ok:
+                    if not verify_overlay(cli, n, digests[n]):
+                        print(f"overlay/{n} copied but service readability was not verified. Stopping.")
+                        return 5
+                    print(f"overlay/{n} verified")
             return 0 if not bad else 5
         if a.command == "put":
             # One file into the app's data directory (SCP to flash:, data copy, delete the temp copy). Not for secrets.

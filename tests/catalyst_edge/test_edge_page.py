@@ -221,3 +221,54 @@ def test_telemetry_link_survives_the_hud_button_filter():
     src = open(hud_page.__file__).read()
     assert '<a class="gohud gohud3" href=/edge/viz>' in src
     assert '<a class="gohud gohud2" href=/edge/viz' not in src
+
+
+def test_iox_private_optional_code_keeps_dashboard_and_tunnel(tmp_path, monkeypatch):
+    import builtins
+    import edge_app_main
+    import errno
+    from pathlib import Path
+
+    original = builtins.__import__
+
+    def unreadable(name, *args, **kwargs):
+        if name in {"viz_app", "card_ext"}:
+            raise PermissionError(errno.EACCES, "Permission denied", str(Path(edge_app_main._ov) / (name + ".py")))
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", unreadable)
+    client, _, _ = setup(tmp_path)
+    assert client.get("/healthz").json()["ok"]
+    assert any(route.path == "/tunnel" for route in client.app.routes)
+    assert client.get("/edge").status_code == 303
+    assert client.get("/edge/viz").status_code == 303
+    assert client.get("/edge/api/ext/example").status_code == 401
+    login(client, "admin")
+    page = client.get("/edge")
+    assert page.status_code == 200 and "Extension cards unavailable" in page.text
+    assert client.get("/edge/api/ext/example").status_code == 503
+    assert client.get("/edge/viz").status_code == 503
+    import mcp_bridge
+    from starlette.testclient import TestClient
+    local = TestClient(client.app, client=("127.0.0.1", 50000))
+    assert local.post("/edge/mcp/cards").status_code == 401
+    token = mcp_bridge.ensure_token(client.app.state.runtime.env)
+    response = local.post("/edge/mcp/cards", headers={"Authorization": "Bearer " + token})
+    assert response.status_code == 503 and response.json()["code"] == "cards_unavailable"
+
+
+def test_optional_code_does_not_hide_private_data_failure(tmp_path, monkeypatch):
+    import builtins
+    import errno
+    import pytest
+
+    original = builtins.__import__
+
+    def unreadable(name, *args, **kwargs):
+        if name == "viz_app":
+            raise PermissionError(errno.EACCES, "Permission denied", str(tmp_path / "secrets" / "viz_app.py"))
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", unreadable)
+    with pytest.raises(PermissionError):
+        setup(tmp_path)

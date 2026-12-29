@@ -53,6 +53,22 @@ def _change_gate_summary(rt):
                       "blocked" if mode == "production" else "lab-open")}
 
 
+def _unreadable_overlay(exc, *names):
+    # IOx can copy new code as root:0600 while Edge is already running.
+    # Never suppress failures involving runtime data, credentials or auth code.
+    return bool(exc.filename) and Path(exc.filename) in {Path(_ov) / name for name in names}
+
+
+def _optional_cards():
+    try:
+        import card_ext
+    except PermissionError as exc:
+        if not _unreadable_overlay(exc, "card_ext.py", "ext_fhrp.py", "fhrp_switch.py"):
+            raise
+        return None
+    return card_ext
+
+
 def build_app(rt: Runtime | None = None):
     rt = rt or Runtime()
     mcp_token = mcp_bridge.ensure_token(rt.env if isinstance(getattr(rt, 'env', None), dict) else None)
@@ -140,8 +156,11 @@ def build_app(rt: Runtime | None = None):
             return RedirectResponse("/", status_code=303)
         from hud_page import PAGE as HUD
         page = HUD.replace("<title>NetClaw Edge HUD</title>", "<title>NetClaw Edge</title>")
-        import card_ext
-        page = page.replace("<!--EXT_CARDS-->", card_ext.page_html()).replace("/*EXT_JS*/", card_ext.page_js())
+        cards = _optional_cards()
+        if cards is None:
+            page = page.replace("<!--EXT_CARDS-->", '<p role="status">Extension cards unavailable. Check overlay permissions.</p>')
+        else:
+            page = page.replace("<!--EXT_CARDS-->", cards.page_html()).replace("/*EXT_JS*/", cards.page_js())
         import explain_cards
         page = explain_cards.ensure_why(page)       # structural: every card in the page gets a Why? button, whatever added it
         # the start-up "Settling" strip (edge_boot.STRIP_JS): a classic same-origin script BEFORE the page script so window.NC_WARM exists when cards first load
@@ -763,8 +782,10 @@ def build_app(rt: Runtime | None = None):
             need(request)
         except PermissionError as e:
             return err(e)
-        import card_ext
-        data = await asyncio.to_thread(card_ext.collect, rt, request.path_params["cid"])
+        cards = _optional_cards()
+        if cards is None:
+            return JSONResponse({"available": False, "error": "extension cards unavailable"}, status_code=503)
+        data = await asyncio.to_thread(cards.collect, rt, request.path_params["cid"])
         if data is None:
             return JSONResponse({"available": False, "error": "unknown card"}, status_code=404)
         return JSONResponse(data)
@@ -828,8 +849,10 @@ def build_app(rt: Runtime | None = None):
             if action == "facts":
                 return JSONResponse({"ok": True, "facts": await asyncio.to_thread(mcp_bridge.guest_facts, rt)})
             if action in ("cards", "card"):
-                import card_ext
-                reg = card_ext.registry()
+                cards = _optional_cards()
+                if cards is None:
+                    return JSONResponse({"ok": False, "code": "cards_unavailable"}, status_code=503)
+                reg = cards.registry()
                 if action == "cards":
                     return JSONResponse({"ok": True, "cards": [{"id": k, "title": str(m.TITLE), "hint": str(getattr(m, "CHAT_HINT", "") or "")[:200]}
                                                                for k, m in reg.items()]})
@@ -840,7 +863,7 @@ def build_app(rt: Runtime | None = None):
                 cid = str((cb or {}).get("id", ""))
                 if cid not in reg:
                     return JSONResponse({"ok": False, "code": "unknown_card", "known": sorted(reg)}, status_code=404)
-                data = await asyncio.to_thread(card_ext.collect, rt, cid)
+                data = await asyncio.to_thread(cards.collect, rt, cid)
                 return JSONResponse({"ok": True, "id": cid, "data": data})
             if action == "status":
                 out = rt.health()
@@ -1217,6 +1240,18 @@ def build_app(rt: Runtime | None = None):
     # ---- Live telemetry tab /edge/viz (spec 9000): read-only, same session as /edge; logic in viz_app.py / metrics.py ----
     try:   # optional: the tab ships after federation; a box without viz_app.py must still start (it crashed once without this guard)
         import viz_app
+    except PermissionError as exc:
+        if not _unreadable_overlay(exc, "viz_app.py", "metrics.py"):
+            raise
+        print("edge boot: telemetry unavailable, check overlay permissions", flush=True)
+
+        async def viz_unavailable(request):
+            if not sess(request):
+                return RedirectResponse("/", status_code=303)
+            return JSONResponse({"available": False, "error": "Telemetry unavailable. Check overlay permissions."},
+                                status_code=503, headers={"Cache-Control": "no-store"})
+
+        routes.append(Route("/edge/viz", viz_unavailable))
     except ModuleNotFoundError as exc:
         if exc.name not in ("viz_app", "metrics"):
             raise
