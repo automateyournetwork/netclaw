@@ -1,0 +1,432 @@
+"""NX-OS uses the standard Edge sessions, event store, audit and Canvas.
+
+The profile exposes its own typed, reviewed NX-API operations. No generic CLI,
+raw configuration, console, shell, telemetry selector or enrollment routes.
+"""
+
+import asyncio
+import json
+import re
+from policy import PolicyError
+from .changes import Changes, exact
+from contextlib import asynccontextmanager
+from pathlib import Path
+import time
+
+from starlette.applications import Starlette
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.routing import Route
+
+import chat_app
+import mcp_bridge
+from .answer import answer, card, context, facts, local_turn, summary
+from .fabric import CARDS
+from .management import Management
+from .ingress import EventIngress
+from .federation import Federation, ROLES
+
+STATIC = Path(__file__).parent / "static"
+HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+}
+
+
+def build_nexus(rt, sess, login, logout, token):
+    management = Management(rt)
+    federation = Federation(rt.env)
+    rt.nexus_ingress = EventIngress(rt)
+    rt.nexus_changes = Changes(rt)
+
+    def snapshot():
+        s = rt.nexus.view()
+        s["feeds"] = management.status()
+        s["chat"] = rt.nexus_chat
+        s["federation"] = federation.view()
+        s["cards"] = [
+            dict(c, state=management.verdict(s["feeds"])) if c["id"] == "telemetry" else c
+            for c in s["cards"]
+        ]
+        s["findings"] = s["findings"] + [
+            dict(card="telemetry", severity="warning", title=k + " · " + v["state"], detail=v["detail"])
+            for k, v in s["feeds"].items()
+            if v["state"] in ("error", "stale")
+        ]
+        return s
+
+    rt.nexus_snapshot = snapshot
+    rt.nexus_turn = local_turn
+    rt.nexus_context = context
+
+    @asynccontextmanager
+    async def lifespan(app):
+        await rt.start_listeners()
+        await management.start()
+        try:
+            yield
+        finally:
+            await management.stop()
+            for transport in rt._udp:
+                transport.close()
+
+    def j(data, status=200):
+        return JSONResponse(data, status_code=status, headers=HEADERS)
+
+    async def sign_in(req):
+        origin = req.headers.get("origin")
+        if (
+            req.url.scheme != "https"
+            or (origin and origin != "https://" + req.headers.get("host", ""))
+            or req.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")
+        ):
+            return j({"ok": False, "error": "Use HTTPS from the switch sign-in page."}, 403)
+        return await login(req)
+
+    async def home(req):
+        if sess(req):
+            return RedirectResponse("/edge", 303)
+        return FileResponse(STATIC / "login.html", headers=HEADERS)
+
+    viz_root = Path(rt.env.get("NETCLAW_EDGE_VIZ_DIST") or "/opt/netclaw/catalyst-edge-viz")
+    if not rt.env.get("NETCLAW_EDGE_VIZ_DIST") and not viz_root.is_dir():
+        viz_root = STATIC.parents[3] / "deploy/catalyst-edge/viz-dist"
+
+    async def viz(req):
+        if not sess(req):
+            return RedirectResponse("/", 303)
+        name = req.path_params.get("name")
+        if name is None:
+            html = viz_root / "nexus-viz.html"
+            if not html.is_file():
+                return RedirectResponse("/edge#map", 303)
+            return FileResponse(html, headers=HEADERS)
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}\.(js|css)", name):
+            return j({"ok": False}, 404)
+        asset = viz_root / "assets" / name
+        if not asset.is_file() or asset.is_symlink():
+            return j({"ok": False}, 404)
+        return FileResponse(asset, headers=HEADERS)
+
+    async def page(req):
+        if not sess(req):
+            return RedirectResponse("/", 303)
+        return FileResponse(STATIC / "index.html", headers=HEADERS)
+
+    async def asset(req):
+        name = req.path_params["name"]
+        if name not in ("fabric.css", "fabric.js", "chat.js", "chat.css", "login.js", "icon.svg"):
+            return j({"ok": False}, 404)
+        return FileResponse(STATIC / name, headers=HEADERS)
+
+    async def health(req):
+        s = await asyncio.to_thread(snapshot)
+        return j(
+            dict(
+                ok=True,
+                version="2.2.7",
+                platform="nxos",
+                phase="ready",
+                mode=rt.mode,
+                fabric=s["state"],
+                management=management.verdict(s["feeds"]),
+                uptime_s=int(time.time() - rt.started),
+            )
+        )
+
+    async def ready(req):
+        s = await asyncio.to_thread(snapshot)
+        # This endpoint is public. Do not disclose any device facts or errors.
+        checks = [
+            ("app", "Application", True),
+            ("switch", "Current NX-OS sample", s["state"] in ("current", "partial")),
+            ("reads", "Complete enabled reads", s["state"] == "current"),
+            ("management", "Configured management feeds", management.verdict(s["feeds"]) == "current"),
+        ]
+        steps = [
+            dict(
+                id=k,
+                label=label,
+                state="ok" if ok else "slow",
+                detail="verified" if ok else "evidence missing",
+            )
+            for k, label, ok in checks
+        ]
+        n = sum(bool(ok) for _, _, ok in checks)
+        return j(
+            dict(
+                phase="ready" if n == len(steps) else "degraded",
+                steps=steps,
+                checks_ok=n,
+                checks_total=len(steps),
+                elapsed_s=int(time.time() - rt.started),
+                fabric=s["state"],
+                chat=rt.nexus_chat,
+            )
+        )
+
+    async def api(req):
+        who = sess(req)
+        if not who:
+            return j({"ok": False, "error": "Sign in required"}, 401)
+        path = req.url.path
+        s = await asyncio.to_thread(snapshot)
+        if path == "/edge/viz/api/snapshot":
+            return j(
+                dict(
+                    name=s["tables"].get("host"),
+                    state=s["state"],
+                    age=s["age"],
+                    finished=s["finished"],
+                    facts=facts(s),
+                    history=s["history"],
+                    feeds=s["feeds"],
+                    federation={
+                        k: v
+                        for k, v in s["federation"].items()
+                        if k in ("available", "peers", "identity", "heartbeat_s")
+                    },
+                    measurement=management.ports.view(s["tables"], time.time()),
+                )
+            )
+        if "cid" in req.path_params:
+            cid = req.path_params["cid"]
+            return j(card(s, cid), 200 if cid in CARDS else 404)
+        if path.endswith("/incidents"):
+            return j(s["federation"].get("incidents", {"enabled": False}))
+        if path.endswith("/federation"):
+            return j(s["federation"])
+        if path.endswith("/members/remote"):
+            return j(s["federation"].get("members", dict(enabled=False, rows=[])))
+        if path.endswith("/members/federated"):
+            return j(dict(available=s["federation"]["available"], peers=s["federation"]["peers"]))
+        if path.endswith("/posture"):
+            return j(dict(header=summary(s), issues=s["findings"], facts=facts(s)))
+        if path.endswith("/feeds"):
+            return j(s["feeds"])
+        if path.endswith("/timeline"):
+            return j({"changes": s["changes"], "history": s["history"]})
+        if path.endswith("/explain"):
+            cid = req.query_params.get("card", "")
+            return j(card(s, cid), 200 if cid in CARDS else 404)
+        events = rt.events.search(limit=30)
+        s["events"] = [
+            {
+                k: e.get(k)
+                for k in ("received_at", "source_feed", "severity_name", "component", "message", "trap_oid")
+            }
+            for e in reversed(events)
+        ]
+        s["user"] = who["user"]
+        s["role"] = who["role"]
+        s["control"] = await asyncio.to_thread(rt.nexus_changes.view, who)
+        return j(s)
+
+    async def agent(req):
+        who = sess(req)
+        if not who:
+            return j({"ok": False}, 401)
+        action = req.path_params.get("name", "compare")
+        if action not in (*ROLES, "compare"):
+            return j({"ok": False}, 404)
+        if (
+            req.url.scheme != "https"
+            or req.headers.get("x-edge-action") != "check-" + action
+            or req.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+            or req.headers.get("origin") != "https://" + req.headers.get("host", "")
+            or req.headers.get("content-length", "0") != "0"
+            or req.headers.get("transfer-encoding")
+        ):
+            return j({"ok": False, "error": "Use the signed-in switch dashboard."}, 403)
+        async for part in req.stream():
+            if part:
+                return j({"ok": False}, 400)
+        actor = dict(actor=who["user"], session=who["id"], target=action)
+        try:
+            res = await asyncio.to_thread(federation.run, action, rt.nexus)
+        except Exception:
+            rt.audit.record("nxos.evidence", "unavailable", **actor)
+            return j(
+                {
+                    "ok": False,
+                    "error": "No verified result. Check the peer connection, grant, latest sample and member status.",
+                },
+                503,
+            )
+        rt.audit.record(
+            "nxos.evidence", "cached" if res.get("cached") else "verified", **actor, reason=res["task"]
+        )
+        return j(dict(ok=True, receipt=res))
+
+    async def change(req):
+        who = sess(req)
+        if not who:
+            return j({"ok": False, "error": "Sign in required."}, 401)
+        action = req.path_params["action"]
+        if (
+            who["role"] != "approver"
+            or req.url.scheme != "https"
+            or req.headers.get("x-edge-action") != action
+            or req.headers.get("content-type", "").split(";")[0] != "application/json"
+            or req.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+            or req.headers.get("origin") != "https://" + req.headers.get("host", "")
+        ):
+            return j(
+                {"ok": False, "error": "An authenticated same-origin operator request is required."}, 403
+            )
+        raw = bytearray()
+        async for chunk in req.stream():
+            if len(raw) + len(chunk) > 4096:
+                return j({"ok": False, "error": "Request too large."}, 413)
+            raw.extend(chunk)
+        try:
+            body = json.loads(raw)
+        except (ValueError, RecursionError):
+            return j({"ok": False, "error": "Invalid JSON."}, 400)
+        if not isinstance(body, dict) or any(
+            v is not None and not isinstance(v, str) for v in body.values()
+        ):
+            return j({"ok": False, "error": "Submit a single structured change."}, 400)
+        try:
+            if management.interactive(action):
+                exact(body, "password")
+                sw = await asyncio.to_thread(rt.nexus_changes._connect, who, body["password"])
+                result = await asyncio.to_thread(management.operator_check, sw, action)
+                rt.audit.record(
+                    "nxos." + action, "ok", actor=who["user"], session=who["id"], target="hostname"
+                )
+            else:
+                result = await asyncio.to_thread(rt.nexus_changes.handle, action, who, body)
+            return j({"ok": True, "change": result})
+        except PolicyError as exc:
+            rt.audit.record("nxos.change", "refused", actor=who["user"], session=who["id"], reason=exc.code)
+            return j(
+                {"ok": False, "code": exc.code, "error": exc.message},
+                403 if exc.code in ("privilege", "mode", "approval") else 409,
+            )
+        except Exception:
+            if management.interactive(action):
+                rt.audit.record(
+                    "nxos." + action, "failed", actor=who["user"], session=who["id"], target="hostname"
+                )
+                return j(
+                    {
+                        "ok": False,
+                        "error": f"Unable to verify the hostname with {action.upper()}. Check the device role and service.",
+                    },
+                    503,
+                )
+            return j(
+                {
+                    "ok": False,
+                    "error": "Cannot confirm the switch result. Refresh the change record before taking any further action.",
+                },
+                503,
+            )
+
+    async def mcp(req):
+        if not mcp_bridge.authorised(req, token):
+            return j({"ok": False}, 401)
+        action = req.path_params["action"]
+        if action not in ("status", "facts", "cards", "card", "posture", "lookup", "feeds"):
+            return j({"ok": False, "code": "read_only"}, 403)
+        if mcp_bridge.slack_strict_active() and action not in ("status", "facts"):
+            return j({"ok": False, "code": "private_fabric"}, 403)
+        s = await asyncio.to_thread(snapshot)
+        rt.audit.record("nxos." + action, "read", actor="federation-tool")
+        if action in ("status", "facts"):
+            return j(facts(s))
+        if action == "cards":
+            return j({"cards": s["cards"]})
+        if action == "posture":
+            return j({"header": summary(s), "issues": s["findings"], "facts": facts(s)})
+        if action == "feeds":
+            return j(s["feeds"])
+        try:
+            b = await req.json()
+        except ValueError:
+            b = None
+        if not isinstance(b, dict):
+            return j({"ok": False}, 400)
+        if action == "lookup":
+            return j({"answer": answer(s, str(b.get("question", ""))), "state": s["state"]})
+        cid = str(b.get("id", ""))
+        return j(card(s, cid, 24), 200 if cid in CARDS else 404)
+
+    routes = [
+        Route("/", home),
+        Route("/auth/login", sign_in, methods=["POST"]),
+        Route("/auth/logout", logout),
+        Route("/healthz", health),
+        Route("/edge/api/ready", ready),
+        Route("/edge/nexus/{name}", asset),
+        Route("/edge", page),
+        Route("/edge/viz", viz),
+        Route("/viz", viz),
+        Route("/edge/viz/assets/{name}", viz),
+        Route("/edge/mcp/{action}", mcp, methods=["POST"]),
+        Route("/edge/api/compare", agent, methods=["POST"]),
+        Route("/edge/api/member/{name}/check", agent, methods=["POST"]),
+        Route("/edge/api/change/{action}", change, methods=["POST"]),
+    ]
+    routes += [
+        Route("/edge/api/" + k, api)
+        for k in (
+            "incidents",
+            "nexus",
+            "state",
+            "feeds",
+            "posture",
+            "timeline",
+            "explain",
+            "ext/{cid}",
+            "federation",
+            "members/remote",
+            "members/federated",
+        )
+    ]
+    routes += [Route("/edge/viz/api/snapshot", api)]
+    if rt.nexus_ingress.key:
+        routes.append(Route("/edge/private/events/{kind}", rt.nexus_ingress.receive, methods=["POST"]))
+    routes += chat_app.build_routes(rt, sess)
+    app = Starlette(routes=routes, lifespan=lifespan)
+    app.state.runtime = rt
+    return app
+
+
+def register_mcp(mcp, call):
+    @mcp.tool
+    def edge_status() -> dict:
+        """Nexus platform, snapshot freshness and read-only fabric totals."""
+        return call("status")
+
+    @mcp.tool
+    def edge_posture() -> dict:
+        """Current NX-OS evidence, ranked findings and missing signals."""
+        return call("posture")
+
+    @mcp.tool
+    def edge_facts() -> dict:
+        """Nexus aggregate counts without addressing or hostnames."""
+        return call("facts")
+
+    @mcp.tool
+    def edge_cards() -> dict:
+        """List all Nexus cards, data availability and the source commands."""
+        return call("cards")
+
+    @mcp.tool
+    def edge_card(id: str) -> dict:
+        """Read a bounded Nexus card by ID. Check freshness and errors first."""
+        return call("card", {"id": id})
+
+    @mcp.tool
+    def nexus_lookup(question: str) -> dict:
+        """Locate an IP, MAC, VLAN, VNI or next hop in the local snapshot. No active probes."""
+        return call("lookup", {"question": question[:2048]})
+
+    @mcp.tool
+    def feeds_status() -> dict:
+        """Per-source management state, freshness and last successful read."""
+        return call("feeds")

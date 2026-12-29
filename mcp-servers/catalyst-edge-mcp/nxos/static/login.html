@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="/edge/nexus/icon.svg" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>NexusClaw · Sign in</title>
+    <link rel="stylesheet" href="/edge/nexus/fabric.css" />
+    <script defer src="/edge/nexus/login.js"></script>
+  </head>
+  <body class="login">
+    <main>
+      <div class="logo"><i></i>NexusClaw</div>
+      <p class="eyebrow">NETCLAW EDGE / NX-OS</p>
+      <h1>Switch sign-in</h1>
+      <form action="/auth/login" method="post">
+        <label
+          >Switch username<input name="username" autocomplete="username" required maxlength="128"
+        /></label>
+        <label
+          >Switch password<input
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            required
+            maxlength="128"
+        /></label>
+        <p id="error" role="alert" hidden></p>
+        <button class="primary">Open dashboard ↗</button>
+      </form>
+      <small>Switch AAA · Session activity is audited</small>
+    </main>
+  </body>
+</html>

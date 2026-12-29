@@ -1,0 +1,1485 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (x) =>
+  String(x ?? '—').replace(
+    /[&<>"']/g,
+    (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m],
+  );
+const pretty = (key) => key.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+const when = (at) => (at ? new Date(at * 1000).toLocaleTimeString() : '—');
+const pct = (n) => (n == null ? '—' : n + '%');
+const age = (v) =>
+  v == null ? '' : v < 60 ? v + 's' : v < 3600 ? Math.floor(v / 60) + 'm' : Math.floor(v / 3600) + 'h';
+const pages = {
+  overview: ['◫', 'Overview'],
+  map: ['◇', 'Fabric map'],
+  routing: ['⑂', 'Routing'],
+  evpn: ['⬡', 'EVPN & VXLAN'],
+  tenants: ['▤', 'Tenants'],
+  endpoints: ['◎', 'Endpoints'],
+  ports: ['⇄', 'Interfaces'],
+  availability: ['◈', 'Redundancy'],
+  telemetry: ['∿', 'Telemetry'],
+  agents: ['⌘', 'Agents'],
+  members: ['◉', 'Risk members'],
+  security: ['▱', 'Security'],
+  changes: ['↺', 'Changes'],
+  evidence: ['≡', 'Evidence'],
+};
+const viewFor = {
+  agents: 'agents',
+  netbox: 'members',
+  pyats: 'members',
+  psirt: 'security',
+  cve: 'security',
+  system: 'overview',
+  features: 'evidence',
+  underlay: 'routing',
+  isis: 'routing',
+  bgp: 'routing',
+  rib: 'routing',
+  routes: 'evpn',
+  tunnels: 'evpn',
+  evpn: 'evpn',
+  segments: 'tenants',
+  replication: 'evpn',
+  tenants: 'tenants',
+  gateways: 'tenants',
+  endpoints: 'endpoints',
+  interfaces: 'ports',
+  neighbors: 'ports',
+  stp: 'ports',
+  redundancy: 'availability',
+  fhrp: 'availability',
+  resilience: 'availability',
+  telemetry: 'telemetry',
+};
+let sample,
+  t = {},
+  page = 'overview',
+  search = '',
+  vrf = '',
+  loaded = 0,
+  offline = false,
+  fetching = false;
+function tone(value) {
+  const s = String(value).toLowerCase();
+  if (
+    [
+      'up',
+      'ok',
+      'verified',
+      'approved',
+      'observed',
+      'full',
+      'current',
+      'connected',
+      'established',
+      'active',
+      'complete',
+      'master',
+      'forwarding',
+      'aligned',
+      'pass',
+      'detected',
+      'agrees',
+      'federated',
+    ].includes(s)
+  )
+    return 'good';
+  if (
+    [
+      'critical',
+      'missed',
+      'unknown',
+      'fault',
+      'unreachable',
+      'verification_failed',
+      'down',
+      'error',
+      'unavailable',
+      'idle',
+      'errdisabled',
+      'failed',
+    ].includes(s)
+  )
+    return 'critical';
+  if (
+    [
+      'warning',
+      'drift',
+      'review',
+      'absent',
+      'proposed',
+      'applying',
+      'waiting',
+      'stale',
+      'unknown',
+      'partial',
+      'quiet',
+      'init',
+      'connect',
+    ].includes(s)
+  )
+    return 'warning';
+  return '';
+}
+const chip = (v, c = tone(v)) => `<span class="pill ${c}">${esc(v)}</span>`;
+const jump = (key, label) => `<a href="/edge#${key}">${esc(label)} ↗</a>`;
+function rows(key) {
+  const all = t[key] || [];
+  return vrf && all.some((x) => 'vrf' in x) ? all.filter((x) => x.vrf === vrf) : all;
+}
+function table(data, cols, options = {}) {
+  let shown =
+    search && !options.all ? data.filter((x) => JSON.stringify(x).toLowerCase().includes(search)) : data;
+  if (!shown.length)
+    return `<p class="empty">${esc(data.length ? 'No matching rows.' : options.empty || 'No rows in this view.')}</p>`;
+  const columns = Object.entries(cols);
+  const limit = options.limit || 300;
+  return (
+    `<div class="scroller"><table><thead><tr>${columns.map(([k, c]) => '<th>' + esc(Array.isArray(c) ? c[0] : c) + '</th>').join('')}</tr></thead><tbody>${shown
+      .slice(0, limit)
+      .map(
+        (r) =>
+          '<tr>' +
+          columns.map(([k, c]) => '<td>' + (Array.isArray(c) ? c[1](r) : esc(r[k])) + '</td>').join('') +
+          '</tr>',
+      )
+      .join('')}</tbody></table></div>` +
+    (shown.length > limit
+      ? `<p class="pad">Showing ${limit} of ${shown.length}. Narrow the search to inspect more rows.</p>`
+      : '')
+  );
+}
+const state = ['State', (r) => chip(r.state)];
+const vl = ['VNI', (r) => linkLookup(r.vni)];
+const linkLookup = (v) =>
+  v == null ? '—' : `<button class="plain" data-lookup="${esc(v)}">${esc(v)}</button>`;
+const lookup = (k) => [pretty(k), (r) => linkLookup(r[k])];
+function panel(id, body, wide = false, title = '', controls = '') {
+  const meta = sample.cards.find((c) => c.id === id);
+  const problem = meta?.errors || {};
+  const note = Object.keys(problem).length
+    ? `<div class="alert">Read incomplete · ${Object.entries(problem)
+        .map(([k, v]) => esc(k) + ' ' + esc(v))
+        .join(' · ')}</div>`
+    : '';
+  const off = meta?.state === 'disabled';
+  const tools = meta
+    ? `${chip(meta.state)}<button data-why="${id}">Why?</button><button data-ask="${id}">Ask ↗</button>`
+    : '';
+  return `<article class="card ${wide ? 'wide' : ''}" id="card-${id}"><div class="cardhead"><h2>${esc(title || meta?.title || id)}</h2>${controls}${tools}</div>${note}${off ? '<p class="empty">Disabled on this switch.</p>' : body}</article>`;
+}
+const kv = (data) =>
+  '<div class="kv">' +
+  Object.entries(data)
+    .map(([k, v]) => `<span>${esc(k)}</span><strong>${esc(v)}</strong>`)
+    .join('') +
+  '</div>';
+const subtitle = (txt) => '<h3 class="sub">' + esc(txt) + '</h3>';
+const metric = (key, label, value, note) =>
+  `<a class="metric" href="/edge#${key}"><b>${esc(label)}</b><span class="number">${value}</span><span>${esc(note)}</span></a>`;
+function ratio(key) {
+  if (!t[key]) return '—';
+  const data = rows(key);
+  return data.filter((r) => tone(r.state) === 'good').length + '<small> / ' + data.length + '</small>';
+}
+function metrics() {
+  const eps = rows('l2'),
+    peers = rows('evpn'),
+    total = peers.reduce((n, r) => n + (r.prefixes || 0), 0);
+  return (
+    '<section class="metrics">' +
+    [
+      metric('routing', 'OSPF adjacencies', ratio('ospf'), 'Full · selected scope'),
+      metric(
+        'evpn',
+        'EVPN sessions',
+        ratio('evpn'),
+        t.evpn ? total + ' received prefixes' : 'No peer sample',
+      ),
+      metric(
+        'tenants',
+        'VXLAN segments',
+        ratio('vni'),
+        t.vni
+          ? rows('vni').filter((v) => v.type === 'L2').length +
+              ' L2 · ' +
+              rows('vni').filter((v) => v.type === 'L3').length +
+              ' L3'
+          : 'No segment sample',
+      ),
+      metric(
+        'endpoints',
+        'MAC/IP bindings',
+        t.l2 ? eps.length : '—',
+        t.l2
+          ? eps.filter((r) => r.location === 'local').length +
+              ' local · ' +
+              eps.filter((r) => r.location === 'remote').length +
+              ' remote'
+          : 'No L2RIB sample',
+      ),
+    ].join('') +
+    '</section>'
+  );
+}
+function map() {
+  const peers = (t.adjacency || []).reduce((m, r) => {
+    const item = m.get(r.device) || [];
+    item.push(r.local);
+    m.set(r.device, item);
+    return m;
+  }, new Map());
+  const nodes = Array.from(peers),
+    seg = rows('vni'),
+    tunnels = t.nve || [];
+  const height = Math.max(310, Math.max(nodes.length, seg.length, tunnels.length, 1) * 90 + 64);
+  const mid = height / 2 + 12;
+  const pos = (i, n) => mid + (i - (n - 1) / 2) * 90;
+  const draw = [],
+    boxes = [];
+  function box(x, y, w, head, body, foot, color, target) {
+    const line = (str, dy, cls = '') =>
+      `<text class="${cls}" x="${x}" y="${y + dy}">${esc(String(str ?? '—').slice(0, 25))}</text>`;
+    boxes.push(
+      `<a href="/edge#${target}"><rect x="${x - w / 2}" y="${y - 34}" width="${w}" height="68" fill="#122631" rx="9" stroke="${color}"/>${line(head, -12, 'node-label')}${line(body, 7)}${line(foot, 24, 'tiny')}</a>`,
+    );
+  }
+  function wire(x1, y1, x2, y2, color, dashed = false) {
+    const x = (x1 + x2) / 2;
+    draw.push(
+      `<path d="M${x1} ${y1} C${x} ${y1} ${x} ${y2} ${x2} ${y2}" stroke="${color}" ${dashed ? 'stroke-dasharray="5 4"' : ''}/>`,
+    );
+  }
+  const mint = '#55e3c0',
+    blue = '#7cbbfc',
+    amber = '#f0b55f',
+    grey = '#4a6576';
+  box(
+    365,
+    mid,
+    190,
+    t.host,
+    t.nved?.[0]?.ip || 'No local VTEP',
+    t.version?.model || 'NX-OS',
+    mint,
+    'overview',
+  );
+  nodes.forEach(([peer, ports], i) => {
+    const y = pos(i, nodes.length);
+    box(
+      117,
+      y,
+      187,
+      peer,
+      ports.join(' · '),
+      ports.length + ' discovered link' + (ports.length === 1 ? '' : 's'),
+      grey,
+      'ports',
+    );
+    ports.forEach((p, j) => {
+      const offset = (j - (ports.length - 1) / 2) * 8;
+      const adj = [...(t.ospf || []), ...(t.isis || [])].find((r) => r.interface === p);
+      wire(211, y + offset, 270, mid + offset, adj ? (tone(adj.state) === 'good' ? mint : amber) : grey);
+    });
+  });
+  tunnels.forEach((r, i) => {
+    const y = pos(i, tunnels.length);
+    box(
+      653,
+      y,
+      188,
+      r.ip,
+      r.interface + ' · ' + r.state,
+      (r.paths?.length ?? '?') + ' route paths',
+      r.state === 'Up' ? blue : amber,
+      'evpn',
+    );
+    wire(460, mid, 559, y, r.state === 'Up' ? blue : amber, true);
+  });
+  seg.forEach((r, i) => {
+    const y = pos(i, seg.length);
+    box(
+      916,
+      y,
+      186,
+      r.type + ' · ' + r.vni,
+      r.type === 'L2' ? 'VLAN ' + r.binding : 'VRF ' + r.binding,
+      r.gateway || r.replication,
+      r.state === 'Up' ? mint : amber,
+      'tenants',
+    );
+    tunnels.forEach((peer, j) => {
+      const local = rows('vnidata').some((x) => x.vni === r.vni && x.peer === peer.ip);
+      const routed = rows('vroutes').some((x) => x.vni === r.vni && x.hop === peer.ip);
+      if (local || routed) wire(747, pos(j, tunnels.length), 823, y, local ? blue : mint, true);
+    });
+  });
+  const labels = ['Discovered devices', 'This switch', 'Remote VTEPs', 'VNI bindings'];
+  const label = labels
+    .map((x, i) => `<text class="layer" x="${[117, 365, 653, 916][i]}" y="26">${x.toUpperCase()}</text>`)
+    .join('');
+  return panel(
+    'map',
+    `<div class="map"><svg viewBox="0 0 1030 ${height}" role="img" aria-label="Observed neighbors, VTEPs and VXLAN segment membership">${label}${draw.join('')}${boxes.join('')}</svg></div>
+  <div class="legend"><span><b class="good">━━</b> Routing adjacency</span><span>━━ Discovery only</span><span><b class="plain">┅┅</b> NVE / replication</span><span><b class="good">┅┅</b> Routed VNI</span><span class="spacer"></span>Local observations only</div>`,
+    true,
+    'Fabric relationships',
+    jump(page === 'map' ? 'overview' : 'map', page === 'map' ? 'Overview' : 'Explore'),
+  );
+}
+
+function system() {
+  const v = t.version || {},
+    r = t.resources || {};
+  return panel(
+    'system',
+    kv({
+      Model: v.model,
+      'NX-OS': v.version,
+      'Free memory': r.free_mib == null ? '—' : r.free_mib + ' MiB',
+      Uptime: v.uptime,
+    }) +
+      '<div class="bars">' +
+      [
+        ['CPU', r.cpu],
+        ['Memory', r.memory],
+      ]
+        .map(
+          ([label, n]) =>
+            `<div>${label}<span>${pct(n)}</span><progress max="100" ${n == null ? '' : 'value="' + esc(n) + '"'} aria-label="${label}"></progress></div>`,
+        )
+        .join('') +
+      '</div>',
+  );
+}
+function findings() {
+  const entries = sample.findings
+    .map(
+      (r) =>
+        `<a class="issue" href="/edge#${viewFor[r.card] || 'evidence'}">${chip(r.severity)} ${esc(r.title)}<p>${esc(r.detail)}</p></a>`,
+    )
+    .join('');
+  return panel(
+    'issues',
+    entries || '<p class="empty">No exceptions detected in the available observations.</p>',
+    false,
+    'Findings · ' + sample.findings.length,
+    jump('changes', 'History'),
+  );
+}
+function sessions(key) {
+  return table(rows(key), {
+    peer: lookup('peer'),
+    vrf: 'VRF',
+    family: 'Family',
+    kind: 'Session',
+    state,
+    remote_as: 'Remote AS',
+    prefixes: 'Received',
+    uptime: 'Up/down',
+    inq: 'InQ',
+    outq: 'OutQ',
+  });
+}
+function routing() {
+  return (
+    panel(
+      'underlay',
+      table(rows('ospf'), {
+        interface: 'Port',
+        router: 'Neighbor ID',
+        state,
+        area: 'Area',
+        address: 'Peer IP',
+        cost: 'Cost',
+        mtu: 'MTU',
+        uptime: 'Uptime',
+        vrf: 'VRF',
+      }),
+      true,
+    ) +
+    panel(
+      'isis',
+      table(rows('isis'), {
+        peer: 'System',
+        interface: 'Port',
+        state,
+        level: 'Level',
+        process: 'Process',
+        hold: 'Hold',
+        vrf: 'VRF',
+      }),
+      true,
+    ) +
+    panel('bgp', sessions('bgp') + (rows('bgp6').length ? sessions('bgp6') : ''), true) +
+    panel(
+      'rib',
+      table(rows('vroutes'), {
+        vrf: 'VRF',
+        prefix: 'Prefix',
+        hop: lookup('hop'),
+        interface: 'Port',
+        protocol: 'Protocol',
+        metric: 'Metric',
+        distance: 'Distance',
+        vni: vl,
+      }),
+      true,
+    )
+  );
+}
+function tunnels() {
+  const paths = (t.nve || []).flatMap((n) => (n.paths || []).map((p) => ({ ...p, peer: n.ip })));
+  return panel(
+    'tunnels',
+    table(t.nved || [], {
+      interface: 'NVE',
+      state,
+      ip: lookup('ip'),
+      source: 'Source',
+      learning: 'Learning',
+      router_mac: 'Router MAC',
+    }) +
+      subtitle('Remote tunnel endpoints') +
+      table(t.nve || [], {
+        ip: lookup('ip'),
+        state,
+        learning: 'Mode',
+        uptime: 'Uptime',
+        router_mac: 'Router MAC',
+        paths: ['Paths', (r) => esc(r.paths?.length)],
+      }) +
+      subtitle('Selected underlay paths') +
+      table(paths, {
+        peer: 'VTEP',
+        interface: 'Port',
+        hop: lookup('hop'),
+        metric: 'Metric',
+        protocol: 'Protocol',
+      }),
+    true,
+  );
+}
+function evpn() {
+  return (
+    panel(
+      'evpn',
+      sessions('evpn') +
+        subtitle('Received by route type · all EVPN peers') +
+        table(t.received || [], { type: 'Type', name: 'Purpose', count: 'Received' }),
+      true,
+    ) +
+    tunnels() +
+    panel(
+      'replication',
+      table(t.vnidata || [], {
+        interface: 'NVE',
+        vni: vl,
+        peer: lookup('peer'),
+        source: 'Source',
+        uptime: 'Uptime',
+      }) +
+        subtitle('IMET membership') +
+        table(t.evinst || [], { vlan: 'VLAN', vni: vl, ip: lookup('ip'), source: 'Producer' }),
+      true,
+    ) +
+    panel(
+      'routes',
+      table(t.evpntable || [], {
+        type: 'Type',
+        rd: 'RD',
+        vni: vl,
+        route: 'Route',
+        source: 'Best path',
+        hop: lookup('hop'),
+      }),
+      true,
+    )
+  );
+}
+function tenants() {
+  return (
+    panel(
+      'segments',
+      table(rows('vni'), {
+        vni: vl,
+        state,
+        type: 'Type',
+        mode: 'Mode',
+        binding: 'BD / VRF',
+        name: 'Name',
+        vrf: 'VRF',
+        gateway: 'SVI IP',
+        replication: 'Replication',
+        flags: 'Flags',
+      }),
+      true,
+    ) +
+    panel(
+      'gateways',
+      kv({ 'Fabric MAC': t.gateway }) +
+        table(rows('gateways'), {
+          interface: 'SVI',
+          vrf: 'VRF',
+          ip: lookup('ip'),
+          vni: vl,
+          l3vni: 'L3 VNI',
+          state,
+        }),
+      true,
+    ) +
+    panel(
+      'tenants',
+      table(
+        (t.nxvrf || []).filter((r) => !vrf || r.name === vrf),
+        { name: 'VRF', id: 'ID', state, rd: 'RD', vni: vl },
+      ) +
+        subtitle('Layer 3 interfaces') +
+        table(rows('interface'), {
+          interface: 'Interface',
+          vrf: 'VRF',
+          ip: 'IP / mode',
+          state,
+          admin: 'Admin',
+          link: 'Link',
+        }),
+      true,
+    )
+  );
+}
+function endpoints() {
+  return (
+    panel(
+      'endpoints',
+      table(rows('l2'), {
+        ip: lookup('ip'),
+        mac: ['MAC', (r) => linkLookup(r.mac)],
+        location: 'Location',
+        port: 'Learned on',
+        vlan: 'VLAN',
+        vni: vl,
+        vrf: 'VRF',
+        l3vni: 'L3 VNI',
+        producer: 'Source',
+        sequence: 'Seq',
+        flags: 'Flags',
+      }),
+      true,
+    ) +
+    panel('mac', table(t.mac || [], { mac: 'MAC', vlan: 'VLAN', port: 'Port' }), false, 'Dynamic MAC table') +
+    panel(
+      'arp',
+      table(t.arp || [], { ip: lookup('ip'), mac: 'MAC', interface: 'Interface' }),
+      false,
+      'ARP cache',
+    )
+  );
+}
+function neighbors() {
+  return panel(
+    'neighbors',
+    table(t.adjacency || [], {
+      local: 'Local port',
+      device: 'Neighbor',
+      remote: 'Remote port',
+      protocols: ['Discovered via', (r) => esc(r.protocols.join(' + '))],
+    }),
+    true,
+  );
+}
+function ports() {
+  const data = [...(t.links || [])].sort(
+    (a, b) => Number(b.state === 'connected') - Number(a.state === 'connected'),
+  );
+  const counts = (t.links || []).filter((r) => r.counters && Object.values(r.counters).some((n) => n));
+  return (
+    neighbors() +
+    panel(
+      'interfaces',
+      table(data, {
+        interface: 'Port',
+        name: 'Name',
+        state,
+        vlan: 'VLAN',
+        speed: 'Speed',
+        duplex: 'Duplex',
+        mtu: 'MTU',
+        errors: [
+          'Errors / drops',
+          (r) => (r.counters ? esc(Object.values(r.counters).reduce((a, b) => a + b, 0)) : '—'),
+        ],
+      }) +
+        subtitle('Nonzero counters') +
+        table(
+          counts,
+          {
+            interface: 'Port',
+            counters: [
+              'Counters',
+              (r) =>
+                esc(
+                  Object.entries(r.counters)
+                    .filter(([, n]) => n)
+                    .map(([k, n]) => k + ' ' + n)
+                    .join(' · '),
+                ),
+            ],
+          },
+          { empty: t.counters ? 'No nonzero counters in parsed rows.' : 'Counter data unavailable.' },
+        ),
+      true,
+    ) +
+    panel(
+      'stp',
+      kv({ Mode: t.stp?.mode, Roots: t.stp?.roots }) +
+        table(t.stp?.vlans || [], {
+          vlan: 'VLAN',
+          active: 'Active',
+          blocking: 'Blocked',
+          forwarding: 'Forwarding',
+        }),
+      true,
+    )
+  );
+}
+function availability() {
+  return (
+    panel(
+      'redundancy',
+      (t.vpc ? kv(t.vpc) : '<p class="empty">No vPC sample.</p>') +
+        table(t.ports || [], { interface: 'Group', flags: 'Flags', protocol: 'Protocol', members: 'Ports' }),
+      true,
+    ) +
+    panel(
+      'fhrp',
+      table([...(t.hsrp || []), ...(t.vrrp || [])], {
+        protocol: 'Protocol',
+        interface: 'Interface',
+        group: 'Group',
+        state,
+        priority: 'Priority',
+        addresses: 'Peers / VIP',
+      }),
+    ) +
+    panel(
+      'resilience',
+      subtitle('BFD') +
+        table(t.bfd || [], { local: 'Local', peer: 'Peer', interface: 'Port', state }) +
+        subtitle('PIM') +
+        table(t.pim || [], { peer: 'Peer', interface: 'Port', uptime: 'Uptime' }),
+    ) +
+    panel(
+      'gatewayNote',
+      '<div class="pad"><p>Distributed anycast gateways do not elect an HSRP or VRRP leader.</p>' +
+        jump('tenants', 'Check SVI and VNI bindings') +
+        '</div>',
+      true,
+      'Gateway design',
+    )
+  );
+}
+function telemetry() {
+  const feeds = Object.entries(sample.feeds).map(([name, r]) => ({ name, ...r }));
+  const check =
+    sample.role === 'approver'
+      ? ['RESTCONF', 'NETCONF']
+          .filter((x) => sample.feeds[x]?.interactive)
+          .map((x) => `<button class="primary" data-rest-check="${x}">Check ${x}</button>`)
+          .join('')
+      : '';
+  return (
+    panel(
+      'telemetry',
+      table(feeds, {
+        name: 'Source',
+        state,
+        last: ['Last data', (r) => esc(when(r.last))],
+        detail: 'Evidence',
+      }),
+      true,
+      '',
+      check,
+    ) +
+    panel(
+      'events',
+      table(
+        sample.events || [],
+        {
+          received_at: ['Time', (r) => esc(when(r.received_at))],
+          source_feed: 'Feed',
+          severity_name: 'Severity',
+          component: 'Component',
+          message: 'Event',
+        },
+        { empty: 'No received events in the recent window.' },
+      ),
+      true,
+      'Recent device events',
+    )
+  );
+}
+function changes() {
+  return (
+    approvals() +
+    panel(
+      'transitions',
+      table(
+        sample.changes,
+        { at: ['Time', (r) => esc(when(r.at))], item: 'Observation', before: 'Before', after: 'After' },
+        { empty: 'No transitions observed in retained samples.' },
+      ),
+      true,
+      'State transitions',
+    ) +
+    panel(
+      'samples',
+      table([...sample.history].reverse(), {
+        at: ['Time', (r) => esc(when(r.at))],
+        cpu: 'CPU %',
+        memory: 'Memory %',
+        up: 'VNIs up',
+        endpoints: 'MAC/IP rows',
+      }),
+      true,
+      'Recent samples',
+    )
+  );
+}
+function evidence() {
+  const data = sample.cards.flatMap((c) =>
+    c.sources.map((cmd) => ({
+      name: c.title,
+      cmd,
+      state: c.state,
+      errors: Object.keys(c.errors).join(', '),
+    })),
+  );
+  return (
+    panel(
+      'reads',
+      table(data, { name: 'Card', cmd: 'NX-OS source', state, errors: 'Missing reads' }),
+      true,
+      'Collection coverage',
+    ) +
+    panel(
+      'features',
+      table(
+        Object.entries(t.feature || {}).map(([feature, state]) => ({ feature, state })),
+        { feature: 'Feature', state },
+      ),
+      true,
+    )
+  );
+}
+
+const views = {
+  agents,
+  members,
+  security: () => securityCards(),
+  overview: () => map() + system() + findings() + agentStatus() + panel('evpn', sessions('evpn'), true),
+  map: () =>
+    map() + neighbors() + tunnels() + endpoints() + (location.pathname.endsWith('/viz') ? telemetry() : ''),
+  routing,
+  evpn,
+  tenants,
+  endpoints,
+  ports,
+  availability,
+  telemetry,
+  changes,
+  evidence,
+};
+function render() {
+  if (!sample) return;
+  const next = location.hash.slice(1);
+  page = Object.hasOwn(pages, next) ? next : location.pathname.endsWith('/viz') ? 'map' : 'overview';
+  $('nav').innerHTML = Object.entries(pages)
+    .map(
+      ([k, [icon, label]]) =>
+        `<a class="${page === k ? 'active' : ''}" href="${'/edge#' + k}"><span>${icon}</span>${label}</a>`,
+    )
+    .join('');
+  $('title').textContent = pages[page][1];
+  $('crumb').innerHTML = `<b>${esc(t.host || 'NexusClaw')}</b><span>/</span><em>${esc(pages[page][1])}</em>`;
+  $('subtitle').textContent = [
+    t.version?.model,
+    t.version?.version ? 'NX-OS ' + t.version.version : '',
+    sample.chat === 'local' ? 'Local fabric lookup' : 'Gateway chat',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  $('profile').textContent =
+    (sample.user || 'Viewer') + ' · ' + (sample.role === 'approver' ? 'Approver' : 'Read-only') + ' · 2.2.7';
+  const scopes = ['', ...(t.nxvrf || []).filter((r) => r.vni || r.name === 'default').map((r) => r.name)];
+  if (!scopes.includes(vrf)) vrf = '';
+  $('scope').innerHTML = scopes
+    .map((v) => `<option value="${esc(v)}">${esc(v || 'All VRFs')}</option>`)
+    .join('');
+  $('scope').value = vrf;
+  $('scope').disabled = !['overview', 'endpoints', 'routing', 'tenants'].includes(page);
+  if ($('scope').disabled) {
+    vrf = '';
+    $('scope').value = '';
+  }
+  const old = Array.from(document.querySelectorAll('.scroller'), (e) => [e.scrollLeft, e.scrollTop]);
+  $('content').innerHTML =
+    (['map', 'overview', 'tenants', 'evpn', 'routing', 'endpoints'].includes(page) ? metrics() : '') +
+    '<section class="grid">' +
+    views[page]() +
+    '</section>';
+  document.querySelectorAll('.scroller').forEach((e, i) => {
+    if (old[i]) e.scroll(...old[i]);
+  });
+  $('sample').textContent = sample.finished
+    ? `Sample ${new Date(sample.finished * 1000).toLocaleString()} · ${sample.duration}s collection`
+    : 'No sample available';
+  clock();
+}
+function clock() {
+  if (!sample) return;
+  const delta = Math.floor((Date.now() - loaded) / 1000);
+  const seconds = sample.age == null ? null : sample.age + delta;
+  const status = offline ? 'offline' : sample.state;
+  $('fresh').className = tone(status);
+  $('fresh').textContent = '● ' + status + (seconds == null ? '' : ' · ' + age(seconds) + ' ago');
+  $('notice').hidden = status === 'current';
+  $('notice').textContent = offline
+    ? 'Refresh failed. Previously displayed data may be out of date.'
+    : sample.state === 'stale'
+      ? 'Collector sample is stale. All displayed values are historical.'
+      : sample.reason || 'Collection incomplete. Check Evidence for unavailable commands.';
+}
+async function get(path) {
+  const res = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+  if (res.status === 401) {
+    location.assign('/');
+    throw Error('Sign in');
+  }
+  if (!res.ok) throw Error('Read failed');
+  return res.json();
+}
+async function refresh(active = false) {
+  if (fetching) return;
+  fetching = true;
+  $('refresh').disabled = true;
+  try {
+    sample = await get(active ? '/edge/api/state' : '/edge/api/nexus');
+    t = sample.tables;
+    loaded = Date.now();
+    offline = false;
+    render();
+  } catch (e) {
+    offline = true;
+    $('notice').hidden = false;
+    $('notice').textContent = 'Unable to read the switch snapshot. Retry with the refresh button.';
+    console.error('Nexus snapshot unavailable', e.name);
+    clock();
+  } finally {
+    fetching = false;
+    $('refresh').disabled = false;
+  }
+}
+function openDetail(html) {
+  $('detailbody').innerHTML = html;
+  if (!$('detail').open) $('detail').showModal();
+}
+document.addEventListener('click', async (e) => {
+  const x = e.target.closest('button');
+  if (!x) return;
+  const { why, ask, lookup } = x.dataset;
+  if (why) {
+    try {
+      const r = await get('/edge/api/explain?card=' + encodeURIComponent(why));
+      openDetail(
+        `<h2>${esc(r.title)}</h2><p>${esc(r.why)}</p><h3>Collection · ${esc(r.freshness)}</h3><ul>${r.sources.map((c) => '<li><code>' + esc(c) + '</code></li>').join('')}</ul>${r.findings.map((f) => '<p>' + esc(f.title) + ' · ' + esc(f.detail) + '</p>').join('')}<button class="primary" data-ask="${why}">Ask about this card ↗</button>`,
+      );
+    } catch {
+      openDetail('<p>Unable to read the evidence. Refresh and retry.</p>');
+    }
+  }
+  if (ask) {
+    const item = sample.cards.find((c) => c.id === ask);
+    sessionStorage.setItem(
+      'nx-draft',
+      'Explain ' + (item?.title || ask) + ' on this switch. What needs attention?',
+    );
+    location.assign('/chat');
+  }
+  if (lookup) {
+    const eps = (t.l2 || []).filter((r) => [r.ip, r.mac, r.vni, r.l3vni, r.hop].includes(lookup));
+    const paths = (t.vroutes || []).filter(
+      (r) => r.hop === lookup || r.prefix === lookup + '/32' || r.vni === lookup,
+    );
+    const seg = (t.vni || []).filter(
+      (v) => v.vni === lookup || v.gateway === lookup || eps.some((r) => r.vni === v.vni),
+    );
+    openDetail(
+      `<h2>${esc(lookup)}</h2>${subtitle('Segments')}${table(seg, { vni: 'VNI', vrf: 'VRF', binding: 'Binding', gateway: 'SVI', state }, { all: true })}${subtitle('Endpoint bindings')}${table(eps, { ip: 'IP', mac: 'MAC', port: 'Port', location: 'Location' }, { all: true })}${subtitle('Exact host routes and matching next hops')}${table(paths, { vrf: 'VRF', prefix: 'Prefix', hop: 'Next hop', interface: 'Port' }, { all: true })}`,
+    );
+  }
+});
+$('menu').onclick = () => $('rail').classList.toggle('open');
+$('close').onclick = () => $('detail').close();
+$('scope').onchange = (e) => {
+  vrf = e.target.value;
+  render();
+};
+$('filter').oninput = (e) => {
+  search = e.target.value.trim().toLowerCase();
+  render();
+};
+$('refresh').onclick = () => refresh(true);
+window.addEventListener('hashchange', () => {
+  $('rail').classList.remove('open');
+  search = '';
+  $('filter').value = '';
+  window.scrollTo(0, 0);
+  render();
+});
+setInterval(clock, 1000);
+setInterval(() => {
+  if (!document.hidden && !$('detail').open) refresh();
+}, 15000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh();
+});
+refresh();
+
+function approvals() {
+  const config = sample.control;
+  if (!config?.enabled)
+    return panel(
+      'approval',
+      '<p class="empty">This session can inspect the fabric and its change history. Editing requires switch administrator authority and explicit device enrollment.</p>',
+      true,
+      'Change control',
+    );
+  const counts = config.items.reduce((stats, row) => {
+    stats[row.state] = (stats[row.state] || 0) + 1;
+    return stats;
+  }, {});
+  const controls =
+    chip(config.mode) + '<button class="primary" data-new-change="loopback">＋ New change</button>';
+  const heading = `<div class="workflow"><strong>${esc(config.device)}</strong><span>${counts.proposed || 0} awaiting review</span><span>${counts.approved || 0} ready to apply</span><span>${counts.verified || 0} verified</span></div>`;
+  const caution = config.uncertain
+    ? '<p class="alert">An operation is unresolved. Review its evidence before submitting another change.</p>'
+    : '';
+  return panel(
+    'approval',
+    heading +
+      caution +
+      table(
+        config.items,
+        {
+          updated: ['Updated', (r) => esc(when(r.updated))],
+          target: [
+            'Target',
+            (r) => `<button class="plain" data-review="${esc(r.id)}">${esc(r.target)}</button>`,
+          ],
+          operation: 'Operation',
+          operator: 'Proposed by',
+          approver: 'Approved by',
+          state,
+          review: [
+            'Evidence',
+            (r) =>
+              `<button data-review="${esc(r.id)}">${['proposed', 'approved'].includes(r.state) ? 'Review' : 'Details'} ↗</button>`,
+          ],
+        },
+        {
+          empty:
+            'No proposals yet. Start with a live read. You’ll see the exact commands and rollback before approval.',
+        },
+      ),
+    true,
+    'Change control',
+    controls,
+  );
+}
+const showValue = (v) => (v == null ? 'Absent' : v === '' ? 'Present · no explicit value' : v);
+const passwordField = () =>
+  `<label>Confirm switch password for ${esc(sample.user)}<input type="password" autocomplete="current-password" id="nx-password" required maxlength="128"></label>`;
+const changeNotice = () => '<p id="nx-feedback" aria-live="polite" role="status" hidden></p>';
+function newChange(kind) {
+  const ctl = sample.control;
+  if (!ctl?.enabled || !Object.hasOwn(ctl.resources, kind)) return;
+  openDetail(`<div class="eyebrow">${esc(ctl.device)} / ${esc(ctl.mode)} · NX-API</div>
+    <h2>Prepare a switch change</h2>
+    <p>Read the current setting or prepare a proposal. The device changes only after approval and a separate Apply.</p>
+    <form id="nx-proposal" class="nx-form">
+    <label>Resource<select id="nx-kind">${Object.entries(ctl.resources)
+      .map(([k, d]) => `<option value="${esc(k)}" ${k === kind ? 'selected' : ''}>${esc(d[0])}</option>`)
+      .join('')}</select></label>
+    <label>Operation<select id="nx-operation"><option value="create">Create</option><option value="update">Update</option><option value="delete">Delete</option></select></label>
+    <label><span id="nx-key-label"></span><input id="nx-key" maxlength="64" required autocomplete="off"></label>
+    <label id="nx-replacement"><span id="nx-value-label"></span><input id="nx-value" maxlength="79" autocomplete="off"></label>
+    ${passwordField()}${changeNotice()}
+    <div class="nx-actions"><button type="submit" value="read">Read current value</button><button type="submit" value="propose" class="primary">Prepare proposal</button></div></form>`);
+  function labels() {
+    const r = ctl.resources[$('nx-kind').value];
+    $('nx-key-label').textContent = r[1];
+    $('nx-key').placeholder = r[3];
+    $('nx-value-label').textContent = r[2];
+    $('nx-value').placeholder = r[4];
+    $('nx-replacement').hidden = $('nx-operation').value === 'delete';
+    $('nx-feedback').hidden = true;
+  }
+  $('nx-kind').onchange = () => {
+    $('nx-key').value = '';
+    $('nx-value').value = '';
+    labels();
+  };
+  $('nx-operation').onchange = labels;
+  labels();
+  $('nx-proposal').onsubmit = async (event) => {
+    event.preventDefault();
+    const action = event.submitter?.value || 'read';
+    const data = { kind: $('nx-kind').value, key: $('nx-key').value, password: $('nx-password').value };
+    if (action === 'propose') {
+      data.operation = $('nx-operation').value;
+      data.value = data.operation === 'delete' ? null : $('nx-value').value;
+    }
+    await sendChange(action, data);
+  };
+}
+function reviewChange(row) {
+  if (!row) return;
+  const action =
+    row.state === 'proposed'
+      ? 'approve'
+      : row.state === 'approved'
+        ? 'apply'
+        : ['unknown', 'verification_failed'].includes(row.state)
+          ? 'reconcile'
+          : '';
+  const label = {
+    approve: 'Approve proposal',
+    apply: 'Apply on switch',
+    reconcile: 'Reconcile by reading switch',
+  }[action];
+  const effects = {
+    approve: 'Approval records the reviewed commands. It does not send them.',
+    apply:
+      'This will change running configuration. The switch will be checked again before and after the operation.',
+    reconcile: 'A fresh read records the observed state. No commands are replayed.',
+  };
+  const auth = action === 'approve' ? '' : passwordField();
+  const cancel = ['approved', 'proposed'].includes(row.state)
+    ? '<button type="button" id="nx-cancel">Withdraw</button>'
+    : '';
+  openDetail(`<div class="eyebrow">${esc(row.device)} / ${esc(row.id)}</div>
+    <h2>${esc(pretty(row.operation))} · ${esc(row.target)}</h2>
+    <p>${chip(row.state)} ${row.protected ? chip('Protected', 'warning') : ''}</p>
+    ${kv({ 'Current at proposal': showValue(row.before), Requested: showValue(row.after), 'Proposed by': row.operator, 'Approved by': row.approver, Expires: when(row.expires) })}
+    <div class="commands"><div>${subtitle('Commands')}<pre>${esc(row.cli.join('\n'))}</pre></div>
+    <div>${subtitle('Scoped rollback')}<pre>${esc(row.rollback.join('\n'))}</pre></div></div>
+    <details><summary>Evidence and hashes</summary>${[
+      'baseline',
+      'change_hash',
+      'rollback_hash',
+      'verified_digest',
+      'cr_id',
+    ]
+      .filter((k) => row[k])
+      .map((k) => `<p>${esc(pretty(k))}<br><code>${esc(row[k])}</code></p>`)
+      .join('')}</details>
+    ${row.reason ? `<p class="alert">${esc(row.reason)}</p>` : ''}
+    ${
+      action
+        ? `<p>${effects[action]}</p><form id="nx-review" class="nx-form">
+    <label>Type “${esc(row.target)}” to confirm<input id="nx-confirm" required autocomplete="off"></label>
+    ${auth}${changeNotice()}<div class="nx-actions">${cancel}<button type="submit" class="primary">${label}</button></div></form>`
+        : '<p>Refresh the fabric view to see the next collected sample.</p>'
+    }`);
+  if (!action) return;
+  const refs = () => ({ id: row.id, hash: row.change_hash });
+  if (cancel) $('nx-cancel').onclick = () => sendChange('cancel', refs());
+  $('nx-review').onsubmit = async (e) => {
+    e.preventDefault();
+    const payload = { ...refs(), confirm: $('nx-confirm').value };
+    if (action !== 'approve') payload.password = $('nx-password').value;
+    await sendChange(action, payload);
+  };
+}
+let submitting = false;
+async function sendChange(action, payload) {
+  if (submitting) return;
+  submitting = true;
+  const out = $('nx-feedback');
+  const busy = (flag) => {
+    for (const el of $('detail').querySelectorAll('button,select,input')) el.disabled = flag;
+  };
+  const note = (text) => {
+    out.hidden = false;
+    out.textContent = text;
+  };
+  busy(true);
+  note(action === 'apply' ? 'Applying and verifying…' : 'Checking the switch and change record…');
+  if ($('nx-password')) $('nx-password').value = '';
+  try {
+    const response = await fetch('/edge/api/change/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Edge-Action': action },
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+    });
+    if (response.status === 401) {
+      location.assign('/');
+      return;
+    }
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      note(result.error || 'Review the current record before retrying.');
+      return;
+    }
+    if (['restconf', 'netconf'].includes(action)) {
+      note(result.change.detail + ' · ' + when(result.change.last));
+      await refresh(true);
+      return;
+    }
+    if (action === 'read') {
+      note(
+        'Live value · ' +
+          showValue(result.change.value) +
+          (result.change.dependency ? ' · ' + result.change.dependency : ''),
+      );
+      return;
+    }
+    await refresh(true);
+    reviewChange(result.change);
+  } catch {
+    note('No confirmed response. Check Changes for the recorded outcome before doing anything else.');
+  } finally {
+    delete payload.password;
+    busy(false);
+    submitting = false;
+  }
+}
+$('detail').addEventListener('cancel', (e) => {
+  if (submitting) e.preventDefault();
+});
+$('detail').addEventListener('close', () => {
+  $('detailbody').replaceChildren();
+});
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (['RESTCONF', 'NETCONF'].includes(btn?.dataset.restCheck)) {
+    const protocol = btn.dataset.restCheck;
+    openDetail(`<h2>Verify ${protocol}</h2><p>Read the OpenConfig hostname once using your current switch account. The monitoring account stays read-only.</p>
+    <form id="nx-check" class="nx-form">${passwordField()}${changeNotice()}
+    <div class="nx-actions"><button type="submit" class="primary">Read hostname</button></div></form>`);
+    $('nx-check').onsubmit = (e) => {
+      e.preventDefault();
+      sendChange(protocol.toLowerCase(), { password: $('nx-password').value });
+    };
+  }
+  if (btn?.dataset.newChange) newChange(btn.dataset.newChange);
+  if (btn?.dataset.review) reviewChange(sample.control?.items.find((x) => x.id === btn.dataset.review));
+});
+
+const agentNames = {
+  netbox: 'NetBox',
+  pyats: 'pyATS · Genie',
+  psirt: 'Cisco PSIRT',
+  cve: 'CVE · NVD',
+  compare: 'Compare switches',
+};
+const roleHelp = {
+  netbox:
+    'Checks for one exact device name and compares connected Ethernet interfaces against the configured inventory.',
+  pyats:
+    'Independently parses the same NX-OS sample with Genie. Compare rows to identify parser gaps. A difference alone does not prove a network fault.',
+  psirt:
+    'Looks up Cisco advisories for the NX-OS release. A release match still needs an affected platform and configuration.',
+  cve: 'Checks the CVE identifiers referenced by Cisco against NVD. Missing records and missing scores stay visible.',
+  compare:
+    'Requests one current observation from the pinned peer. Both devices must be fresh, distinct and within 90 seconds of each other. Checks assume two directly connected independent VTEPs and a common core.',
+};
+const checking = new Set(),
+  errors = new Map();
+function agentButton(key, label, enabled) {
+  const running = checking.has(key) || sample.federation?.pending?.includes(key);
+  return `<button data-run="${key}" ${!enabled || running ? 'disabled' : ''}>${running ? 'Checking…' : esc(label)}</button>`;
+}
+function agentActions(key, allowed) {
+  return (
+    `<button data-purpose="${key}">Why?</button><button data-question="${key}">Ask ↗</button>` +
+    agentButton(key, key === 'compare' ? 'Compare switches' : 'Run check', allowed)
+  );
+}
+function agentStatus() {
+  const f = sample.federation || {},
+    peers = f.peers || [],
+    ms = f.members?.rows || [],
+    active = ms.filter((m) => m.live && m.scoped);
+  const note = peers
+    .map(
+      (p) =>
+        `<a class="issue" href="/edge#agents">${chip(p.channel_state)} ${esc(p.display_name)}<p>${esc(p.identity)} · ${p.pinned ? 'Verified pin' : 'Trust unverified'}</p></a>`,
+    )
+    .join('');
+  let body =
+    (note || '<p class="empty">No connected agent evidence.</p>') +
+    `<div class="agent-foot">${jump('agents', 'Federation')}${jump('members', active.length + ' / ' + ms.length + ' Risk members live')}${jump('security', 'Security')}</div>`;
+  return panel(
+    'network',
+    body,
+    true,
+    'Network of agents',
+    chip(f.available ? 'Available' : f.enabled ? 'Unavailable' : 'Off', f.available ? 'good' : 'warning'),
+  );
+}
+function checkError(k) {
+  const msg =
+    errors.get(k) ||
+    (sample.federation?.failed?.[k] ? 'The last check failed. Any older result is historical.' : '');
+  return msg ? `<div role="alert" class="alert">${esc(msg)}</div>` : '';
+}
+function agents() {
+  const f = sample.federation || {},
+    peers = f.peers || [],
+    target = peers.find((p) => p.target),
+    c = f.comparison;
+  const can = !!target?.pinned && target.state === 'federated' && target.channel_state === 'up';
+  const identity = panel(
+    'federation',
+    kv({
+      'Local agent': f.identity,
+      'Send heartbeat': f.heartbeat_s ? f.heartbeat_s + 's' : null,
+      'Receive window': f.receive_window_s ? f.receive_window_s + 's' : null,
+      Observed: when(f.at),
+    }) +
+      table(peers, {
+        display_name: 'Agent',
+        identity: 'Identity',
+        state,
+        channel_state: ['Channel', (p) => chip(p.channel_state)],
+        pin: ['Trust', (p) => chip(p.pinned ? 'Verified pin' : 'Review', p.pinned ? 'good' : 'warning')],
+        target: ['Scope', (p) => (p.target ? 'Fabric peer' : 'Federation')],
+      }),
+    true,
+    'Agent federation',
+    jump('members', 'Risk members'),
+  );
+  let body = checkError('compare') + `<p class="pad">${esc(roleHelp.compare)}</p>`;
+  if (!can)
+    body += `<div class="alert">${f.device ? esc(f.device) + ' needs a verified, connected peer and an observation grant.' : 'No comparison peer has been selected.'}</div>`;
+  if (c) {
+    const [a, b] = c.devices;
+    const stale = c.stale || c.failed || !can;
+    body += `<div class="agent-foot">${chip(stale ? 'Historical' : 'Current', stale ? 'warning' : 'good')}<span>${esc(a)} ${when(c.collected[0])} ↔ ${esc(b)} ${when(c.collected[1])} · ${esc(c.skew_s)}s apart</span><span>${c.cached ? 'Reused' : 'New'} peer read</span></div>`;
+    body +=
+      '<div class="agent-summary">' +
+      Object.entries(c.counts)
+        .map(([k, n]) => `<span class="${tone(k)}"><b>${n}</b> ${esc(pretty(k))}</span>`)
+        .join('') +
+      '</div>';
+    if (!stale) body += `<p class="pad">${esc(c.next)}</p>`;
+    const ordered = [...c.checks].sort(
+      (x, y) =>
+        ['fault', 'drift', 'unknown', 'aligned'].indexOf(x.state) -
+        ['fault', 'drift', 'unknown', 'aligned'].indexOf(y.state),
+    );
+    body += table(ordered, {
+      layer: 'Layer',
+      title: [
+        'Check',
+        (r) => `<button data-finding="${esc(r.id)}" class="plain">${esc(r.title)} ↗</button>`,
+      ],
+      state,
+      left: [a, (r) => `<div class="evidence">${esc(r.left)}</div>`],
+      right: [b, (r) => `<div class="evidence">${esc(r.right)}</div>`],
+    });
+    if (c.skipped.length)
+      body += `<p class="pad">No active evidence for ${esc(c.skipped.join(', '))}. Excluded from totals.</p>`;
+    body += `<p class="receipt">Request ${esc(c.task)}</p>`;
+  } else
+    body +=
+      '<p class="empty">Run a comparison for paired evidence, affected switches and the next investigation step.</p>';
+  return identity + panel('compare', body, true, 'Fabric comparison', agentActions('compare', can));
+}
+function checkInfo(row, r) {
+  if (!r) return '<p class="empty">No task result yet.</p>';
+  let body = `<div class="agent-foot">${chip(r.state)}<span>NX-OS ${esc(r.version)}</span><span>Sample ${when(r.at)}</span></div>`;
+  if (row === 'pyats') {
+    body += table(r.checks, { key: 'Table', edge: 'Edge', genie: 'Genie', state });
+    body +=
+      '<p class="pad">Values are row counts, except CPU in percent. Review any differences against the source. Genie may omit remote MAC/IP entries or an unnumbered SVI.</p>';
+  } else if (row === 'netbox') {
+    if (r.state === 'absent') {
+      body += '<div class="alert">Missing from inventory. No matching device name.</div>';
+      body += kv({
+        Candidate: r.device,
+        'Detected model': t.version?.model,
+        'Observed interfaces': (t.links || []).filter((x) => x.state === 'connected').length,
+      });
+      body += '<div class="agent-foot"><button data-preview="netbox">Preview onboarding</button></div>';
+    } else {
+      body += kv({
+        Matches: r.count,
+        Model: r.model,
+        Site: r.site,
+        'Connected Ethernet': r.observed,
+        Documented: r.documented,
+        Missing: r.missing?.join(', '),
+      });
+    }
+  } else if (row === 'psirt') {
+    body += `<p class="pad">${esc(r.count)} release matches · ${esc(r.applicability)}</p>`;
+    body += table(r.advisories, {
+      severity: ['Rating', (a) => chip(a.severity, a.severity === 'Critical' ? 'critical' : 'warning')],
+      title: [
+        'Cisco advisory',
+        (a) =>
+          `<a class="evidence" rel="noopener noreferrer" target="_blank" href="https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/${encodeURIComponent(a.id)}">${esc(a.title)} ↗</a>`,
+      ],
+      refs: ['CVEs', (a) => a.cves.length],
+    });
+    if (r.truncated)
+      body += '<div class="alert">Cisco results truncated. Review the remaining advisories.</div>';
+  } else {
+    if (r.missing?.length) body += `<div class="alert">Missing ${esc(r.missing.join(', '))}</div>`;
+    body += table(r.records, {
+      id: [
+        'CVE',
+        (a) =>
+          `<a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(a.id)}" rel="noopener noreferrer" target="_blank">${esc(a.id)} ↗</a>`,
+      ],
+      cvss: 'CVSS',
+      score: 'Base',
+      severity: 'Rating',
+      status: 'NVD status',
+    });
+  }
+  return body;
+}
+function rolePanel(key) {
+  const f = sample.federation || {},
+    member = f.members?.rows?.find((m) => m.name === key),
+    report = f.reports?.[key];
+  const ready = member?.scoped && member?.live && member?.state === 'active';
+  let body = `<p class="pad">${esc(roleHelp[key])}</p>` + checkError(key);
+  if (report?.stale || report?.failed || (report && !ready))
+    body += '<div class="alert">Historical result. Refresh for current evidence.</div>';
+  body += checkInfo(key, report?.result);
+  if (report)
+    body += `<p class="receipt">${esc(report.member)} · ${when(report.at)} · ${esc(report.task)}</p>`;
+  return panel(
+    key,
+    body,
+    false,
+    agentNames[key],
+    chip(ready ? 'Live' : member?.state || 'Not enrolled', ready ? 'good' : 'warning') +
+      agentActions(key, ready),
+  );
+}
+function members() {
+  const m = sample.federation?.members || {},
+    list = m.rows || [],
+    live = list.filter((r) => r.live && r.scoped);
+  return (
+    panel(
+      'members',
+      table(
+        list,
+        {
+          member: 'Identity',
+          skill: 'Delegated check',
+          state,
+          live: [
+            'Connection',
+            (r) => chip(r.live ? 'Connected' : 'Unavailable', r.live ? 'good' : 'warning'),
+          ],
+          scoped: ['Scope', (r) => (r.scoped ? 'Verified' : 'Check scope')],
+        },
+        { empty: m.reason || 'No local Risk is configured.' },
+      ) +
+        `<div class="agent-foot">${jump('agents', 'Federation')}<span>Every result carries its own task ID.</span></div>`,
+      true,
+      m.risk || 'Risk members',
+      chip(live.length + ' / ' + list.length + ' live', live.length === 4 ? 'good' : 'warning') +
+        agentButton('all', 'Run all four', live.length === 4 && !checking.size),
+    ) + ['netbox', 'pyats', 'psirt', 'cve'].map(rolePanel).join('')
+  );
+}
+function securityCards() {
+  return rolePanel('psirt') + rolePanel('cve');
+}
+
+async function runAgent(key) {
+  if (!Object.hasOwn(agentNames, key) || checking.has(key)) return;
+  checking.add(key);
+  errors.delete(key);
+  render();
+  try {
+    const res = await fetch(key === 'compare' ? '/edge/api/compare' : '/edge/api/member/' + key + '/check', {
+      method: 'POST',
+      headers: { 'X-Edge-Action': 'check-' + key },
+      signal: AbortSignal.timeout(40000),
+    });
+    if (res.status === 401) {
+      location.assign('/');
+      return;
+    }
+    const output = await res.json();
+    if (!res.ok || !output.ok) throw Error(output.error || 'No verified member result.');
+  } catch (e) {
+    errors.set(
+      key,
+      e.name === 'TimeoutError' ? 'Timed out. Refresh to reconcile the task first.' : e.message,
+    );
+  } finally {
+    checking.delete(key);
+    await refresh();
+    render();
+  }
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  const { purpose, question, run, finding, preview } = b.dataset;
+  if (purpose)
+    openDetail(
+      `<h2>${esc(agentNames[purpose])}</h2><p>${esc(roleHelp[purpose])}</p><p>Only a fixed read is delegated. There is no change permission in this check.</p>`,
+    );
+  if (question) {
+    sessionStorage.setItem(
+      'nx-draft',
+      question === 'compare'
+        ? 'Compare both switches. What should I check first?'
+        : 'Explain the latest ' + agentNames[question] + ' member result.',
+    );
+    location.assign('/chat');
+  }
+  if (run === 'all') {
+    if (checking.size) return;
+    checking.add('all');
+    try {
+      await Promise.all(['netbox', 'pyats', 'psirt', 'cve'].map(runAgent));
+    } finally {
+      checking.delete('all');
+      await refresh();
+      render();
+    }
+  } else if (run) await runAgent(run);
+  if (finding) {
+    const cmp = sample.federation?.comparison,
+      c = cmp?.checks.find((r) => r.id === finding);
+    if (c)
+      openDetail(
+        `<h2>${esc(c.title)}</h2>${chip(c.state)}<p>${esc(c.layer)} · ${esc(c.sources.join(', '))}</p>${kv({ [cmp.devices[0]]: c.left, [cmp.devices[1]]: c.right })}<h3>${cmp.stale ? 'Historical evidence' : c.affected.length ? 'Inspect ' + esc(c.affected.join(', ')) : 'If the views disagree'}</h3><p>${esc(c.next)}</p>`,
+      );
+  }
+  if (preview === 'netbox') {
+    const ports = (t.links || []).filter((r) => r.state === 'connected' && r.interface.startsWith('Eth'));
+    openDetail(
+      `<h2>NetBox onboarding preview</h2><p>Local discovery only. Verify the site, role and model before creating a device.</p>${kv({ Device: t.host, Model: t.version?.model, Platform: 'NX-OS' })}${subtitle('Connected interfaces')}${table(ports, { interface: 'Name', mtu: 'MTU', state })}${subtitle('Address candidates')}${table(
+        (t.interface || []).filter((r) => r.vrf !== 'management' && r.ip),
+        { interface: 'Interface', vrf: 'VRF', ip: 'Address' },
+      )}<p>No inventory changes were sent.</p>`,
+    );
+  }
+});

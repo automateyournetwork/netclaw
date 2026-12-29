@@ -184,6 +184,12 @@ def change_list() -> dict:
     return _call("changes")
 
 
+if os.environ.get("NETCLAW_EDGE_PLATFORM") == "nxos":
+    # Do not advertise Catalyst configuration, capture or arbitrary show tools on Nexus.
+    from nxos.app import register_mcp
+    mcp = FastMCP("nexus-edge")
+    register_mcp(mcp, _call)
+
 if __name__ == "__main__":
     if os.environ.get("NETCLAW_EDGE_MCP_TRANSPORT") == "stdio":     # the Border's agent launches it as a stdio MCP server
         mcp.run(transport="stdio")

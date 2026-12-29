@@ -26,7 +26,18 @@ class Runtime:
         self.env = e
         self.started = time.time()
         self.mode = e.get("NETCLAW_EDGE_MODE", "lab")
-        self.host = e.get("C9K_HOST", "")
+        platform = e.get("NETCLAW_EDGE_PLATFORM", "iosxe")
+        if platform not in ("iosxe", "nxos"):
+            raise ValueError("Unsupported Edge platform")
+        self.nexus = None
+        if platform == "nxos":
+            from nxos.fabric import Fabric
+            from nxos.access import checker as nx_checker
+            self.nexus = Fabric(e)
+            self.nexus_chat = e.get("NETCLAW_NXOS_CHAT", "local")
+            if self.nexus_chat not in ("local", "gateway") or e.get("NETCLAW_EDGE_HUD", "0") != "0":
+                raise ValueError("Use local or gateway chat and the built-in Nexus dashboard")
+        self.host = e.get("C9K_HOST", "") if self.nexus is None else ""
         data = Path(e.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw"))
         self.audit = Audit(data / "audit", border_id=e.get("NETCLAW_EDGE_ID", "edge"))
         self.events = EventStore(retention_s=int(e.get("SYSLOG_RETENTION_HOURS", "24")) * 3600,
@@ -37,7 +48,8 @@ class Runtime:
         self.feeds.register("snmp-trap", "snmp-trap", 3600)
         self.sessions = SessionStore(idle_s=int(e.get("NETCLAW_EDGE_SESSION_IDLE_MIN", "15")) * 60)
         # NETCLAW_EDGE_AUTH = local (default: the switch's own AAA over SSH) | tacacs | radius; a bad value stops startup (never weaker auth)
-        self.auth = DeviceAuthenticator(make_checker(e, self.host, lambda: ParamikoChecker(self.host)), self.sessions, RateLimiter(), self.audit)
+        check = nx_checker(e) if self.nexus else make_checker(e, self.host, lambda: ParamikoChecker(self.host))
+        self.auth = DeviceAuthenticator(check, self.sessions, RateLimiter(), self.audit)
         self.transport_factory = lambda: SshNetconfTransport(self.host, e.get("C9K_USERNAME", ""), e.get("C9K_PASSWORD", ""))
         # production: every apply needs the external change-request system's approval of that exact change hash
         self.cr_hook = CrHook.from_env(e, audit_id=e.get("NETCLAW_EDGE_ID", "edge")) if self.mode == "production" else None
@@ -52,7 +64,7 @@ class Runtime:
         self.sub_catalog = subscriptions.catalog(e)
         self._udp = []
         # NetFlow v5/v9/IPFIX collector (T107): UDP NETCLAW_EDGE_FLOW_PORT (default 2055, 0 disables); bounded store, see flowstore.py
-        self.flow_port = int(e.get("NETCLAW_EDGE_FLOW_PORT", "2055") or 0)
+        self.flow_port = int(e.get("NETCLAW_EDGE_FLOW_PORT", "0" if self.nexus else "2055") or 0)
         self.flows = None
         if self.flow_port:
             from flowstore import FlowStore
@@ -118,12 +130,18 @@ class Runtime:
             self.snmp_note = "snmpv3"
         except Exception as exc:      # no users / bad file: no v3 listener (and nothing weaker unless explicitly asked)
             self.snmp_note = f"snmpv3 off: {type(exc).__name__}"
-        if e.get("NETCLAW_EDGE_SNMP_V2C") == "1" and self.snmpv3 is None:
+        if not getattr(self, "nexus", None) and e.get("NETCLAW_EDGE_SNMP_V2C") == "1" and self.snmpv3 is None:
             self._udp.append(await start_udp(self.on_trap, bind, port))
             self.snmp_note = "snmpv2c (explicitly enabled)"
 
     async def start_listeners(self):
         e = self.env
+        if self.nexus:
+            # No IOS XE automation, participants, IOx probes or change handlers.
+            bind = e.get("NETCLAW_EDGE_BIND", "127.0.0.1")
+            self._udp.append(await start_udp(self.on_syslog, bind, int(e.get("SYSLOG_PORT", "5514"))))
+            await self._start_snmp(bind)
+            return
         self.start_risk()
         if e.get("NETCLAW_EDGE_TUNNEL_SECRET"):
             from tunnel import TunnelHub, DEFAULT_ALLOW

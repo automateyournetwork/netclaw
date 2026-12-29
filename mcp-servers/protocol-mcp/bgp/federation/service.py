@@ -3431,7 +3431,18 @@ class FederationService:
             # (feature 056). Falls back to the gateway path if not a member.
             from .gateway import run_agent_turn, SKILL_FAILURE_RULE
             member_model = os.environ.get("N2N_MEMBER_MODEL")
-            if self.risk.role() == "member":
+            # A machine-only member can bind a fixed, deterministic check in its
+            # own process. No request, environment variable or peer selects code.
+            # The normal scope, task owner, admission and audit boundaries apply.
+            checker = getattr(self, "local_member_check", None)
+            if checker is not None:
+                if (self.risk.role() != "member" or channel is not self.border_channel
+                        or not channel.trusted or channel.attestation != "possession"
+                        or params.get("origin", "internal") != "internal"):
+                    raise RpcError(-32023, "authenticated internal member check required")
+                output = await asyncio.wait_for(checker(skill, input_text), timeout=timeout_s)
+                tokens = 0
+            elif self.risk.role() == "member":
                 prompt = (f"Execute the '{skill}' skill for the following request "
                           f"and return only the result. {SKILL_FAILURE_RULE}\n\n{input_text}")
                 from .execution import conversation_id

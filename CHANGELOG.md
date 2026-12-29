@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.2.7] - 2026-12-29
+
+NexusClaw adds an opt-in NX-OS profile to NetClaw Edge. Inspect a VXLAN EVPN fabric, ask local questions, compare signed peer observations and review bounded lab changes. [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.2.7.md)
+
 ## [2.2.6] - 2026-12-29
 
 CatClaw compares HSRP and VRRP switch groups with optional Border participants and shows their roles in the routing view. [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.2.6.md)

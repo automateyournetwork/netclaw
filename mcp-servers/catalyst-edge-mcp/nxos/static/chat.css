@@ -1,0 +1,13 @@
+.nx-return {
+  position: fixed;
+  z-index: 20;
+  left: 14px;
+  bottom: 10px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: #10232f;
+  color: #94e9d3;
+  font: 12px system-ui;
+  text-decoration: none;
+  box-shadow: 0 0 0 1px #48706f;
+}

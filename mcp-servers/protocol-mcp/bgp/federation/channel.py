@@ -13,6 +13,7 @@ modules; everything except n2n/hello is rejected until the peer is federated.
 import asyncio
 import json
 import logging
+import os
 import struct
 import time
 from typing import Awaitable, Callable, Optional
@@ -24,6 +25,18 @@ from ..constants import (
 )
 
 logger = logging.getLogger("n2n.channel")
+
+def heartbeat_policy(env):
+    """Optionally send more frequent eN2N heartbeats without shortening a peer's receive window."""
+    raw = env.get("N2N_CHANNEL_HEARTBEAT_S")
+    if raw is None:
+        return NCFED_HEARTBEAT_INTERVAL, NCFED_HEARTBEAT_MISS_LIMIT
+    if raw not in ("10", "15", "30"):
+        raise ValueError("N2N_CHANNEL_HEARTBEAT_S must be 10, 15 or 30")
+    interval = int(raw)
+    window = NCFED_HEARTBEAT_INTERVAL * NCFED_HEARTBEAT_MISS_LIMIT
+    return interval, (window + interval - 1) // interval
+
 
 # Shared across channels: reconnecting must not create a fresh dispatch budget.
 _MAX_DISPATCH_TASKS = 64
@@ -104,6 +117,7 @@ class FederationChannel:
 
     def __init__(self, reader, writer, *, local_identity: str, peer_as: int,
                  peer_router_id: str, manager, is_initiator: bool, handlers: dict = None):
+        self.heartbeat_interval, self.heartbeat_misses = heartbeat_policy(os.environ)
         self.reader = reader
         self.writer = writer
         self.local_identity = local_identity
@@ -279,13 +293,13 @@ class FederationChannel:
 
     async def _heartbeat_loop(self):
         # Send a heartbeat each interval AND track liveness: a failed send or
-        # NCFED_HEARTBEAT_MISS_LIMIT intervals with no inbound frame closes the
+        # the receive window expiring with no inbound frame closes the
         # channel (which fires on_close → deregister → reconnect). (US2, FR-006)
         try:
             while not self._closed:
-                await asyncio.sleep(NCFED_HEARTBEAT_INTERVAL)
+                await asyncio.sleep(self.heartbeat_interval)
                 self._misses += 1
-                if self._misses >= NCFED_HEARTBEAT_MISS_LIMIT:
+                if self._misses >= self.heartbeat_misses:
                     self.logger.warning("Channel to %s: %d missed heartbeats — closing",
                                         self.peer_identity, self._misses)
                     break

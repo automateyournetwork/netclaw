@@ -1,4 +1,4 @@
-import { ensureConversationContext } from '../shared/runtime-client.js';
+import { ensureConversationContext, localFabricLookup, localFabricReply } from '../shared/runtime-client.js';
 import { workspaceFetch as fetch } from '../shared/runtime-client.js';
 import { branchSeed } from './branch-context.js';
 import { runtimeKey, runtimeStorage, runtimeInfo, sendChat, pendingRequest, observeRequest, requestControl, newConversation } from '../shared/runtime-client.js';
@@ -234,8 +234,8 @@ async function callNetClaw({ messages, hudThread, onProgress }) {
     ? latestText.slice(0, -(TAB_SYSTEM.length + 2)).trim()
     : latestText;
   const data = await sendChat({message: requestText, messages: context, hudThread}, onProgress);
-  if (!data.fromGateway) throw new Error('The runtime did not return a confirmed reply.');
-  return { text: String(data.response || "").trim(), assessmentRefs: Array.isArray(data.assessmentRefs) ? data.assessmentRefs : [], fromGateway: data.fromGateway === true };
+  if (!data.fromGateway && !localFabricReply(data)) throw new Error('The runtime did not return a confirmed reply.');
+  return { text: String(data.response || "").trim(), assessmentRefs: Array.isArray(data.assessmentRefs) ? data.assessmentRefs : [], fromGateway: localFabricReply(data) ? undefined : data.fromGateway === true };
 }
 
 async function requestLLM(messages, hudThread, onProgress) {
@@ -1793,13 +1793,13 @@ export default function App() {
             <button onClick={() => setZoomAt(zoom * 1.25)} title="zoom in" style={{ ...zbtn, width: 24, height: 24, fontSize: 15 }}>＋</button>
             <button onClick={() => fitView()} title="zoom to fit (F fits the active window)" style={{ ...zbtn, width: 24, height: 24, fontSize: 13 }}>⤢</button>
           </div>
-          <span title={gatewayOnline
+          <span title={localFabricLookup() ? "Answers use the local switch observation" : gatewayOnline
             ? "OpenClaw gateway and chat compatibility endpoint are ready"
             : gatewayIssue === "chat-completions-disabled"
               ? "OpenClaw is reachable, but /v1/chat/completions is disabled"
               : "OpenClaw gateway is unavailable; requests use NetClaw's local heuristic fallback"}
             style={{ fontSize: 9.5, padding: "4px 8px", borderRadius: 999, border: `1px solid ${gatewayOnline ? "#0E7C7B" : gatewayOnline === false ? "#BA7517" : C.hairline}`, background: gatewayOnline ? "#0E7C7B11" : gatewayOnline === false ? "#BA751711" : C.card, color: gatewayOnline ? "#0E7C7B" : gatewayOnline === false ? "#BA7517" : C.muted, fontFamily: "ui-monospace, Menlo, monospace", fontWeight: 700, letterSpacing: 0.5 }}>
-            {gatewayOnline
+            {localFabricLookup() ? "LOCAL LOOKUP" : gatewayOnline
               ? "GATEWAY LIVE"
               : gatewayIssue === "chat-completions-disabled"
                 ? "CHAT API DISABLED"
@@ -1807,9 +1807,9 @@ export default function App() {
                   ? "GATEWAY OFFLINE"
                   : "CHECKING GATEWAY"}
           </span>
-          <span title="Model and credentials are managed by NetClaw's OpenClaw gateway"
+          <span title={localFabricLookup() ? "NexusClaw switch data" : "Model and credentials are managed by NetClaw's OpenClaw gateway"}
             style={{ fontSize: 10, padding: "4px 8px", borderRadius: 6, border: `1px solid ${C.hairline}`, background: C.card, color: C.muted, fontFamily: "ui-monospace, Menlo, monospace", letterSpacing: 0.4 }}>
-            OPENCLAW
+            {localFabricLookup() ? "NX-OS" : "OPENCLAW"}
           </span>
           <input ref={fileInputRef} type="file" accept="application/json,.json" onChange={openFile} style={{ display: "none" }} />
         </div>

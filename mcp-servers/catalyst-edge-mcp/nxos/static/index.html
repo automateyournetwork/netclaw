@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="/edge/nexus/icon.svg" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>NexusClaw · Fabric</title>
+    <link rel="stylesheet" href="/edge/nexus/fabric.css" />
+    <script defer src="/edge/nexus/fabric.js"></script>
+  </head>
+  <body>
+    <aside id="rail">
+      <a class="logo" href="/edge"><i></i>NexusClaw</a>
+      <div class="eyebrow">NETCLAW EDGE / NX-OS</div>
+      <nav id="nav" aria-label="Fabric views"></nav>
+      <section class="tools">
+        <a href="/edge/viz"><span>◫</span>Live telemetry · Viz</a><a href="/chat"><span>◌</span>Chat</a
+        ><a href="/chat/canvas"><span>▧</span>Canvas</a> <a href="/auth/logout"><span>↪</span>Sign out</a>
+      </section>
+      <small id="profile">Read-only · 2.2.7</small>
+    </aside>
+    <main id="main">
+      <header>
+        <button id="menu" aria-label="Toggle navigation">☰</button>
+        <div id="crumb"></div>
+        <span class="spacer"></span><a class="quick-link" href="/edge/viz" title="Live telemetry">Viz ↗</a
+        ><a class="quick-link" href="/chat">Chat ↗</a><span id="fresh" role="status">Reading switch…</span
+        ><button id="refresh" title="Read newest sample" aria-label="Refresh">↻</button>
+      </header>
+      <div id="notice" role="alert" hidden></div>
+      <div class="heading">
+        <div>
+          <h1 id="title">Fabric overview</h1>
+          <p id="subtitle"></p>
+        </div>
+        <div class="filters">
+          <label>Tenant<select id="scope" aria-label="Select VRF"></select></label
+          ><label
+            >Search<input id="filter" type="search" placeholder="IP, MAC, VNI, port…" autocomplete="off"
+          /></label>
+        </div>
+      </div>
+      <div id="content"><p>Loading the latest sample…</p></div>
+      <footer><span id="sample"></span><a href="/edge#evidence">Inspect collection ↗</a></footer>
+    </main>
+    <dialog id="detail">
+      <div>
+        <button id="close" aria-label="Close details">×</button>
+        <div id="detailbody"></div>
+      </div>
+    </dialog>
+  </body>
+</html>

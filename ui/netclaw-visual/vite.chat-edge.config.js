@@ -12,6 +12,7 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
   base: '/chat/',
+  define: { __NETCLAW_EDGE_CHAT__: 'true' },
   publicDir: false,   // do not copy the HUD's public/ (avatars, fixtures, ...) into the Edge image
   plugins: [react(), {
     name: 'edge-chat-no-pal',   // StandardChat lazy-imports the Pal voice avatar (three.js) only when pal=true, which the Edge never sets: stub it
