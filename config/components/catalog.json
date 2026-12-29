@@ -30282,7 +30282,7 @@
       "title": "nvd-cve",
       "description": "Search the National Vulnerability Database for CVEs - find vulnerabilities by keyword or ID, get CVSS scores, weaknesses, affected configurations, and remediation references. Use when looking up a CVE, scanning for vulnerabilities, running a security audit, or checking if a software version has known exploits.",
       "path": "workspace/skills/nvd-cve/SKILL.md",
-      "sha256": "10a55a5dbc210acec123ea9fcb342d955e676e25bb1e48737a6547558ffeeb0f",
+      "sha256": "91f4745855bdcf760e374aa14ca2cb09bba85833cbef411ec395f2b17dc656a9",
       "components": [
         "nvd-cve"
       ],
@@ -33578,6 +33578,176 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/unifi-ops/SKILL.md"
+      }
+    },
+    {
+      "id": "edge-overview",
+      "title": "edge-overview",
+      "description": "Index and router for the NetClaw Edge Border on a Catalyst 9300. Use FIRST on any question about the switch it runs on: it says which skill, tool, dashboard card or RISK member answers protocols, hardware, STP, CDP/LLDP, QoS, NetFlow, packet capture, tokens, NetBox, CVE/PSIRT and Jev decisions, and when to look an RFC up.",
+      "path": "workspace/skills/edge-overview/SKILL.md",
+      "sha256": "734c83b7b67fbd3c4e0d1d15a754a0d57a1c69054dc8ce5c98f8d7811c90c1c1",
+      "components": [],
+      "servers": [],
+      "availability": "external",
+      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/edge-overview/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/edge-overview/SKILL.md"
+      }
+    },
+    {
+      "id": "edge-diag",
+      "title": "edge-diag",
+      "description": "Network diagnostics from the Edge Border's Catalyst 9300: ping, traceroute, route/CEF/ARP/MAC lookup, transceiver optics (DOM), port error counters and the approval-gated TDR cable test. Use when asked whether a host is reachable, where packets are lost, why a link has errors or flaps, or whether a cable or optic is bad.",
+      "path": "workspace/skills/edge-diag/SKILL.md",
+      "sha256": "bab7963aadcf5c25fd5c53dfcb51741f75932b6375f7e4d03ebdf3057aecf0b0",
+      "components": [],
+      "servers": [],
+      "availability": "external",
+      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/edge-diag/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/edge-diag/SKILL.md"
+      }
+    },
+    {
+      "id": "edge-netflow",
+      "title": "edge-netflow",
+      "description": "Read and interpret NetFlow/IPFIX flow data collected on the Edge Border from the host Catalyst 9300 - top talkers, protocol/port mix, conversations, DSCP (QoS) mix, flow rate and collector health. Use when asked who is using bandwidth, what traffic crosses the switch, whether QoS markings are present, or whether flow collection is working. Read-only; the switch-side export config is a staged lab change the owner applies.",
+      "path": "workspace/skills/edge-netflow/SKILL.md",
+      "sha256": "a9dd38b798d654276c0fd2e4adc62f6f9bede6e20f4c5665ae65776e00c4aad1",
+      "components": [],
+      "servers": [],
+      "availability": "external",
+      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/edge-netflow/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/edge-netflow/SKILL.md"
+      }
+    },
+    {
+      "id": "edge-packet",
+      "title": "edge-packet",
+      "description": "Capture and analyse packets on the Edge Border's Catalyst 9300 (Embedded Packet Capture + Packet Buddy). Use when asked to capture traffic, find why a flow fails, check retransmissions, resets, DNS or TLS errors, or DSCP marking on the switch.",
+      "path": "workspace/skills/edge-packet/SKILL.md",
+      "sha256": "23b9cca0fe6a750e4357aac4e9880bb19454f3323de6b25b2ca01f87eb77fd95",
+      "components": [],
+      "servers": [],
+      "availability": "external",
+      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/edge-packet/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/edge-packet/SKILL.md"
+      }
+    },
+    {
+      "id": "edge-qos",
+      "title": "edge-qos",
+      "description": "Read-only QoS review of the Catalyst 9300 this Edge Border runs on - MQC policies per interface, per-class packets and drop percent, hardware queue drops, uplinks with no service-policy, DSCP matching and marking. Use when asked about QoS, DSCP, queue drops, voice/priority traffic or congestion on the switch. Not for changing policy except through the approved lab stage.",
+      "path": "workspace/skills/edge-qos/SKILL.md",
+      "sha256": "37dfec38923a99cc874ba7b31212a0acb8bba2ce503fc00063fcefbed01754fd",
+      "components": [],
+      "servers": [],
+      "availability": "external",
+      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/edge-qos/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/edge-qos/SKILL.md"
+      }
+    },
+    {
+      "id": "netbox-sync",
+      "title": "netbox-sync",
+      "description": "Apply an EXACT, hash-checked plan of NetBox updates for one Catalyst switch (interface enabled/description, interface and IP create, IP status), a FIRST-TIME onboarding plan (create manufacturer, device type, site, device role and device) and its rollback, or read a structured NetBox snapshot of that switch. Use only when the Border/Edge hands you a plan or asks for a snapshot. Never deletes, never touches another device.",
+      "path": "workspace/skills/netbox-sync/SKILL.md",
+      "sha256": "20bd564e26849258d971a8637820fb07ea5cb643d23e774b27fa90b92ac6c6b1",
+      "components": [],
+      "servers": [],
+      "availability": "external",
+      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/netbox-sync/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/netbox-sync/SKILL.md"
+      }
+    },
+    {
+      "id": "pyats-edge-aetest",
+      "title": "pyats-edge-aetest",
+      "description": "Read-only AEtest health checks for the Catalyst switch this Edge Border runs on - CPU, memory, temperature, interfaces, NTP sync, crash/core files, SSH/RESTCONF reachability and AAA, each as pass/fail/warn with detail. Use when asked to run the on-box pyATS tests, check the switch's health, or verify the host switch before or after a change. Not for changing the device.",
+      "path": "workspace/skills/pyats-edge-aetest/SKILL.md",
+      "sha256": "42b39b95cb658b40a16678e56c804c36ca6a65f90b2870b1c29eac8bf117b115",
+      "components": [
+        "pyats"
+      ],
+      "servers": [],
+      "availability": "supported",
+      "reason": "Requires the explicitly listed components and their configured backends; discovery is verified separately.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/pyats-edge-aetest/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/pyats-edge-aetest/SKILL.md"
       }
     }
   ],
