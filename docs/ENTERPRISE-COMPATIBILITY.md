@@ -11,10 +11,10 @@ An earlier unknown request remains unknown. The successful tests used different 
 ## Tools
 
 ```bash
-python3 scripts/enterprise-compat.py validate              # registry and budget policy
-python3 scripts/enterprise-compat.py matrix                # table of every MCP server, skill and capability
-python3 scripts/enterprise-compat.py matrix --format json  # same, machine-readable
-python3 scripts/enterprise-compat.py preview               # read-only look at ~/.openclaw
+python3 scripts/enterprise/enterprise-compat.py validate              # registry and budget policy
+python3 scripts/enterprise/enterprise-compat.py matrix                # table of every MCP server, skill and capability
+python3 scripts/enterprise/enterprise-compat.py matrix --format json  # same, machine-readable
+python3 scripts/enterprise/enterprise-compat.py preview               # read-only look at ~/.openclaw
 ```
 
 The registry uses `SUPPORTED`, `PARTIALLY_SUPPORTED`, `NOT_IMPLEMENTED`, `NOT_QUALIFIED`, `NOT_VERIFIED` and `NOT_APPLICABLE`. The state describes a reviewed execution path. The signed contract and current grants determine access. Native Code Mode stays disabled in protected workers. The supported child analysis and pinned skills have narrower permissions than a general interactive session.
@@ -24,7 +24,7 @@ The registry uses `SUPPORTED`, `PARTIALLY_SUPPORTED`, `NOT_IMPLEMENTED`, `NOT_QU
 `matrix` defaults to the shipped template. `preview` defaults to the operator's `~/.openclaw/openclaw.json`. Supply the same arguments and `--format json` to compare the two. Both are read-only. Example with an additional workspace, a skills library, a protected member's runtime file and an optional inventory declaration follows.
 
 ```bash
-python3 scripts/enterprise-compat.py preview \
+python3 scripts/enterprise/enterprise-compat.py preview \
   --config "$HOME/.openclaw/openclaw.json" \
   --workspace "$HOME/team-workspace" --skills "$HOME/shared-skills" \
   --profile "$HOME/member/runtime.json" --inventory "$HOME/coverage.json"
@@ -57,9 +57,9 @@ Keep reports private. Configuration files can contain inline secrets. The reader
 The registry can be signed with the operator's own P-256 key, so a deployment accepts only rows it reviewed. Needs the `cryptography` package.
 
 ```bash
-python3 scripts/enterprise-compat.py keygen --out ~/.netclaw-qualification   # private key stays with the operator
-python3 scripts/enterprise-compat.py sign --key ~/.netclaw-qualification/enterprise-qualifications.key.pem
-python3 scripts/enterprise-compat.py validate --require-signed --pubkey ~/.netclaw-qualification/enterprise-qualifications.pub.pem
+python3 scripts/enterprise/enterprise-compat.py keygen --out ~/.netclaw-qualification   # private key stays with the operator
+python3 scripts/enterprise/enterprise-compat.py sign --key ~/.netclaw-qualification/enterprise-qualifications.key.pem
+python3 scripts/enterprise/enterprise-compat.py validate --require-signed --pubkey ~/.netclaw-qualification/enterprise-qualifications.pub.pem
 ```
 
 `validate`, `preview` and `matrix` accept `--require-signed --pubkey <pinned-key>`. Each checks the detached signature (`config/enterprise-qualifications.sig.json`) against the public key you pin, never a key taken from the signature file. A changed registry, a different key or an unsupported algorithm fails. The shipped registry is unsigned: NetClaw holds no operator key.
@@ -83,10 +83,10 @@ Add a row to `config/enterprise-qualifications.json` with the state, the executi
 ## Staged adoption
 
 ```bash
-python3 scripts/enterprise-adopt.py status
-python3 scripts/enterprise-adopt.py promote --to 1 --evidence pilot-acceptance.md
-python3 scripts/enterprise-adopt.py promote --to 2 --evidence shared-acceptance.md --pubkey operator.pub.pem
-python3 scripts/enterprise-adopt.py rollback
+python3 scripts/enterprise/enterprise-adopt.py status
+python3 scripts/enterprise/enterprise-adopt.py promote --to 1 --evidence pilot-acceptance.md
+python3 scripts/enterprise/enterprise-adopt.py promote --to 2 --evidence shared-acceptance.md --pubkey operator.pub.pem
+python3 scripts/enterprise/enterprise-adopt.py rollback
 ```
 
 Stages: 0 observe, 1 pilot, 2 shared, 3 general. One step at a time; evidence digest recorded; stage 2 and up need a registry signature that verifies against your pinned key. `rollback` restores the pre-promotion `openclaw.json` only if its snapshot digest still matches.

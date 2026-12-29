@@ -13,7 +13,7 @@ import zipfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-service = runpy.run_path(str(ROOT / 'scripts/foundry-services.py'))
+service = runpy.run_path(str(ROOT / 'scripts/enterprise/foundry-services.py'))
 build = service['module']('scripts/lib/foundry_build.py')
 role = service['module']('scripts/lib/protected_role.py')
 device = service['module']('labs/foundry/prepare_device.py')
@@ -117,7 +117,7 @@ def test_enrollment_and_probe_refuse_replay_before_reading_runtime(tmp_path):
                 service['enroll'](root, root / 'absent')
             else:
                 service['probe'](root)
-    p = subprocess.run([sys.executable, '-I', '-B', ROOT / 'scripts/foundry-services.py', '--root', root, 'probe'],
+    p = subprocess.run([sys.executable, '-I', '-B', ROOT / 'scripts/enterprise/foundry-services.py', '--root', root, 'probe'],
                        capture_output=True, text=True)
     assert p.returncode == 2 and '--confirm' in p.stderr
 

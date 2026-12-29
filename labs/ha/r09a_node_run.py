@@ -164,7 +164,7 @@ LAB_RUN_SCRIPT_ENV = 'NETCLAW_R09A_LAB_RUN_SCRIPT'
 def run_ctl_script(ctl):
     """Lab-only (R09A) hook: run an uploaded CTL/run-script with this process's environment (OpenShell provider
     placeholders); output goes to logs/script.log. Spec 211 F-007: disabled unless the process was STARTED with
-    NETCLAW_R09A_LAB_RUN_SCRIPT=1 (set only by scripts/ha-r09a-node-recreate.sh). A file written into CTL cannot set
+    NETCLAW_R09A_LAB_RUN_SCRIPT=1 (set only by scripts/ha-cloud/ha-r09a-node-recreate.sh). A file written into CTL cannot set
     the process environment, so without the flag a planted script is deleted unread and never executed. The R10 runner
     (r10_node_run.py) never calls this. Returns True only when a script ran."""
     script = ctl / 'run-script'

@@ -34,8 +34,8 @@ its environment, testbed, layout and budget configuration through private atomic
 To inspect permissions on existing local sensitive files without changing them:
 
 ```sh
-python3 scripts/migrate-local-file-permissions.py
-python3 scripts/migrate-local-file-permissions.py --apply
+python3 scripts/migrations/migrate-local-file-permissions.py
+python3 scripts/migrations/migrate-local-file-permissions.py --apply
 ```
 
 The default set is the runtime `.env`/`openclaw.json`, repository `.env`, and

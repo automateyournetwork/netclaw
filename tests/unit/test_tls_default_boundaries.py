@@ -51,7 +51,7 @@ def test_zabbix_wrapper_normalizes_before_actual_vendor_parser(monkeypatch,value
 
 
 def migration():
-    spec=importlib.util.spec_from_file_location('tls_migration',ROOT/'scripts/migrate-tls-registration.py');obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj);return obj
+    spec=importlib.util.spec_from_file_location('tls_migration',ROOT/'scripts/migrations/migrate-tls-registration.py');obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj);return obj
 
 
 def test_tls_registration_preview_repeat_recovery_and_conflict(tmp_path):

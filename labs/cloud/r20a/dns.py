@@ -10,7 +10,7 @@ Only names from campaign.HOSTS under lobsternet.automateyournetwork.com are ever
   dns.py delete [--apply]                remove every R20A record (teardown)
 
 TARGET is an IPv4 address (A) or a hostname (CNAME, e.g. an AWS NLB). Credentials come
-from ~/.openclaw/.env through scripts/ha-dns-godaddy.py; secrets are never printed.
+from ~/.openclaw/.env through scripts/ha-cloud/ha-dns-godaddy.py; secrets are never printed.
 """
 import argparse
 import json
@@ -36,7 +36,7 @@ def _load(name, path):
 
 
 campaign = _load('r20a_campaign', HERE / 'campaign.py')
-godaddy = _load('ha_dns_godaddy', REPO / 'scripts/ha-dns-godaddy.py')
+godaddy = _load('ha_dns_godaddy', REPO / 'scripts/ha-cloud/ha-dns-godaddy.py')
 
 SUFFIX = '.lobsternet'          # record names are relative to automateyournetwork.com
 IPV4 = re.compile(r'^\d{1,3}(\.\d{1,3}){3}$')

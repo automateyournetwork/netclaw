@@ -71,7 +71,7 @@ def test_f007_lab_hook_runs_only_with_launch_flag(node_run, monkeypatch):
     (ctl / 'run-script').write_text(f'touch {tmp}/RAN\n')
     assert module.run_ctl_script(ctl) is True
     assert (tmp / 'RAN').exists() and not (ctl / 'run-script').exists()
-    launcher = (ROOT / 'scripts/ha-r09a-node-recreate.sh').read_text()
+    launcher = (ROOT / 'scripts/ha-cloud/ha-r09a-node-recreate.sh').read_text()
     assert 'NETCLAW_R09A_LAB_RUN_SCRIPT=1' in launcher
     assert 'run_ctl_script' not in (ROOT / 'labs/ha/r10_node_run.py').read_text()
 
@@ -79,14 +79,14 @@ def test_f007_lab_hook_runs_only_with_launch_flag(node_run, monkeypatch):
 # F-009 ---------------------------------------------------------------------------------------------
 def test_f009_bootstrap_scripts_verify_every_downloaded_installer():
     for name in ('ha-r09-vm-bootstrap.sh', 'ha-r09a-vm-bootstrap.sh'):
-        text = (ROOT / 'scripts' / name).read_text()
+        text = (ROOT / 'scripts/ha-cloud' / name).read_text()
         code = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
         assert not re.search(r'\|\s*(env [^|]*)?\b(ba)?sh\b', code), name
         assert 'get.docker.com' not in code and 'OpenShell/main' not in code and 'astral.sh/uv/install.sh' not in code
         assert 'sha256sum -c' in code or 'fingerprint' in code
-    r09 = (ROOT / 'scripts/ha-r09-vm-bootstrap.sh').read_text()
+    r09 = (ROOT / 'scripts/ha-cloud/ha-r09-vm-bootstrap.sh').read_text()
     assert re.search(r'UV_SHA256="\$\{UV_SHA256:-[0-9a-f]{64}\}"', r09)
-    r09a = (ROOT / 'scripts/ha-r09a-vm-bootstrap.sh').read_text()
+    r09a = (ROOT / 'scripts/ha-cloud/ha-r09a-vm-bootstrap.sh').read_text()
     assert 'c0bbac200db9a4cf691b0bc6dd23e1cf03c0e8156dd71f368ae6bf8e48405fe6' in r09a
     assert 'c0bbac200db9a4cf691b0bc6dd23e1cf03c0e8156dd71f368ae6bf8e48405fe6' in (
         ROOT / 'labs/cloud/aws/spec199/bootstrap.sh').read_text()
@@ -103,7 +103,7 @@ QUOTE_DIR = "gen'root;touch PWNED;'"
 
 
 def test_f023_scripts_never_paste_paths_into_python_source():
-    for path in sorted((ROOT / 'scripts').glob('*.sh')):
+    for path in sorted([*(ROOT / 'scripts').glob('*.sh'), *(ROOT / 'scripts').glob('*/*.sh')]):
         for number, line in enumerate(path.read_text().splitlines(), 1):
             for match in re.finditer(r'python3(?:\.\d+)?\s+-c\s+"([^"]*)"', line):
                 assert '$' not in match.group(1), f'{path.name}:{number}'
@@ -113,7 +113,7 @@ def test_f023_quoted_gen_root_is_data_not_code(tmp_path):
     gen = tmp_path / QUOTE_DIR
     gen.mkdir()
     (gen / 'summary.json').write_text(json.dumps({'nodes': [{'code': 'nne1', 'dns': 'a.example', 'installation_id': 'X'}]}))
-    line = next(l for l in (ROOT / 'scripts/ha-r09-deploy-workspace.sh').read_text().splitlines()
+    line = next(l for l in (ROOT / 'scripts/ha-cloud/ha-r09-deploy-workspace.sh').read_text().splitlines()
                 if l.startswith('node_json()'))
     script = f'G={json.dumps(str(gen))}\n{line.replace("python3.10", sys.executable)}\nnode_json nne1\n'
     result = subprocess.run(['bash', '-c', script], cwd=tmp_path, capture_output=True, text=True)

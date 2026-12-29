@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import pytest
 ROOT=Path(__file__).resolve().parents[2]
-s=importlib.util.spec_from_file_location('zoom_migration',ROOT/'scripts/migrate-zoom-auth.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+s=importlib.util.spec_from_file_location('zoom_migration',ROOT/'scripts/migrations/migrate-zoom-auth.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 
 def test_migrate_zoom_preserves_secrets_and_restores(tmp_path,capsys):
     p=tmp_path/'.env';original=b'ZOOM_CLIENT_ID=fixture-id\nZOOM_CLIENT_SECRET=fixture-secret\nZOOM_RTMS_WEBHOOK_SECRET=fixture-webhook-secret\nUNRELATED=keep\n';p.write_bytes(original)

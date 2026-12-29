@@ -1,4 +1,4 @@
-"""Spec 165 T002: opt-in Border hardening helper (scripts/border-harden.py).
+"""Spec 165 T002: opt-in Border hardening helper (scripts/enterprise/border-harden.py).
 
 Fake `openclaw` and `docker` executables on PATH record argv; no real OpenClaw
 config, Docker daemon or service manager is touched. Real OpenClaw behaviour is
@@ -13,7 +13,7 @@ import sys
 import pytest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SCRIPT = os.path.join(REPO, "scripts", "border-harden.py")
+SCRIPT = os.path.join(REPO, "scripts", "enterprise", "border-harden.py")
 
 FAKE_OPENCLAW = r'''
 import json, os, sys

@@ -16,8 +16,8 @@ def load(name, rel):
     return mod
 
 
-ad = load('adopt242', 'scripts/enterprise-adopt.py')
-ec = load('ec242', 'scripts/enterprise-compat.py')
+ad = load('adopt242', 'scripts/enterprise/enterprise-adopt.py')
+ec = load('ec242', 'scripts/enterprise/enterprise-compat.py')
 
 
 @pytest.fixture

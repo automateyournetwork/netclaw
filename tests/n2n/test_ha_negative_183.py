@@ -12,8 +12,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from labs.ha import r09a_negative as neg  # noqa: E402
 
-DEPLOY = REPO / "scripts/ha-r09a-deploy.sh"
-BOOTSTRAP = REPO / "scripts/ha-r09a-vm-bootstrap.sh"
+DEPLOY = REPO / "scripts/ha-cloud/ha-r09a-deploy.sh"
+BOOTSTRAP = REPO / "scripts/ha-cloud/ha-r09a-vm-bootstrap.sh"
 
 
 # ---------------------------------------------------------------- negative suite

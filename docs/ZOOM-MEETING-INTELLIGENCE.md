@@ -305,7 +305,7 @@ form. The permanent fix, all confirmed live end-to-end 2026-08-21:
 
 1. A DNS `A` record for your chosen subdomain (e.g. `zoom.yourdomain.com`), kept fresh by a small
    systemd `--user` timer if your IP isn't static — mirrors whatever DDNS mechanism you already have
-   for other NetClaw services (`scripts/godaddy-ddns.sh` if GoDaddy; reuse it with a new
+   for other NetClaw services (`scripts/ha-cloud/godaddy-ddns.sh` if GoDaddy; reuse it with a new
    `DDNS_NAME`/its own env-overlay file rather than inventing a second mechanism).
 2. A real Let's Encrypt certificate via the same `lego` binary and DNS-01 GoDaddy hook feature 060
    already vendors (`~/.openclaw/n2n/bin/lego`, `scripts/lib/godaddy-acme-hook.sh`) — entirely

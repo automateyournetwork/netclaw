@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import pytest
 
-spec = importlib.util.spec_from_file_location('permission_migration', Path(__file__).resolve().parents[2] / 'scripts/migrate-local-file-permissions.py')
+spec = importlib.util.spec_from_file_location('permission_migration', Path(__file__).resolve().parents[2] / 'scripts/migrations/migrate-local-file-permissions.py')
 module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
 
 

@@ -272,7 +272,7 @@ def test_private_member_capture_cli(tmp_path):
         install_endpoints(directory,origin,state['ca_file'],state['device_token'],state['itsm_token'],netbox,member)
         private(directory/'request',{'device':DEVICE,'interface':IFACE,'after':'private target value'})
         dest = directory/'capture'
-        command = [sys.executable,str(Path(__file__).resolve().parents[2]/'scripts/capture-named-description.py'),
+        command = [sys.executable,str(Path(__file__).resolve().parents[2]/'scripts/enterprise/capture-named-description.py'),
                    '--home',str(tmp_path),'--request-file',str(directory/'request'),'--output',str(dest)]
         run = subprocess.run(command,capture_output=True,text=True)
         assert run.returncode==0, run.stderr

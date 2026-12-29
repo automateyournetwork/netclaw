@@ -8,8 +8,8 @@ For private PKI or a self-signed BMC, obtain its trusted CA certificate through 
 independent trusted channel. Preview and apply the migration:
 
 ```sh
-python3 scripts/migrate-integration-tls.py --ca-bundle /absolute/path/bmc-ca.pem
-python3 scripts/migrate-integration-tls.py --ca-bundle /absolute/path/bmc-ca.pem --apply
+python3 scripts/migrations/migrate-integration-tls.py --ca-bundle /absolute/path/bmc-ca.pem
+python3 scripts/migrations/migrate-integration-tls.py --ca-bundle /absolute/path/bmc-ca.pem --apply
 ```
 
 For an already trusted public certificate, omit `--ca-bundle`. The script validates

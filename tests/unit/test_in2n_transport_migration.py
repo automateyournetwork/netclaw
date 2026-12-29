@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import pytest
 ROOT=Path(__file__).resolve().parents[2]
-s=importlib.util.spec_from_file_location('in2n_migration',ROOT/'scripts/migrate-in2n-transport.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+s=importlib.util.spec_from_file_location('in2n_migration',ROOT/'scripts/migrations/migrate-in2n-transport.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 
 def test_local_preview_apply_restore(tmp_path):
     p=tmp_path/'.env';original=b'OTHER=fixture\nN2N_IN2N_PORT=8178\n';p.write_bytes(original)

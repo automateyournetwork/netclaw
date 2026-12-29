@@ -26,9 +26,9 @@ git archive "$tag" VERSION scripts config labs/ha labs/ollama labs/foundry \
   ui/netclaw-visual docs/reference specs/072-hud-2-org-chart/fixtures | tar -x -C "$src"
 cd "$src"
 export R=$(mktemp -d "$HOME/foundry-run.XXXXXXXX")
-/usr/bin/python3.12 -I -B scripts/foundry-services.py --root "$R" build
+/usr/bin/python3.12 -I -B scripts/enterprise/foundry-services.py --root "$R" build
 export PY="$R/roles/frozen/venv/bin/python"
-service_phase() { "$PY" -I -B scripts/foundry-services.py --root "$R" "$@"; }
+service_phase() { "$PY" -I -B scripts/enterprise/foundry-services.py --root "$R" "$@"; }
 service_phase images
 service_phase calculator
 cat "$R/images.json"
@@ -101,7 +101,7 @@ Use the exported source and same `R` and `PY` from above. Keep each foreground s
 ```bash
 service_phase border --origin https://localhost:48205 --password-file "$OWNER_PASSWORD_FILE"
 service_phase validate border
-"$PY" -I -B scripts/foundry-services.py --root "$R" run border
+"$PY" -I -B scripts/enterprise/foundry-services.py --root "$R" run border
 ```
 
 Wait for the Border listener on loopback 48183 and its operator bridge. In the control shell, enroll once. The Border issues a five-minute one-use token. The launcher retains a durable attempt record, consumes the token through `protected-enroll.py`, removes the transient token file and records the enrolled generation. The reviewed model is advertised for v3 grants only.
@@ -109,7 +109,7 @@ Wait for the Border listener on loopback 48183 and its operator bridge. In the c
 ```bash
 service_phase enroll --runtime "$R/runtime.json"
 service_phase validate member
-"$PY" -I -B scripts/foundry-services.py --root "$R" run member
+"$PY" -I -B scripts/enterprise/foundry-services.py --root "$R" run member
 ```
 
 Check for verified hub attestation and the expected enrollment generation. The Border and member each use their own signing identity and state. If the response is lost, preserve both homes and inspect the enrollment attempt. Never remove an attempt marker or reissue a token to get around an uncertain outcome. For the HUD, in a third terminal run the following.
@@ -143,14 +143,14 @@ Keep direct HTTP off public interfaces. Do not disable TLS verification. The hig
 
 ## Adoption and existing integrations
 
-Start with `python3 scripts/enterprise-compat.py preview` against the existing interactive home and review every dependency with its owner. Preserve local/remote MCP endpoints, service credentials, source authorization, per-user records, agent workspaces and discovery provenance separately. A skill pin supplies reviewed instructions only. It grants no tool authority. This pilot qualifies the calculator and the optional IOS XE binding. Keep unsupported agents, tools, custom integrations and their memory or discovery dependencies on their existing path until separately qualified. Do not copy the interactive home, flatten individual memory into shared state, or treat missing coverage as a pass.
+Start with `python3 scripts/enterprise/enterprise-compat.py preview` against the existing interactive home and review every dependency with its owner. Preserve local/remote MCP endpoints, service credentials, source authorization, per-user records, agent workspaces and discovery provenance separately. A skill pin supplies reviewed instructions only. It grants no tool authority. This pilot qualifies the calculator and the optional IOS XE binding. Keep unsupported agents, tools, custom integrations and their memory or discovery dependencies on their existing path until separately qualified. Do not copy the interactive home, flatten individual memory into shared state, or treat missing coverage as a pass.
 
 Use a separate pilot home. The [adoption ledger](ENTERPRISE-COMPATIBILITY.md) records a decision independently of live access. Preview promotion, attach the actual private evidence and promote only an accepted stage. Higher stages require a signed registry and operator public key. Use the same home, audit database and GAIT history for rollback.
 
 ```bash
-"$PY" -I -B scripts/enterprise-adopt.py preview --home "$R/border" --to 1
-"$PY" -I -B scripts/enterprise-adopt.py promote --home "$R/border" --to 1 --evidence "$EVIDENCE_FILE"
-"$PY" -I -B scripts/enterprise-adopt.py status --home "$R/border"
+"$PY" -I -B scripts/enterprise/enterprise-adopt.py preview --home "$R/border" --to 1
+"$PY" -I -B scripts/enterprise/enterprise-adopt.py promote --home "$R/border" --to 1 --evidence "$EVIDENCE_FILE"
+"$PY" -I -B scripts/enterprise/enterprise-adopt.py status --home "$R/border"
 ```
 
 ## Rollback

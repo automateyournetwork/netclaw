@@ -15,7 +15,7 @@ def load(name, rel):
     return mod
 
 
-ec = load('ec239', 'scripts/enterprise-compat.py')
+ec = load('ec239', 'scripts/enterprise/enterprise-compat.py')
 eb = load('eb239', 'mcp-servers/protocol-mcp/bgp/federation/enterprise_budget.py')
 LIMITS = ec.load(ROOT, 'config/enterprise-budgets.json')['default']
 

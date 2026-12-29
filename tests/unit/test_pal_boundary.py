@@ -48,7 +48,7 @@ class PalBoundaryTest(unittest.TestCase):
             self.assertTrue(headers['x-openclaw-session-key'].startswith('agent:netclaw-pal:pal:'))
             factory.assert_called_with('127.0.0.1',18789,timeout=45)
     def test_prepare_dry_run_and_apply_preserve_original_main_config(self):
-        module_spec=importlib.util.spec_from_file_location('pal_prepare',ROOT/'scripts/pal-prepare-agent.py')
+        module_spec=importlib.util.spec_from_file_location('pal_prepare',ROOT/'scripts/pal/pal-prepare-agent.py')
         prepare=importlib.util.module_from_spec(module_spec);module_spec.loader.exec_module(prepare)
         with tempfile.TemporaryDirectory() as directory:
             home=Path(directory)

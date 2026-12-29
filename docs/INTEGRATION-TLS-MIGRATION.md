@@ -8,10 +8,10 @@ establish HTTPS trust. ANTA now requires1.10 or later within the supported1.x se
 Preview each configured integration, then apply:
 
 ```sh
-python3 scripts/migrate-integration-tls.py --service nautobot --ca-bundle /absolute/path/private-ca.pem
-python3 scripts/migrate-integration-tls.py --service nautobot --ca-bundle /absolute/path/private-ca.pem --apply
-python3 scripts/migrate-integration-tls.py --service anta --ca-bundle /absolute/path/eos-ca.pem
-python3 scripts/migrate-integration-tls.py --service anta --ca-bundle /absolute/path/eos-ca.pem --apply
+python3 scripts/migrations/migrate-integration-tls.py --service nautobot --ca-bundle /absolute/path/private-ca.pem
+python3 scripts/migrations/migrate-integration-tls.py --service nautobot --ca-bundle /absolute/path/private-ca.pem --apply
+python3 scripts/migrations/migrate-integration-tls.py --service anta --ca-bundle /absolute/path/eos-ca.pem
+python3 scripts/migrations/migrate-integration-tls.py --service anta --ca-bundle /absolute/path/eos-ca.pem --apply
 ```
 
 Omit `--ca-bundle` when the normal trust store already trusts the service. Obtain

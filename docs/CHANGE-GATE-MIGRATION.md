@@ -19,8 +19,8 @@ Configure these settings privately:
 Preview and adopt the production settings:
 
 ```sh
-python3 scripts/migrate-change-gates.py
-python3 scripts/migrate-change-gates.py --apply
+python3 scripts/migrations/migrate-change-gates.py
+python3 scripts/migrations/migrate-change-gates.py --apply
 ```
 
 Use `--env-file` for another runtime. Apply refuses missing credentials or invalid

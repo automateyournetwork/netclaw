@@ -7,7 +7,7 @@ import shutil
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('compat282', ROOT / 'scripts/enterprise-compat.py')
+SPEC = importlib.util.spec_from_file_location('compat282', ROOT / 'scripts/enterprise/enterprise-compat.py')
 ec = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ec)
 REGISTRY = ec.load(ROOT, 'config/enterprise-qualifications.json')

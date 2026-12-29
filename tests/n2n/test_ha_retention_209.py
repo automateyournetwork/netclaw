@@ -169,7 +169,7 @@ def test_store_status_reads_the_backend_size():
 
 def test_the_etcd_scripts_keep_ten_minutes_of_history():
     from pathlib import Path
-    root = Path(__file__).resolve().parents[2] / 'scripts'
+    root = Path(__file__).resolve().parents[2] / 'scripts/ha-cloud'
     for name in ('ha-r09-vm-net-etcd.sh', 'ha-r09a-vm-bootstrap.sh'):
         text = (root / name).read_text()
         assert '--auto-compaction-retention 10m' in text and '--auto-compaction-retention 1m ' not in text

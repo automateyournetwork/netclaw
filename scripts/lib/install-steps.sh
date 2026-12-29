@@ -517,7 +517,7 @@ if [ -e "$pyats_venv.previous" ] || [ -L "$pyats_venv.previous" ]; then previous
 netclaw_build python3 "$NETCLAW_DIR/scripts/setup-pyats-runtime.py" --target "$pyats_venv" || return 1
 PYATS_MCP_DIR="$pyats_venv/upstream"
 mkdir -p "$RUNTIME_HOME"
-if ! python3 "$NETCLAW_DIR/scripts/migrate-pyats-http.py" \
+if ! python3 "$NETCLAW_DIR/scripts/migrations/migrate-pyats-http.py" \
     --env-file "$RUNTIME_ENV" --repo "$NETCLAW_DIR" --venv "$pyats_venv" \
     --upstream "$PYATS_MCP_DIR/pyats_mcp_server.py" --apply; then
     # Roll back only the generation this invocation displaced, never an older

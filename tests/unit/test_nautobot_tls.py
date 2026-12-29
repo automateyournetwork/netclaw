@@ -23,7 +23,7 @@ def test_nautobot_verified_default_private_ca_and_explicit_override(server,monke
 
 @pytest.mark.parametrize('service,key',[('nautobot','NAUTOBOT_VERIFY_SSL'),('anta','ANTA_VERIFY_TLS')])
 def test_service_migration_is_repeatable_and_reversible(tmp_path,service,key):
-    spec=importlib.util.spec_from_file_location('tls_migration',ROOT/'scripts/migrate-integration-tls.py')
+    spec=importlib.util.spec_from_file_location('tls_migration',ROOT/'scripts/migrations/migrate-integration-tls.py')
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     path=tmp_path/'.env';original=b'OTHER=fixture\n';path.write_bytes(original)
     m.migrate(path,service=service);assert path.read_bytes()==original
