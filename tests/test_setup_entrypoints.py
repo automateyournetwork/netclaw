@@ -197,6 +197,12 @@ class NetclawSetupCLI(unittest.TestCase):
         broken = self.root / 'broken.json'
         broken.write_text(json.dumps(dict(self.plan, shape='nonsense')))
         self.assertEqual(self.setup('validate', str(broken)).returncode, 2)
+        # A relative FILE path is resolved against the current directory, not refused as unsafe.
+        relative = subprocess.run(self.args('validate', 'plan.json', '--json'), env=self.env, cwd=str(self.root),
+                                  stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+                                  start_new_session=True)
+        self.assertEqual(relative.returncode, 0, relative.stdout + relative.stderr)
+        self.assertTrue(json.loads(relative.stdout)['valid'])
         for argv in (('add', 'netbox'), ('remove', 'netbox'), ('assistant', '--openclaw'), ('bogus',), ('review',)):
             with self.subTest(argv=argv):
                 self.assertEqual(self.setup(*argv).returncode, 2)

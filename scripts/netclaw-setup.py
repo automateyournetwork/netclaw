@@ -124,6 +124,11 @@ class Setup:
             return self.drafts().load(target)[0]
         return None
 
+    @staticmethod
+    def absolute(target):
+        # The engine's guarded reads refuse relative paths (`unsafe_path`).
+        return str(Path(target).absolute())
+
     def note(self, text):
         sys.stderr.write(text + '\n')
 
@@ -131,13 +136,14 @@ class Setup:
     def validate(self, target, explain=False):
         plan = self.plan_from(target)
         if plan is None:
-            return self.engine(['explain' if explain else 'validate', '--plan', target])
+            return self.engine(['explain' if explain else 'validate', '--plan', self.absolute(target)])
         validator = self.validator()
         report = validator.inspect(plan)
         self.out(validator.explain(plan) if explain and report['valid'] else report)
         return 0 if report['valid'] else 2
 
     def apply_file(self, path):
+        path = self.absolute(path)
         code = self.validate(path, explain=True)
         if code:
             return code
