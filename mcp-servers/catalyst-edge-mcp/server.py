@@ -184,10 +184,10 @@ def change_list() -> dict:
     return _call("changes")
 
 
-if os.environ.get("NETCLAW_EDGE_PLATFORM") == "nxos":
+if os.environ.get("NETCLAW_EDGE_PLATFORM") in ("nxos", "eos"):
     # Do not advertise Catalyst configuration, capture or arbitrary show tools on Nexus.
     from nxos.app import register_mcp
-    mcp = FastMCP("nexus-edge")
+    mcp = FastMCP("eos-edge" if os.environ["NETCLAW_EDGE_PLATFORM"] == "eos" else "nexus-edge")
     register_mcp(mcp, _call)
 
 if __name__ == "__main__":

@@ -27,12 +27,18 @@ class Runtime:
         self.started = time.time()
         self.mode = e.get("NETCLAW_EDGE_MODE", "lab")
         platform = e.get("NETCLAW_EDGE_PLATFORM", "iosxe")
-        if platform not in ("iosxe", "nxos"):
+        if platform not in ("iosxe", "nxos", "eos"):
             raise ValueError("Unsupported Edge platform")
         self.nexus = None
-        if platform == "nxos":
+        if platform == "eos":
+            from eos import environment
+            self.env = e = environment(e)
+        if platform in ("nxos", "eos"):
             from nxos.fabric import Fabric
-            from nxos.access import checker as nx_checker
+            if platform == "eos":
+                from eos.device import checker as nx_checker
+            else:
+                from nxos.access import checker as nx_checker
             self.nexus = Fabric(e)
             self.nexus_chat = e.get("NETCLAW_NXOS_CHAT", "local")
             if self.nexus_chat not in ("local", "gateway") or e.get("NETCLAW_EDGE_HUD", "0") != "0":
