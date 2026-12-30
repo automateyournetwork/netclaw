@@ -78,6 +78,10 @@ Local lookup is deterministic and uses no model tokens. It draws from bounded sw
 
 During qualification one virtual switch reported **98% CPU**. Its neighbor compared the two leaves and identified a capacity problem on the far side. The existing Itential Gateway received two red reports with different sources. The application and routing probes still passed. That distinction let the operator investigate resource pressure without claiming an outage.
 
+In **Routing**, compare the neighbor table with the per-interface counts. NX-OS may return a blank neighbor table when the last neighbor disappears. NexusClaw keeps that read incomplete. When a unique, up point-to-point interface in the intended OSPF path list explicitly reports zero neighbors, the agent identifies that link in the card, chat and local incident record. Loopbacks and interfaces outside that list do not trigger this check.
+
+Use **Compare switches** to check recovery. The on-box Border evaluates a fresh, verified read of both switches for its incident record. Two clean observations must advance both switch timestamps. Reopening a result, repeating the same timestamps or getting a partial answer cannot clear a fault. The **Time** card distinguishes a polled NTP server (`=`) from the selected source (`*`).
+
 1. **Observe.** Each leaf keeps a local incident record with a subject, evidence, state, impact and next read. A current agent channel and a current fabric sample have separate freshness checks.
 2. **Corroborate.** A change in the peer's local summary can prompt a bounded follow-up read. A received report cannot count as an independent observation. Missing or stale data leaves uncertainty visible.
 3. **Inform.** A pinned, authorized peer or parent can receive a small health summary through the existing NCFED inventory. The agent checks recipient, channel, version and revision. Acknowledgement means the recipient accepted the inventory. It says nothing about a human reading it.

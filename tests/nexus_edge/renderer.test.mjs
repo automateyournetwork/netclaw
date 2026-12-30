@@ -14,6 +14,7 @@ function renderers(ports) {
     when: () => '',
     jump: () => '',
     search: '',
+    vrf: '',
   };
   const source = (file) =>
     readFileSync(new URL('../../mcp-servers/catalyst-edge-mcp/nxos/static/' + file, import.meta.url), 'utf8');
@@ -23,11 +24,30 @@ function renderers(ports) {
       source('delegation.js'),
       source('observations.js'),
       fabric.slice(fabric.indexOf('function table('), fabric.indexOf('const subtitle =')),
+      fabric.slice(fabric.indexOf('function rows('), fabric.indexOf('function table(')),
+      fabric.slice(fabric.indexOf('const subtitle ='), fabric.indexOf('\n', fabric.indexOf('const subtitle ='))),
+      fabric.slice(fabric.indexOf('function ospfInterfaces('), fabric.indexOf('function routing(')),
     ].join('\n'),
     view,
   );
   return view;
 }
+
+test('interface evidence still shows zero peers without a neighbor table', () => {
+  const view = renderers();
+  assert.equal(view.ospfInterfaces(), '');
+  view.t.spines = [
+    { interface: 'Lo0', type: 'LOOPBACK', neighbors: 0 },
+    { interface: 'Eth1/8', type: 'P2P', neighbors: 0, state: 'up', vrf: 'red' },
+    { interface: 'Eth1/9', type: 'P2P', neighbors: 1, state: 'up', vrf: 'blue' },
+  ];
+  view.vrf = 'red';
+  const html = view.ospfInterfaces();
+  assert.match(html, /OSPF interface counts/);
+  assert.match(html, /Eth1\/8/);
+  assert.match(html, /<td>0<\/td>/);
+  assert.doesNotMatch(html, /Lo0|Eth1\/9|undefined/);
+});
 
 test('traffic overview includes quiet ports and keeps missing observations distinct', () => {
   const view = renderers([

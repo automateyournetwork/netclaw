@@ -214,12 +214,12 @@ def decode(key, text):
             synchronized=False if re.search(r"(?i)no NTP peer|not synchronized|out of sync", text) else None,
         )
     if key == "ntp":
-        if not text.strip() or re.search("(?i)no .*peer", text):
+        if re.search(r"(?im)^\s*(?:no (?:ntp )?peers?\b|total peers\s*:\s*0\s*$)", text):
             return []
         return required(
             [
                 dict(peer=m[2], selected=m[1] == "*")
-                for m in re.finditer(rf"(?m)^\s*([*+#~ox -]?)\s*({IP})\s+", text)
+                for m in re.finditer(rf"(?m)^[ \t]*([=*+#~ox-]?)[ \t]*({IP})\s+", text)
             ]
         )
     if key == "modules":

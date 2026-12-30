@@ -257,6 +257,24 @@ class Broker:
         finally:
             lock.release()
 
+    def operator_observation(self):
+        """Let the on-box monitor witness a fresh, verified interactive comparison.
+
+        Use the same broker and evidence as the periodic path. The browser
+        cannot supply a finding, a task ID or either side of the comparison.
+        """
+        monitor = self.monitor
+        local = monitor.fabric.view() if monitor else None
+        result = self.request()
+        if (
+            monitor
+            and not result["cached"]
+            and local["state"] == "current"
+            and result["observation"]["state"] == "current"
+        ):
+            monitor.observe_pair(local, result)
+        return result
+
     def request(self):
         if not self.lock.acquire(blocking=False):
             raise ValueError
@@ -327,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
         ):
             return self.send_error(403)
         if self.path == "/observe":
-            return self.reply(self.server.broker.request)
+            return self.reply(self.server.broker.operator_observation)
         if self.path == "/refresh-directory":
             return self.reply(lambda: self.server.broker.directory.directory(refresh=True))
         start = re.fullmatch(r"/dispatch/([a-z-]+)/(" + TICKET + ")", self.path)

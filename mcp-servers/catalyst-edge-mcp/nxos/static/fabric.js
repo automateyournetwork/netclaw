@@ -400,21 +400,41 @@ function sessions(key) {
     outq: 'OutQ',
   });
 }
+function ospfInterfaces() {
+  const interfaces = rows('spines').filter((r) => String(r.type).toUpperCase() !== 'LOOPBACK');
+  if (!interfaces.length) return '';
+  return (
+    subtitle('OSPF interface counts') +
+    table(interfaces, {
+      interface: 'Port',
+      state,
+      type: 'Type',
+      neighbors: 'Neighbors',
+      process: 'Process',
+      area: 'Area',
+      vrf: 'VRF',
+    })
+  );
+}
 function routing() {
   return (
     panel(
       'underlay',
-      table(rows('ospf'), {
-        interface: 'Port',
-        router: 'Neighbor ID',
-        state,
-        area: 'Area',
-        address: 'Peer IP',
-        cost: 'Cost',
-        mtu: 'MTU',
-        uptime: 'Uptime',
-        vrf: 'VRF',
-      }),
+      table(
+        rows('ospf'),
+        {
+          interface: 'Port',
+          router: 'Neighbor ID',
+          state,
+          area: 'Area',
+          address: 'Peer IP',
+          cost: 'Cost',
+          mtu: 'MTU',
+          uptime: 'Uptime',
+          vrf: 'VRF',
+        },
+        { empty: sample.errors?.ospf ? 'Neighbor table unavailable.' : 'No neighbors in this view.' },
+      ) + ospfInterfaces(),
       true,
     ) +
     panel(
@@ -2035,7 +2055,7 @@ function operations() {
       table(
         t.ntp || [],
         { peer: 'NTP peer', selected: ['Selected', (r) => (r.selected ? 'Yes' : 'No')] },
-        { empty: 'No NTP associations reported.' },
+        { empty: sample.optional_errors?.ntp ? 'NTP peer data unavailable.' : 'No NTP associations reported.' },
       ),
   );
   const policy = controlPlane();

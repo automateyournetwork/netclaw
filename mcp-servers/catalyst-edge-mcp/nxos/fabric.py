@@ -236,12 +236,30 @@ def findings(t, errors, intent):
                     f"Queued updates for {row[identity]}",
                     f"In {row['inq']}, out {row['outq']}. Compare the next sample.",
                 )
-    for row in t.get("spines", []):
-        if row.get("alone"):
+    # A 9300v can return no text for "show ip ospf neighbors" after losing
+    # the last adjacency. Keep that read unknown. Only the independent
+    # interface count can establish zero, on a uniquely identified path
+    # that the operator actually expects to carry a neighbor.
+    brief = t.get("spines", [])
+    interface_count = Counter(row["interface"] for row in brief)
+    expected = set(intent.get("ospf", []))
+    for row in brief:
+        zero_on_path = (
+            PLATFORM == "nxos"
+            and "ospf" in errors
+            and "ospf" not in t
+            and "spines" not in errors
+            and row["interface"] in expected
+            and interface_count[row["interface"]] == 1
+            and row.get("state", "").lower() == "up"
+            and row.get("type", "").upper() == "P2P"
+            and row.get("neighbors") == 0
+        )
+        if row.get("alone") or zero_on_path:
             issue(
                 "underlay",
                 "No OSPF neighbor on " + row["interface"],
-                "This point-to-point link is up and runs OSPF, but no router answers. Check the far end.",
+                "The point-to-point interface is up and reports 0 neighbors. Check the far end, area and timers.",
                 "critical",
             )
     for row in t.get("nve", []):
