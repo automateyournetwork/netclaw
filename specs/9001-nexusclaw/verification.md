@@ -225,6 +225,25 @@ The following stages have different evidence. The earlier release observations a
 
 In the recorded specialist run the two leaves shared the same release. Each result contained seven Cisco advisory candidates and 18 associated NVD records. The release totals overlap. Genie and the local parser agreed on seven of nine comparisons before formatting diagnostics. NetBox returned no exact name match. Treat these as dated findings requiring review even when every member is reachable. No additional security probes or device remediation were performed.
 
+### Specialist results in Overview, Viz and chat
+
+Build `c2f399c8` carried the same typed classifications into the signed-in overview, Viz, local answers and bounded chat context. A cached security response keeps its provider time. NetBox uses `observed` for an interface count, so the inventory result takes its time from the switch sample. Repeating a task during its cooldown preserves the earlier result and age.
+
+The kit inspector checked 373 source files, both image archives and a 59-file application update. In isolated containers without network access, the Edge user wrote the limited summary and the peer user read it through the read-only mount. The local and parent readings matched on all four roles in all four archived switch responses.
+
+| Archived input | Fabric checks OK | OK out of 40 | Review | Unknown |
+|---|---:|---:|---:|---:|
+| First leaf with specialist results | 6 | 26 | 9 | 5 |
+| Second leaf with specialist results | 6 | 25 | 9 | 6 |
+| First leaf after the earlier app restart | 6 | 31 | 0 | 9 |
+| Second leaf after the earlier app restart | 6 | 31 | 0 | 9 |
+
+The earlier records included time, policy, interface counter and management read warnings alongside the four specialist findings. The later records had no current specialist results. They also lacked a sensor reading, two on-demand reads and recent events on two receivers. The nine unknowns precluded a green assessment. These are evaluations of dated inputs. **The 40-check switch rollout remains unverified.**
+
+Chrome rendered the saved responses at 390 and 1440 pixels with network traffic blocked. The overview and Viz showed four connected members with four review results. The links to security and member evidence worked. Both older switch publications displayed as stale on the Gateway model. All six parent views and eight leaf panels passed their focused error and accessibility checks.
+
+Local results included 281 Nexus, 61 EOS, 1,689 Catalyst, 4 renderer, 78 Viz and 857 HUD tests passing in their respective runs. Catalyst skipped six tests and HUD skipped one. Both web builds and the release, catalog and registration checks passed. The Viz rebuild used the repository lockfile, including Three.js 0.188.0. Git whitespace checks passed on authored files. The generated dependency chunk retains whitespace in the library's shader source.
+
 ## Acceptance map
 
 | Spec 9001 criterion | Evidence | Remaining limit |
