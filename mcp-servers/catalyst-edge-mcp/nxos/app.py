@@ -238,8 +238,12 @@ def build_nexus(rt, sess, login, logout, token):
         if not who:
             return j({"ok": False, "error": "Sign in required"}, 401)
         path = req.url.path
+        # This count lives on the browser session only. No prompts, task IDs,
+        # installation-wide totals or inferred provider costs cross this boundary.
+        chat_usage = dict(answers=who.get("_nexus_answers", 0), last=who.get("_nexus_answered"))
         s = await asyncio.to_thread(snapshot, who["role"] == "approver", path == "/edge/viz/api/snapshot")
         if path == "/edge/viz/api/snapshot":
+            members = s["federation"].get("members") or {}
             return j(
                 dict(
                     name=s["tables"].get("host"),
@@ -254,6 +258,13 @@ def build_nexus(rt, sess, login, logout, token):
                     feeds=s["feeds"],
                     traffic=s["traffic"],
                     chat_mode=rt.nexus_chat,
+                    chat_usage=chat_usage,
+                    risk_status=[
+                        {k: r.get(k) for k in ("name", "state", "live", "scoped", "heartbeat_age_s")}
+                        for r in members.get("rows", [])
+                    ]
+                    if members.get("enabled")
+                    else None,
                     federation={
                         k: v
                         for k, v in s["federation"].items()
@@ -304,6 +315,7 @@ def build_nexus(rt, sess, login, logout, token):
         s["user"] = who["user"]
         s["role"] = who["role"]
         s["native_clients"] = rt.env.get("NETCLAW_NXOS_CLIENTS") == "1"
+        s["chat_usage"] = chat_usage
         # Render an evidence dialog against the sample the operator clicked,
         # without a second round trip or a race with a newer collection.
         s["cards"] = [

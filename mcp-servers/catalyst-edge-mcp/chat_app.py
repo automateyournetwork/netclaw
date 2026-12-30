@@ -384,7 +384,10 @@ def build_routes(rt, sess, gateway_client=None):
                 if local:
                     if getattr(rt, "nexus_delegations", None):
                         await rt.nexus_delegations.add_context(snapshot, s, message)
-                    return j({"response": rt.nexus_turn(snapshot, message, [text_of(m["content"]) for m in user_turns[-4:]]),
+                    text = rt.nexus_turn(snapshot, message, [text_of(m["content"]) for m in user_turns[-4:]])
+                    s["_nexus_answers"] = s.get("_nexus_answers", 0) + 1
+                    s["_nexus_answered"] = int(time.time())
+                    return j({"response": text,
                               "activations": {"integrations": [], "skills": [], "devices": []},
                               "fromGateway": False, "source": "nxos", "confirmed": True, "installationId": installation(s), "gatewayIssue": None,
                               "assessmentRefs": [], "assessmentBinding": "unbound",
@@ -416,6 +419,9 @@ def build_routes(rt, sess, gateway_client=None):
                 await asyncio.to_thread(keeper, {"op": "gw_end"})
         finally:
             busy.discard(key)
+        if nexus:
+            s["_nexus_answers"] = s.get("_nexus_answers", 0) + 1
+            s["_nexus_answered"] = int(time.time())
         return j({"response": text, "activations": {"integrations": [], "skills": [], "devices": []}, "fromGateway": True, "gatewayIssue": None,
                   "assessmentRefs": [], "assessmentBinding": "unbound", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())})
 

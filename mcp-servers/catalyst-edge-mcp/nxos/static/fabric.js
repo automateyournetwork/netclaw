@@ -30,6 +30,7 @@ const pages = {
   jev: ['◌', 'Jev decisions'],
   security: ['▱', 'Security'],
   diagnostics: ['◷', 'Diagnostics'],
+  assistant: ['◍', 'Chat & clients'],
   changes: ['↺', 'Changes'],
   evidence: ['≡', 'Evidence'],
 };
@@ -852,6 +853,106 @@ async function measureReads() {
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-measure-reads]')) measureReads();
 });
+function handoverText() {
+  const active = (sample.federation?.peers || []).filter(
+    (p) => p.pinned && p.state === 'federated' && p.channel_state === 'up',
+  ).length;
+  const members = (sample.federation?.members?.rows || []).filter(
+    (m) => m.live && m.scoped && m.state === 'active',
+  ).length;
+  const count = (key) => (sample.findings || []).filter((f) => f.severity === key).length;
+  const current = Object.values(sample.feeds || {}).filter((f) => f.state === 'current').length;
+  const when = sample.finished ? new Date(sample.finished * 1000).toISOString() : 'No sample';
+  const state = ['current', 'partial', 'stale'].includes(sample.state) ? sample.state : 'unavailable';
+  if (!['current', 'partial'].includes(state))
+    return `NexusClaw · ${when} · ${state}. Verify the collector before using older observations.`;
+  const coverage = sample.federation?.available ? `${active} pinned channels up` : 'Federation unavailable';
+  const risk = sample.federation?.members?.enabled
+    ? `${members} scoped members active`
+    : 'Member status unavailable';
+  return `NexusClaw · ${when} · ${state}\n${count('critical')} critical findings · ${count('warning')} warnings · ${current} current feeds\n${coverage} · ${risk}\nReview evidence and timestamps on the switch before taking action.`;
+}
+function assistant() {
+  const usage = sample.chat_usage || {};
+  const local = sample.chat === 'local';
+  const roles = sample.federation?.members || {};
+  const roster = roles.rows || [];
+  const live = roster.filter((r) => r.live && r.scoped && r.state === 'active');
+  return [
+    panel(
+      'chat-mode',
+      kv({
+        'Answer source': local ? 'Local fabric lookup' : 'Configured Gateway',
+        'Replies this sign-in': usage.answers,
+        'Last reply': when(usage.last),
+        'Model tokens': local ? 'No model call' : 'Provider usage unavailable',
+        'Model cost': local ? 'No model charge' : 'Not reported',
+      }) +
+        '<p class="pad">Only successful chat replies in this browser session count. Jev checks are separate advisory requests.</p>' +
+        '<div class="agent-foot"><a href="/chat">Open chat ↗</a><a href="/chat/canvas">Canvas ↗</a>' +
+        jump('jev', 'Jev decisions') +
+        '</div>',
+      false,
+      'Chat usage',
+    ),
+    panel(
+      'native-access',
+      kv({
+        'NetClaw Mobile': sample.native_clients ? 'Enabled' : 'Off',
+        'VS Code': sample.native_clients ? 'Enabled' : 'Off',
+        'Sign-in': 'Switch AAA',
+        'Native access': sample.native_clients ? 'Read and chat' : 'Disabled',
+        'Change review': 'Browser only',
+      }) +
+        '<p class="pad">' +
+        (sample.native_clients
+          ? 'Use this switch’s HTTPS origin to connect. Check the runtime identity before signing in. Enabled access does not confirm a connected client.'
+          : 'Native clients require separate opt-in at installation.') +
+        '</p>' +
+        (sample.native_clients
+          ? '<div class="agent-foot"><code>' + esc(location.origin) + '</code></div>'
+          : ''),
+      false,
+      'Phone and editor',
+    ),
+    panel(
+      'member-access',
+      kv({
+        'Risk layer': roles.enabled ? 'Enabled' : 'Unavailable',
+        'Active and scoped': roles.enabled ? live.length : null,
+        'Registered on this switch': roles.enabled ? roster.length : null,
+        'Member access': 'Machine only',
+      }) +
+        '<p class="pad">Provision members with the deployment kit. Verify their identity and device scope, then test the specific skill before relying on it.</p>' +
+        '<div class="agent-foot">' +
+        jump('members', 'Risk members') +
+        jump('remote', 'Remote members') +
+        jump('agents', 'Peer trust') +
+        '</div>',
+      false,
+      'Member enrollment',
+    ),
+    panel(
+      'handover',
+      '<p class="pad">Review this summary before copying. It excludes switch names, addresses and message contents. Direct Slack delivery is unavailable on this profile.</p><pre class="handover" id="handover-text">' +
+        esc(handoverText()) +
+        '</pre>' +
+        '<div class="agent-foot"><button type="button" data-copy-handover>Copy summary</button><span id="copy-result" role="status">Nothing sent</span></div>',
+      false,
+      'Shift handover',
+    ),
+  ].join('');
+}
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-copy-handover]')) return;
+  const result = $('copy-result');
+  try {
+    await navigator.clipboard.writeText($('handover-text').textContent);
+    result.textContent = 'Copied to this device';
+  } catch {
+    result.textContent = 'Select the text above and copy it manually';
+  }
+});
 function diagnostics() {
   const f = sample.federation || {};
   const ready = f.members?.rows?.some(
@@ -870,6 +971,9 @@ function diagnostics() {
     'vpc',
     'nv overlay',
     'lldp',
+    'grpc',
+    'netconf',
+    'restconf',
     'telemetry',
     'nxapi',
   ];
@@ -913,7 +1017,8 @@ function diagnostics() {
         features.map(([feature, state]) => ({ feature, state })),
         { feature: 'Protocol', state },
         { empty: 'No matching feature states reported.' },
-      ) + '<p class="pad">NX-OS feature state is separate from adjacency health.</p>',
+      ) +
+        '<p class="pad">The NX-OS telemetry feature and the gNMI stream over gRPC have separate states. Check Telemetry for receipt times and Routing for adjacencies.</p>',
       false,
       'Protocol enablement',
       jump('evidence', 'All features'),
@@ -949,6 +1054,7 @@ function diagnostics() {
   );
 }
 const views = {
+  assistant,
   diagnostics,
   operations,
   agents,
@@ -957,8 +1063,8 @@ const views = {
   jev: () => directoryView(true),
   security: () => securityCards(),
   overview: () =>
-    map() +
     trafficPulse() +
+    map() +
     system() +
     findings() +
     incidentPanel(true) +
@@ -992,6 +1098,7 @@ function render() {
   $('title').textContent = pages[page][1];
   $('crumb').innerHTML = `<b>${esc(t.host || 'NexusClaw')}</b><span>/</span><em>${esc(pages[page][1])}</em>`;
   $('subtitle').textContent = [
+    'NexusClaw 2.2.8',
     t.version?.model,
     t.version?.version ? 'NX-OS ' + t.version.version : '',
     sample.chat === 'local' ? 'Local fabric lookup' : 'Gateway chat',

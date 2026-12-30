@@ -66,7 +66,7 @@ async function readDirectory(refresh = false) {
 }
 function remoteReceipt(job) {
   if (!job) return '';
-  const state = job.state;
+  const jobState = job.state;
   const labels = {
     working: 'Awaiting a signed peer response…',
     submitted: 'Submitted. Waiting for the peer…',
@@ -79,7 +79,8 @@ function remoteReceipt(job) {
     unconfirmed: 'Outcome unknown. Check the Border task ledger before trying again.',
     unverified: 'No valid typed evidence was returned.',
   };
-  if (state !== 'completed') return `<p class="pad" role="status">${esc(labels[state] || state)}</p>`;
+  if (jobState !== 'completed')
+    return `<p class="pad" role="status">${esc(labels[jobState] || jobState)}</p>`;
   const r = job.result;
   let body = `<div class="agent-foot">${chip(r.state)}<span>${esc(job.ref)} · ${esc(when(r.at ?? job.received))}</span></div>`;
   if (r.advisory_only) {

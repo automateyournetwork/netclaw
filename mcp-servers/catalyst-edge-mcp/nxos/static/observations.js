@@ -11,7 +11,7 @@ function byteSize(value) {
   );
 }
 function observedWindow(v) {
-  return v.finished
+  return v.finished && Number.isFinite(v.started) && v.finished >= v.started
     ? when(v.finished) + ' · ' + (v.finished - v.started).toFixed(1) + 's window'
     : 'No window';
 }
@@ -20,22 +20,49 @@ function sourceButton(kind, question) {
 }
 function trafficPulse() {
   const v = sample.traffic || { state: 'off' };
-  if (v.state === 'off') return '';
-  const total = v.ports?.reduce((n, p) => n + (p.frames || 0), 0);
+  const ports = (v.ports || [])
+    .filter((p) => ['observed', 'quiet'].includes(p.state))
+    .map((p) => (p.state === 'quiet' ? { ...p, records: 0, frames: 0 } : p));
+  const sum = (rows, field) =>
+    rows.length && rows.every((p) => Number.isFinite(p[field]))
+      ? rows.reduce((n, p) => n + p[field], 0)
+      : null;
+  const tile = (target, name, value, note) =>
+    `<a href="/edge#${target}"><span>${esc(name)} ↗</span><strong>${esc(value)}</strong><small>${esc(note)}</small></a>`;
   const formats = ['IPFIX', 'NetFlow v9']
-    .map((k) => {
-      const rows = v.ports?.filter((p) => p.format === k) || [];
-      const measured = rows.filter((p) => p.state === 'observed' || p.state === 'quiet');
-      return `<a href="/edge#traffic"><span>${k}</span><strong>${measured.length ? measured.reduce((n, p) => n + (p.records || 0), 0) : '—'}</strong><small>sampled records</small></a>`;
+    .map((format) => {
+      const measured = ports.filter((p) => p.format === format);
+      return tile('traffic', format, sum(measured, 'records'), 'sampled records');
     })
     .join('');
-  const drops = t.queue_counts?.length ? t.queue_counts.reduce((n, c) => n + c.dropped, 0) : null;
-  const links = `<div class="pulse">${formats}<a href="/edge#capture"><span>Capture</span><strong>${esc(total)}</strong><small>IPv4 headers</small></a><a href="/edge#qos"><span>QoS</span><strong>${esc(t.queuing?.length)}</strong><small>${drops == null ? 'classes · drops unknown' : 'classes · ' + drops + ' drops'}</small></a></div>`;
+  const total = sum(ports, 'frames');
+  const drops = sum(t.queue_counts || [], 'dropped');
+  const history = (v.history || []).slice(-16);
+  const max = Math.max(1, ...history.map((w) => w.flows));
+  const bars = history
+    .map((w, i) => {
+      const height = Math.max(1, Math.round((w.flows / max) * 30));
+      return `<rect x="${i * 8}" y="${31 - height}" width="5" height="${height}" rx="1"><title>${esc(when(w.at))} · ${esc(w.flows)} records · ${esc(w.state)}</title></rect>`;
+    })
+    .join('');
+  const spark = history.length
+    ? `<a class="pulse-plot" href="/viz#volume"><span>Window history ↗</span><svg role="img" aria-label="Sampled flow records by window" viewBox="0 0 128 32" preserveAspectRatio="none">${bars}</svg><small>${history.length} ${history.length === 1 ? 'window' : 'windows'} · peak ${esc(Math.max(...history.map((w) => w.flows)))}</small></a>`
+    : '';
+  const links = `<div class="pulse">${formats}${tile('capture', 'Capture', total, 'IPv4 headers')}${tile('qos', 'QoS', t.queuing?.length, drops == null ? 'classes · drops unknown' : 'classes · ' + drops + ' drops')}${spark}</div>`;
+  const detail = v.ports ? observedWindow(v) : 'No active window';
   return panel(
     'signal',
     links +
-      `<p class="pad">${esc(v.source || 'Fabric collector')} · ${esc(v.ports ? observedWindow(v) : v.state)} · <a href="/edge#traffic">Inspect traffic ↗</a></p>`,
-    false,
+      '<div class="agent-foot"><span>' +
+      esc(v.source || 'Fabric collector') +
+      ' · ' +
+      esc(detail) +
+      '</span>' +
+      jump('remote', 'Remote members') +
+      jump('jev', 'Jev decisions') +
+      jump('diagnostics', 'Diagnostics') +
+      '</div>',
+    true,
     'Fabric traffic',
     chip(v.state),
   );

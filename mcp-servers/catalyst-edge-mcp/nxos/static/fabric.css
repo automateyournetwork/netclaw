@@ -869,9 +869,21 @@ button:disabled {
 #nav {
   flex-shrink: 0;
 }
+.handover {
+  white-space: pre-wrap;
+  background: var(--nav);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  line-height: 1.6;
+  margin: 0 16px 16px;
+}
+.agent-foot code {
+  overflow-wrap: anywhere;
+}
 .pulse {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
   gap: 10px;
   padding: 16px;
 }
@@ -899,6 +911,19 @@ button:disabled {
 }
 .pulse a:nth-child(even) {
   color: var(--blue);
+}
+.pulse-plot svg {
+  display: block;
+  height: 29px;
+  width: 100%;
+  fill: var(--mint);
+}
+.pulse-plot rect {
+  opacity: 0.62;
+}
+.pulse-plot rect:last-child,
+.pulse-plot rect:hover {
+  opacity: 1;
 }
 .signal-bars {
   margin: 0;
@@ -967,11 +992,15 @@ button:disabled {
     grid-template-columns: minmax(85px, 1.6fr) minmax(35px, 1fr) auto;
   }
   .pulse {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 10px;
     gap: 6px;
   }
   .pulse a {
     padding: 10px;
+  }
+  .pulse-plot {
+    grid-column: 1 / -1;
   }
 }
 

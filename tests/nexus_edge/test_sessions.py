@@ -33,6 +33,30 @@ def test_browser_holds_two_distinct_switches_and_layout_scopes(env, tmp_path):
     assert re.fullmatch(r"[0-9a-f-]{36}", data["scope"])
 
 
+def test_chat_count_is_session_local_and_only_counts_success(env):
+    rt = Runtime(env)
+    client = TestClient(build_app(rt), base_url="https://example.test", follow_redirects=False)
+    api = "/edge/api/nexus"
+    viz = "/edge/viz/api/snapshot"
+    assert client.get(viz).status_code == 401
+    for _ in range(2):
+        client.cookies.set(rt.nexus_cookie, rt.sessions.create("viewer", 1, "viewer", "client"))
+        info = client.get(api).json()
+        assert info["chat_usage"] == {"answers": 0, "last": None}
+        assert info["chat"] == "local"
+        headers = {"X-NetClaw-Installation": info["scope"]}
+        assert client.post("/api/chat", headers=headers, json={}).status_code == 401
+        assert client.get(viz).json()["chat_usage"] == info["chat_usage"]
+        turn = {"message": "How is EVPN?", "hudThread": "chat-5467fb96-7a00-4d5d-808a-046bb5980f15"}
+        response = client.post("/api/chat", headers=headers, json=turn)
+        assert response.status_code == 200 and not response.json()["fromGateway"]
+        usage = client.get(api).json()["chat_usage"]
+        assert set(usage) == {"answers", "last"} and usage["answers"] == 1 and usage["last"] > 0
+        assert client.get(viz).json()["chat_usage"] == usage
+        client.get("/auth/logout")
+        assert client.get(api).status_code == 401
+
+
 def test_viz_login_target_is_fixed_and_uses_switch_session(env, monkeypatch):
     rt = Runtime(env)
     c = TestClient(build_app(rt), base_url="https://example.test", follow_redirects=False)

@@ -174,7 +174,24 @@ function operational(s, select) {
   );
   $('coverage').replaceChildren(
     ...Object.entries(l.source || {}).map(([k, n]) => row('Source cards · ' + k, n)),
+    foot('Use Sources to review the commands and collection errors behind each card.'),
+  );
+  const names = { netbox: 'NetBox', pyats: 'pyATS', psirt: 'Cisco PSIRT', cve: 'CVE' };
+  $('risk-activity').replaceChildren(
+    ...(s.risk_status?.length
+      ? s.risk_status.map((r) => {
+          const status = !r.scoped ? 'Check scope' : r.live && r.state === 'active' ? 'Live' : 'Check member';
+          const age = Number.isFinite(r.heartbeat_age_s) ? fmt(r.heartbeat_age_s) + 's ago' : 'No receipt';
+          return row(names[r.name] || r.name, status + ' · ' + age);
+        })
+      : [foot(s.risk_status ? 'No enrolled members.' : 'Member state unavailable.')]),
+    foot('Heartbeat age comes from the local Border. Run a check to verify a member can answer.'),
+  );
+  $('chat-usage').replaceChildren(
     row('Chat', s.chat_mode === 'local' ? 'Local fabric lookup' : 'Configured Gateway'),
+    row('Replies this sign-in', fmt(s.chat_usage?.answers)),
+    row('Last reply', clock(s.chat_usage?.last)),
+    row('Model usage', s.chat_mode === 'local' ? 'No model call' : 'Not reported'),
     foot(
       s.chat_mode === 'local'
         ? 'Local answers use switch evidence without a model call. Advisory work has its own provider budget.'
