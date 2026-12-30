@@ -33911,7 +33911,8 @@
         "gait",
         "subnet-calc",
         "drawio-rfc",
-        "uml"
+        "uml",
+        "proxmox"
       ]
     },
     {

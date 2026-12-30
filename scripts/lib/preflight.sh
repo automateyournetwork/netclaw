@@ -38,6 +38,17 @@ netclaw_platform_reason() {
         awk -F '|' -v component="$1" '$1 == component { print $2 }'
 }
 
+# A profile lists every component it can use. Keep the ones this host runs
+# and name the rest, so preflight does not block the whole profile.
+netclaw_keep_host_components() {
+    local id kept="" left_out=""
+    for id in $SELECTED; do
+        if [ -n "$(netclaw_platform_reason "$id")" ]; then left_out="$left_out $id"; else kept="$kept $id"; fi
+    done
+    [ -z "$left_out" ] || log_info "Not available on this host, so left out of the profile:$left_out"
+    SELECTED="${kept# }"
+}
+
 netclaw_component_preflight() {
     python3 "$SCRIPT_DIR/installer-preflight.py" --os "$NETCLAW_OS" \
         --arch "$NETCLAW_ARCH" --python "$NETCLAW_PY" --components "$SELECTED" --runtime "${RUNTIME:-openclaw}"
