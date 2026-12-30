@@ -4,7 +4,8 @@
 
 | Command | Result |
 |---|---|
-| `python -m pytest tests/eos_edge` | PASS, 58 |
+| `python -m pytest tests/eos_edge` | PASS, 60 |
+| `python -m pytest tests/catalyst_edge` (2026-12-30, after the T14 fix; #600 had left one failure) | 1,686 passed, 8 skipped |
 | `python -m pytest tests/nexus_edge` (unmodified, A7) | PASS, 64 |
 | `python3 scripts/dev/verify-spec-artifacts.py` | PASS |
 | Image scan, HIGH and CRITICAL | 0 CRITICAL. 53 HIGH in Debian base packages, none in the Python packages |
