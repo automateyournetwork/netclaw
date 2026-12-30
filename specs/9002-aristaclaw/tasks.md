@@ -16,3 +16,4 @@
 - [ ] T11 Rebase on spec 9001 and repeat the live checks
 - [ ] T12 Version, changelog and release notes, coordinated with the maintainer
 - [ ] T13 MLAG and a physical platform
+- [X] T14 Keep device code out of `chat_app.py`: the EOS profile hands the chat its wording (`tests/eos_edge/test_platform_wording.py`)
