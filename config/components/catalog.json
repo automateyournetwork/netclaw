@@ -33583,9 +33583,9 @@
     {
       "id": "edge-overview",
       "title": "edge-overview",
-      "description": "Select the on-switch NetClaw Edge profile. Route NX-OS fabric and incident questions to NexusClaw and IOS XE operations to CatClaw. Check capability, evidence freshness and approval scope before acting.",
+      "description": "Choose an on-switch NetClaw Edge profile. Use NexusClaw for NX-OS, CatClaw for IOS XE and AristaClaw for EOS. Check evidence freshness, capabilities and approval scope.",
       "path": "workspace/skills/edge-overview/SKILL.md",
-      "sha256": "5f3872129500cb1ef2fc2fa3bf6610baa0841b81bcea5b2d4545cdb6d913d5c7",
+      "sha256": "187b91b16262a1ea87f063a91afab9108cc2b598c7a058f49b6e208b601ff86e",
       "components": [],
       "servers": [],
       "availability": "external",

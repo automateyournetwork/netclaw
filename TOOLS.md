@@ -2135,6 +2135,12 @@ tools; Holddown adds `holddown_wait_for_approval`, `holddown_change_set`, `holdd
 `commit confirmed` -> check -> confirm. No tool can approve; `diagnose --live` checks that, and that Holddown is what
 answers. `disable` puts the direct entry back. See `docs/HOLDDOWN.md`.
 
+## Edge on Arista EOS (spec 9002)
+
+Use the [AristaClaw guide](docs/aristaclaw/README.md). It is installed separately on each switch and is not an MCP server of this agent.
+Inside the switch it offers seven reads: `edge_status`, `edge_posture`, `edge_facts`, `edge_cards`, `edge_card`, `fabric_lookup` and
+`feeds_status`. Check `state` and `age_s` first: a stale sample cannot show that a neighbor or route is missing.
+
 ## Edge Border tools (spec 9000)
 
 **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.** The Border's own concise tool reference, loaded in its workspace instead of this file, is `deploy/catalyst-edge/TOOLS.md`: `edge_posture`, the `/edge/api/*` card endpoints, the `n2n_*` tools, the Jev member (`jev_status`, `jev_evaluate`) and packet capture.

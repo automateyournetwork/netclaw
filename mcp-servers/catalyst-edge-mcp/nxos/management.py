@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import http.client
 import json
+import os
 import re
 import ssl
 import time
@@ -25,6 +26,8 @@ POLL = {
     "netconf": "NETCONF",
     "gnmi": "gNMI",
 }
+if os.environ.get("NETCLAW_EDGE_PLATFORM") == "eos":
+    POLL = {}  # the host collector is the only read path; no monitoring account enters the app
 LIMIT = 2 * 1024 * 1024
 
 

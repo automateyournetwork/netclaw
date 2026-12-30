@@ -4,7 +4,7 @@ export function localFabricLookup() {
   return edgeChat && current?.kind === 'openclaw' && current?.role === 'border' && current?.capabilities?.localFabricLookup === true;
 }
 export function localFabricReply(value) {
-  return localFabricLookup() && value?.source === 'nxos' && value.confirmed === true && value.fromGateway === false &&
+  return localFabricLookup() && ['nxos', 'eos'].includes(value?.source) && value.confirmed === true && value.fromGateway === false &&
     value.gatewayIssue === null && value.installationId === current.installationId && typeof value.response === 'string' && !!value.response.trim();
 }
 export function workspaceFetch(url, options = {}) {

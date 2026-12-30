@@ -1,14 +1,13 @@
 ---
 name: edge-overview
-description: "Select the on-switch NetClaw Edge profile. Route NX-OS fabric and incident questions to NexusClaw and IOS XE operations to CatClaw. Check capability, evidence freshness and approval scope before acting."
+description: "Choose an on-switch NetClaw Edge profile. Use NexusClaw for NX-OS, CatClaw for IOS XE and AristaClaw for EOS. Check evidence freshness, capabilities and approval scope."
 license: Apache-2.0
 user-invocable: true
 ---
 
 # Edge Border overview (router)
 
-First check the selected platform with `edge_status`. Use this section for
-`platform=nxos` and the Catalyst instructions below for IOS XE.
+Check the platform with `edge_status`. Use the matching section below.
 
 ## NexusClaw on NX-OS
 
@@ -25,6 +24,11 @@ Use **Members** for NetBox, pyATS, Cisco PSIRT or CVE context. Check identity
 and freshness. Keep candidate advisories separate from proven exposure.
 Direct configuration intent to **Changes**. No collector or agent tool
 can approve, apply or retry a change. See `docs/nexusclaw/README.md`.
+
+## AristaClaw on EOS
+
+Use the seven reads in
+[the AristaClaw guide](../../../docs/aristaclaw/README.md). There is no `device_show`, `change_propose` or member there.
 
 ## CatClaw on IOS XE
 

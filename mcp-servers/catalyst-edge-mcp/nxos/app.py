@@ -15,14 +15,14 @@ import chat_app
 import mcp_bridge
 from policy import PolicyError
 from starlette.applications import Starlette
-from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from .answer import WHY, answer, card, context, facts, local_turn, summary
 from .changes import Changes, exact
 from .delegation import Delegations
 from .directory import TARGETS, TICKET
-from .fabric import CARDS
+from .fabric import CARDS, PLATFORM
 from .federation import ROLES, Federation
 from .ingress import EventIngress
 from .management import Management
@@ -36,6 +36,18 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
 }
+
+
+OS_NAME = "EOS" if PLATFORM == "eos" else "NX-OS"
+
+
+def static(name):
+    if PLATFORM != "eos" or not name.endswith((".html", ".js")):
+        return FileResponse(STATIC / name, headers=HEADERS)
+    from eos import localize
+
+    kind = "text/html" if name.endswith(".html") else "text/javascript"
+    return Response(localize((STATIC / name).read_text()), media_type=kind, headers=HEADERS)
 
 
 def build_nexus(rt, sess, login, logout, token):
@@ -123,7 +135,7 @@ def build_nexus(rt, sess, login, logout, token):
     async def home(req):
         if sess(req):
             return RedirectResponse("/viz" if req.query_params.get("view") == "viz" else "/edge", 303)
-        return FileResponse(STATIC / "login.html", headers=HEADERS)
+        return static("login.html")
 
     viz_root = Path(rt.env.get("NETCLAW_EDGE_VIZ_DIST") or "/opt/netclaw/catalyst-edge-viz")
     bundled = STATIC.parent / "viz-dist"
@@ -152,7 +164,7 @@ def build_nexus(rt, sess, login, logout, token):
     async def page(req):
         if not sess(req):
             return RedirectResponse("/", 303)
-        return FileResponse(STATIC / "index.html", headers=HEADERS)
+        return static("index.html")
 
     async def asset(req):
         name = req.path_params["name"]
@@ -168,7 +180,7 @@ def build_nexus(rt, sess, login, logout, token):
             "icon.svg",
         ):
             return j({"ok": False}, 404)
-        return FileResponse(STATIC / name, headers=HEADERS)
+        return static(name)
 
     async def health(req):
         s = await asyncio.to_thread(snapshot)
@@ -176,7 +188,7 @@ def build_nexus(rt, sess, login, logout, token):
             dict(
                 ok=True,
                 version="2.2.8",
-                platform="nxos",
+                platform=PLATFORM,
                 phase="ready",
                 mode=rt.mode,
                 fabric=s["state"],
@@ -190,7 +202,7 @@ def build_nexus(rt, sess, login, logout, token):
         # This endpoint is public. Do not disclose any device facts or errors.
         checks = [
             ("app", "Application", True),
-            ("switch", "Current NX-OS sample", s["state"] in ("current", "partial")),
+            ("switch", f"Current {OS_NAME} sample", s["state"] in ("current", "partial")),
             ("reads", "Complete enabled reads", s["state"] == "current"),
             ("management", "Configured management feeds", management.verdict(s["feeds"]) == "current"),
         ]
@@ -527,7 +539,12 @@ def build_nexus(rt, sess, login, logout, token):
     routes += [Route("/edge/viz/api/snapshot", api)]
     if rt.nexus_ingress.key:
         routes.append(Route("/edge/private/events/{kind}", rt.nexus_ingress.receive, methods=["POST"]))
-    routes += chat_app.build_routes(rt, sess)
+    if PLATFORM == "eos":
+        from eos import localize
+
+        routes += chat_app.build_routes(rt, sess, localize_asset=localize)
+    else:
+        routes += chat_app.build_routes(rt, sess)
     app = Starlette(routes=routes, lifespan=lifespan)
     app.state.runtime = rt
     return app

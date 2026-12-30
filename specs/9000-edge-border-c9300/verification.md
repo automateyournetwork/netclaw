@@ -29,3 +29,13 @@ Live device: C9300-48T, IOS-XE 26.02.01, 10.10.20.181 (DevNet lab, shared). Time
 | 6 | Live telemetry tab `/edge/viz` | Served 200 with assets; snapshot reports `source: gnmi` (no RESTCONF request). Header link added (class `gohud3`, because the server strips `gohud gohud2` anchors when the full HUD is absent). |
 | 7 | Federation with the Itential NetClaw (NCFED, pinned, `cert_mode=enforce`) | Edge identity changed from `as65001-4.4.4.4` (a duplicate of the gateway) to `as65010-10.10.20.182`. Gateway (lower AS) dialed 10.10.20.182:1179. Both sides: `federated`, channel `up`, trust model `pinned`, verify state `verified`. Trust both ways: chat and the shared skill `gait-session-tracking`. Chat round trip (gateway to Edge, read-only) answered correctly. The Edge advertises 1 skill; the gateway advertises 78. |
 | 8 | Tests | 553 passing, 1 skipped in `tests/catalyst_edge`. |
+
+## 2026-12-28 to 2026-12-30 (field fixes, on a Catalyst 8000V running IOS XE 17.13.1a)
+
+The 8000V runs a patched build of an earlier Edge release, not this exact tree. Neither fix has been run on a Catalyst 9300.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | SSH session reuse (T108) | Successful logins by the Edge fell from 72 in a minute to 2 after the install. 32 reads, four at a time, all came back correct on 4 logins. |
+| 2 | Tool start timeout (T109) | OpenClaw 2026.7.1-2 allows 1.5 s to list tools when `requestTimeoutMs` is unset. On another NetClaw edge build, with the same agent software, two of three chats started right after a restart ran without device tools. With 30 s set, four simultaneous chats on the 8000V all read the router. The failure itself was not seen on the 8000V. |
+| 3 | Offline tests | `tests/catalyst_edge`: 1,686 passed, 8 skipped (12 new). |
