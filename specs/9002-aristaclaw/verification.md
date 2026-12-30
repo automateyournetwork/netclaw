@@ -44,5 +44,22 @@ A brief "CPU over 90%" finding appeared a few minutes after the reload and clear
 Agent image scan: 2 CRITICAL and 52 HIGH in OpenClaw 2026.7.1-2's own packages (the version NetClaw pins), plus the 53 HIGH in Debian. The
 CRITICAL ones are `cross-spawn` (Windows only) and `proxy-addr` (needs a trusted-proxy setting this gateway does not use).
 
+## Repository checks
+
+| Check | Result |
+|---|---|
+| `reconcile-mcp.py`, six surfaces | PASS |
+| `verify-catalog-coverage.py` | PASS |
+| `run-contract-tests.py --suite eos_edge --prepare` | PASS |
+| `npm run build` in `ui/netclaw-visual` | PASS |
+| `npm test` in `ui/netclaw-visual` | 846 passed, 1 skipped. An earlier run in parallel with the build had one failure in `hermes-ui.test.js`, which did not repeat |
+
+## Surfaces
+
+Updated: README, SOUL, TOOLS, the `edge-overview` skill and its catalog entry, and the guide. Not applicable:
+`config/openclaw.json`, `catalog.sh` and `install-steps.sh` (it is installed on a switch, not on the NetClaw host, like the other Edge
+profiles) and a new HUD node (it has its own dashboard). Still open: `.env.example`
+(the settings are in the guide); the edge server README, which #595 adds; the GAIT session log.
+
 Agent memory: about 300 MB idle. Each new chat adds a helper of about 100 MB that ends a minute or two after its last use. Ten chats in one minute
 reached 986 MB of the 1200 MB limit.
