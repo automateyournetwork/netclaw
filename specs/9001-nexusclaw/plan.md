@@ -61,6 +61,10 @@ The profile is externally deployed, as is Spec 9000. It does not add an always-o
 4. Verify specialist results, governed changes, package and rollback. Keep active switch changes scoped to the existing approvals.
 5. Exercise both leaves and independently grade the product. Reconcile evidence, document limits and produce reviewable release collateral.
 
+## Follow-up deployment order
+
+Inventory cards and visualization panels separately. Verify real switch outputs and peer permissions. Cover new trust, parsing and expiry rules with regression tests, then share typed evidence across local answers, cards and visualization. Extend the existing single-switch observer, private Edge service and Border only. Match remote results against pinned, currently available peers and a local session. Keep the catalog, packet outputs, model state and release input manifests independent. Keep private evidence outside the release. Verify changes on the first leaf, then the second, and inspect both from the parent.
+
 ## Complexity tracking
 
 The second image shares one implementation across the border and all four specialist roles. Existing private HTTPS and service dependencies remain explicit. No new application database, long-running test process or separate receiver is introduced.

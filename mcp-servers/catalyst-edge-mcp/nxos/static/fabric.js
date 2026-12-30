@@ -18,29 +18,26 @@ const pages = {
   tenants: ['▤', 'Tenants'],
   endpoints: ['◎', 'Endpoints'],
   ports: ['⇄', 'Interfaces'],
+  traffic: ['≋', 'NetFlow & IPFIX'],
+  capture: ['⌖', 'Packet capture'],
+  qos: ['≣', 'QoS & queues'],
   availability: ['◈', 'Redundancy'],
   operations: ['◩', 'Operations'],
   telemetry: ['∿', 'Telemetry'],
   agents: ['⌘', 'Agents'],
   members: ['◉', 'Risk members'],
+  remote: ['⇆', 'Remote members'],
+  jev: ['◌', 'Jev decisions'],
   security: ['▱', 'Security'],
+  diagnostics: ['◷', 'Diagnostics'],
   changes: ['↺', 'Changes'],
   evidence: ['≡', 'Evidence'],
 };
 const viewFor = {
   ...Object.fromEntries(
-    [
-      'time',
-      'hardware',
-      'physical',
-      'identity',
-      'controlplane',
-      'qos',
-      'stability',
-      'tree',
-      'ipv6',
-      'runtime',
-    ].map((k) => [k, 'operations']),
+    ['time', 'hardware', 'physical', 'identity', 'controlplane', 'stability', 'tree', 'ipv6', 'runtime'].map(
+      (k) => [k, 'operations'],
+    ),
   ),
   agents: 'agents',
   netbox: 'members',
@@ -68,6 +65,9 @@ const viewFor = {
   fhrp: 'availability',
   resilience: 'availability',
   telemetry: 'telemetry',
+  qos: 'qos',
+  traffic: 'traffic',
+  capture: 'capture',
 };
 let sample,
   t = {},
@@ -584,10 +584,19 @@ function endpoints() {
       }),
       true,
     ) +
-    panel('mac', table(t.mac || [], { mac: 'MAC', vlan: 'VLAN', port: 'Port' }), false, 'Dynamic MAC table') +
+    panel(
+      'mac',
+      table(t.mac || [], { mac: ['MAC', (r) => linkLookup(r.mac)], vlan: 'VLAN', port: 'Port' }),
+      false,
+      'Dynamic MAC table',
+    ) +
     panel(
       'arp',
-      table(t.arp || [], { ip: lookup('ip'), mac: 'MAC', interface: 'Interface' }),
+      table(t.arp || [], {
+        ip: lookup('ip'),
+        mac: ['MAC', (r) => linkLookup(r.mac)],
+        interface: 'Interface',
+      }),
       false,
       'ARP cache',
     )
@@ -721,6 +730,18 @@ function telemetry() {
       check,
     ) +
     panel(
+      'local-events',
+      table(
+        t.local_log || [],
+        { timestamp: 'Switch time', component: 'Facility', severity: 'Severity', event: 'Event code' },
+        { empty: t.local_log ? 'No matching events in the latest read.' : 'Local log read unavailable.' },
+      ) +
+        '<p class="pad">On-switch log · operational metadata from the latest 64 messages. Command text, users and message bodies are excluded. These entries are independent of mTLS receipts.</p>',
+      true,
+      'NX-OS local events',
+      chip(sample.feeds['NX-OS log']?.state || 'unavailable'),
+    ) +
+    panel(
       'events',
       table(
         sample.events || [],
@@ -793,13 +814,151 @@ function evidence() {
   );
 }
 
+let timingRunning = false;
+let timing = [];
+async function measureReads() {
+  if (timingRunning || page !== 'diagnostics') return;
+  timingRunning = true;
+  timing = [];
+  render();
+  try {
+    for (const [label, route] of [
+      ['Telemetry', 'feeds'],
+      ['Posture', 'posture'],
+      ['Dashboard', 'state'],
+    ]) {
+      if (page !== 'diagnostics' || document.hidden) break;
+      const start = performance.now();
+      let ok = false;
+      try {
+        await get('/edge/api/' + route);
+        ok = true;
+      } catch {
+        /* a failed request has no successful round trip */
+      }
+      timing.push({
+        label,
+        at: when(Date.now() / 1000),
+        state: ok ? 'ok' : 'failed',
+        elapsed: ok ? Math.round(performance.now() - start) + ' ms' : '—',
+      });
+      if (!ok) break;
+    }
+  } finally {
+    timingRunning = false;
+    if (page === 'diagnostics') render();
+  }
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-measure-reads]')) measureReads();
+});
+function diagnostics() {
+  const f = sample.federation || {};
+  const ready = f.members?.rows?.some(
+    (m) => m.name === 'pyats' && m.scoped && m.live && m.state === 'active',
+  );
+  const target = f.peers?.find((p) => p.target);
+  const paired = target?.pinned && target.state === 'federated' && target.channel_state === 'up';
+  const protocols = [
+    'ospf',
+    'isis',
+    'bgp',
+    'eigrp',
+    'pim',
+    'hsrp',
+    'vrrp',
+    'vpc',
+    'nv overlay',
+    'lldp',
+    'telemetry',
+    'nxapi',
+  ];
+  const features = Object.entries(t.feature || {}).filter(([key]) => protocols.includes(key.toLowerCase()));
+  return (
+    panel(
+      'latency',
+      '<p class="pad">Measure three authenticated reads from this browser. Times include transport, server work and JSON decoding. The switch collector runs separately.</p>' +
+        table(
+          timing,
+          { label: 'Read', at: 'Browser time', elapsed: 'Round trip', state },
+          { all: true, empty: timingRunning ? 'Reading switch APIs…' : 'No measurements in this tab yet.' },
+        ),
+      true,
+      'Dashboard response time',
+      '<button data-measure-reads ' +
+        (timingRunning ? 'disabled' : '') +
+        '>' +
+        (timingRunning ? 'Measuring…' : 'Measure now') +
+        '</button>',
+    ) +
+    panel(
+      'acquisition',
+      kv({
+        'Collector state': sample.state,
+        'Last collection': when(sample.finished),
+        'Collection duration': sample.duration == null ? null : sample.duration + 's',
+        'Traffic window': when(sample.traffic?.finished),
+        'Border read': when(f.at),
+        'Agent heartbeat': f.heartbeat_s ? f.heartbeat_s + 's' : null,
+        Chat: sample.chat === 'local' ? 'Local lookup' : 'Gateway',
+        'Native client access': sample.native_clients ? 'Enabled' : 'Off',
+      }),
+      false,
+      'Evidence clocks',
+      jump('telemetry', 'Feeds'),
+    ) +
+    panel(
+      'protocol-checks',
+      table(
+        features.map(([feature, state]) => ({ feature, state })),
+        { feature: 'Protocol', state },
+        { empty: 'No matching feature states reported.' },
+      ) + '<p class="pad">NX-OS feature state is separate from adjacency health.</p>',
+      false,
+      'Protocol enablement',
+      jump('evidence', 'All features'),
+    ) +
+    panel(
+      'diagnose-fabric',
+      '<p class="pad">Compare the local parsers with Genie, or ask a verified peer to compare both sides of the fabric. Results and source receipts open in the linked views.</p>' +
+        checkError('pyats') +
+        checkError('compare') +
+        '<div class="agent-foot">' +
+        agentButton('pyats', 'Check parsers', ready) +
+        jump('members', 'Member results') +
+        agentButton('compare', 'Compare switches', paired) +
+        jump('agents', 'Comparison') +
+        '</div>',
+      true,
+      'Independent checks',
+    ) +
+    panel(
+      'bindings',
+      table(t.l2 || [], {
+        ip: lookup('ip'),
+        mac: ['MAC', (r) => linkLookup(r.mac)],
+        vrf: 'VRF',
+        vni: vl,
+        location: 'Location',
+        port: 'Learned on',
+      }),
+      true,
+      'Trace an endpoint',
+      jump('endpoints', 'MAC and ARP'),
+    )
+  );
+}
 const views = {
+  diagnostics,
   operations,
   agents,
   members,
+  remote: () => directoryView(false),
+  jev: () => directoryView(true),
   security: () => securityCards(),
   overview: () =>
     map() +
+    trafficPulse() +
     system() +
     findings() +
     incidentPanel(true) +
@@ -812,6 +971,9 @@ const views = {
   tenants,
   endpoints,
   ports,
+  traffic,
+  capture,
+  qos: quality,
   availability,
   telemetry,
   changes,
@@ -821,12 +983,12 @@ function render() {
   if (!sample) return;
   const next = location.hash.slice(1);
   page = Object.hasOwn(pages, next) ? next : location.pathname.endsWith('/viz') ? 'map' : 'overview';
-  $('nav').innerHTML = Object.entries(pages)
-    .map(
-      ([k, [icon, label]]) =>
-        `<a class="${page === k ? 'active' : ''}" href="${'/edge#' + k}"><span>${icon}</span>${label}</a>`,
-    )
-    .join('');
+  for (const link of $('nav').children) {
+    const active = link.hash === '#' + page;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
   $('title').textContent = pages[page][1];
   $('crumb').innerHTML = `<b>${esc(t.host || 'NexusClaw')}</b><span>/</span><em>${esc(pages[page][1])}</em>`;
   $('subtitle').textContent = [
@@ -849,15 +1011,24 @@ function render() {
     vrf = '';
     $('scope').value = '';
   }
-  const old = Array.from(document.querySelectorAll('.scroller'), (e) => [e.scrollLeft, e.scrollTop]);
+  const old = new Map(
+    Array.from(document.querySelectorAll('#content .card'), (card) => [
+      card.id,
+      Array.from(card.querySelectorAll('.scroller'), (e) => [e.scrollLeft, e.scrollTop]),
+    ]),
+  );
   $('content').innerHTML =
     (['map', 'overview', 'tenants', 'evpn', 'routing', 'endpoints'].includes(page) ? metrics() : '') +
     '<section class="grid">' +
     views[page]() +
     '</section>';
   window.nexusLayout.attach(sample.scope, page);
-  document.querySelectorAll('.scroller').forEach((e, i) => {
-    if (old[i]) e.scroll(...old[i]);
+  ensureDirectory();
+  document.querySelectorAll('#content .card').forEach((card) => {
+    card.querySelectorAll('.scroller').forEach((e, i) => {
+      const pos = old.get(card.id)?.[i];
+      if (pos) e.scroll(...pos);
+    });
   });
   $('sample').textContent = sample.finished
     ? `Sample ${new Date(sample.finished * 1000).toLocaleString()} · ${sample.duration}s collection`
@@ -881,18 +1052,52 @@ function clock() {
 async function get(path) {
   const res = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
   if (res.status === 401) {
-    location.assign('/');
+    location.assign('/' + location.hash);
     throw Error('Sign in');
   }
   if (!res.ok) throw Error('Read failed');
   return res.json();
 }
+let pressing = false;
+let refreshPending = false;
+const busyContent = () =>
+  pressing ||
+  $('detail').open ||
+  window.nexusLayout.busy() ||
+  ($('content').contains(document.activeElement) &&
+    document.activeElement.matches('input,select,textarea')) ||
+  (!window.getSelection()?.isCollapsed && $('content').contains(window.getSelection()?.anchorNode));
+document.addEventListener(
+  'pointerdown',
+  () => {
+    pressing = true;
+  },
+  true,
+);
+for (const event of ['pointerup', 'pointercancel', 'blur'])
+  window.addEventListener(
+    event,
+    () => {
+      pressing = false;
+      if (refreshPending)
+        setTimeout(() => {
+          if (refreshPending && !busyContent()) refresh();
+        }, 200);
+    },
+    true,
+  );
 async function refresh(active = false) {
   if (fetching) return;
   fetching = true;
   $('refresh').disabled = true;
   try {
-    sample = await get(active ? '/edge/api/state' : '/edge/api/nexus');
+    const next = await get(active ? '/edge/api/state' : '/edge/api/nexus');
+    if (sample && !active && busyContent()) {
+      refreshPending = true;
+      return;
+    }
+    refreshPending = false;
+    sample = next;
     t = sample.tables;
     loaded = Date.now();
     offline = false;
@@ -917,13 +1122,14 @@ document.addEventListener('click', async (e) => {
   if (!x) return;
   const { why, ask, lookup } = x.dataset;
   if (why) {
+    const item = sample.cards.find((c) => c.id === why);
+    if (item?.why && item?.sources) return showWhy(item, why);
+    openDetail('<p class="pad" role="status">Reading source evidence…</p>');
     try {
       const r = await get('/edge/api/explain?card=' + encodeURIComponent(why));
-      openDetail(
-        `<h2>${esc(r.title)}</h2><p>${esc(r.why)}</p><h3>Collection · ${esc(r.freshness)}</h3><ul>${r.sources.map((c) => '<li><code>' + esc(c) + '</code></li>').join('')}</ul>${r.findings.map((f) => '<p>' + esc(f.title) + ' · ' + esc(f.detail) + '</p>').join('')}<button class="primary" data-ask="${why}">Ask about this card ↗</button>`,
-      );
+      if ($('detail').open) showWhy(r, why);
     } catch {
-      openDetail('<p>Unable to read the evidence. Refresh and retry.</p>');
+      if ($('detail').open) openDetail('<p>Unable to read the evidence. Refresh and retry.</p>');
     }
   }
   if (ask) {
@@ -932,17 +1138,71 @@ document.addEventListener('click', async (e) => {
   }
   if (lookup) {
     const scopeRows = (rows) => (vrf ? rows.filter((r) => r.vrf === vrf) : rows);
-    const eps = scopeRows(t.l2 || []).filter((r) => [r.ip, r.mac, r.vni, r.l3vni, r.hop].includes(lookup));
+    const equal = (a, b) => a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase();
+    const eps = scopeRows(t.l2 || []).filter((r) =>
+      [r.ip, r.mac, r.vni, r.l3vni, r.hop].some((v) => equal(v, lookup)),
+    );
+    const arp = (t.arp || []).filter(
+      (r) =>
+        equal(r.ip, lookup) ||
+        equal(r.mac, lookup) ||
+        eps.some((e) => equal(e.ip, r.ip) || equal(e.mac, r.mac)),
+    );
+    const mac = (t.mac || []).filter(
+      (r) =>
+        equal(r.mac, lookup) ||
+        eps.some((e) => equal(e.mac, r.mac) && equal(e.vlan, r.vlan)) ||
+        arp.some((a) => equal(a.mac, r.mac)),
+    );
     const paths = scopeRows(t.vroutes || []).filter(
-      (r) => r.hop === lookup || r.prefix === lookup + '/32' || r.vni === lookup,
+      (r) =>
+        r.hop === lookup ||
+        r.prefix === lookup + '/32' ||
+        equal(r.vni, lookup) ||
+        eps.some((e) => e.vrf === r.vrf && e.ip && r.prefix === e.ip + '/32'),
     );
     const seg = scopeRows(t.vni || []).filter(
-      (v) => v.vni === lookup || v.gateway === lookup || eps.some((r) => r.vni === v.vni),
+      (v) => equal(v.vni, lookup) || v.gateway === lookup || eps.some((r) => equal(r.vni, v.vni)),
     );
     openDetail(
-      `<h2>${esc(lookup)}</h2>${subtitle('Segments')}${table(seg, { vni: 'VNI', vrf: 'VRF', binding: 'Binding', gateway: 'SVI', state }, { all: true })}${subtitle('Endpoint bindings')}${table(eps, { vrf: 'VRF', ip: 'IP', mac: 'MAC', port: 'Port', location: 'Location' }, { all: true })}${subtitle('Exact host routes and matching next hops')}${table(paths, { vrf: 'VRF', prefix: 'Prefix', hop: 'Next hop', interface: 'Port' }, { all: true })}`,
+      '<h2>' +
+        esc(lookup) +
+        '</h2>' +
+        subtitle('Segments') +
+        table(seg, { vni: 'VNI', vrf: 'VRF', binding: 'Binding', gateway: 'SVI', state }, { all: true }) +
+        subtitle('Endpoint bindings') +
+        table(eps, { vrf: 'VRF', ip: 'IP', mac: 'MAC', port: 'Port', location: 'Location' }, { all: true }) +
+        subtitle('Exact host routes and matching next hops') +
+        table(paths, { vrf: 'VRF', prefix: 'Prefix', hop: 'Next hop', interface: 'Port' }, { all: true }) +
+        subtitle('Matching switch entries · check VLAN and interface') +
+        '<p>ARP and MAC entries can span routing domains. An address match alone does not prove a binding.</p>' +
+        table(arp, { ip: 'IP', mac: 'ARP address', interface: 'Interface' }, { all: true }) +
+        table(mac, { mac: 'Dynamic MAC', vlan: 'VLAN', port: 'Port' }, { all: true }),
     );
   }
+});
+function showWhy(r, why) {
+  openDetail(
+    '<h2>' +
+      esc(r.title) +
+      '</h2><p>' +
+      esc(r.why) +
+      '</p><h3>Collection · ' +
+      esc(r.freshness) +
+      '</h3><ul>' +
+      r.sources.map((c) => '<li><code>' + esc(c) + '</code></li>').join('') +
+      '</ul>' +
+      r.findings.map((f) => '<p>' + esc(f.title) + ' · ' + esc(f.detail) + '</p>').join('') +
+      '<button class="primary" data-ask="' +
+      esc(why) +
+      '">Ask about this card ↗</button>',
+  );
+}
+$('nav').innerHTML = Object.entries(pages)
+  .map(([k, [icon, label]]) => '<a href="/edge#' + k + '"><span>' + icon + '</span>' + esc(label) + '</a>')
+  .join('');
+$('nav').addEventListener('click', (e) => {
+  if (e.target.closest('a')) $('rail').classList.remove('open');
 });
 $('menu').onclick = () => $('rail').classList.toggle('open');
 $('close').onclick = () => $('detail').close();
@@ -1285,7 +1545,7 @@ function agents() {
       }),
     true,
     'Agent federation',
-    jump('members', 'Risk members'),
+    jump('members', 'Risk members') + jump('remote', 'Remote members') + jump('jev', 'Jev'),
   );
   let body = checkError('compare') + `<p class="pad">${esc(roleHelp.compare)}</p>`;
   if (!can)
@@ -1428,7 +1688,7 @@ function members() {
         },
         { empty: m.reason || 'No local Risk is configured.' },
       ) +
-        `<div class="agent-foot">${jump('agents', 'Federation')}<span>Every result carries its own task ID.</span></div>`,
+        `<div class="agent-foot">${jump('agents', 'Federation')}${jump('remote', 'Remote members')}${jump('jev', 'Jev decisions')}</div>`,
       true,
       m.risk || 'Risk members',
       chip(live.length + ' / ' + list.length + ' live', live.length === 4 ? 'good' : 'warning') +
@@ -1672,14 +1932,6 @@ function operations() {
       ),
   );
   const policy = controlPlane();
-  const qos = panel(
-    'qos',
-    table(
-      t.qos || [],
-      { policy: 'Policy', name: 'Class', group: 'Group', mtu: 'MTU' },
-      { empty: 'No class bindings reported.' },
-    ) + '<p class="pad">Network policy values. Hardware queue utilization is unavailable.</p>',
-  );
   const access = panel(
     'identity',
     kv({
@@ -1697,7 +1949,7 @@ function operations() {
       { empty: 'No IPv6 interface addresses reported.' },
     ) + table(rows('routes6'), { vrf: 'VRF', prefix: 'IPv6 route' }, { empty: 'No IPv6 prefixes reported.' }),
   );
-  return trends + apps + time + hardware + optics + policy + qos + access + stability + tree + ipv6;
+  return trends + apps + time + hardware + optics + policy + qosPolicy() + access + stability + tree + ipv6;
 }
 
 function eventTable(events) {

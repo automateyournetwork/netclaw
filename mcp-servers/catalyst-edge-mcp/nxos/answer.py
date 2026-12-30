@@ -1,11 +1,13 @@
 """Bounded fabric evidence for local answers, Canvas, a configured Border and MCP."""
 
 from __future__ import annotations
+
 import json
 import re
+
 from .fabric import CARDS
 from .operations import WHY as OP_WHY
-from .paths import path_answer, IP, VRF
+from .paths import IP, VRF, path_answer
 
 EXTRA = {"neighbors": ["adjacency"], "gateways": ["gateways"], "evpn": ["received"]}
 HINTS = {
@@ -88,8 +90,7 @@ def card(s, cid, limit=50):
         data["feeds"] = s.get("feeds", {})
     return dict(
         meta,
-        available=meta["state"] not in ("disabled", "unknown")
-        and s["state"] not in ("stale", "unavailable"),
+        available=meta["state"] not in ("disabled", "unknown") and s["state"] not in ("stale", "unavailable"),
         freshness=s["state"],
         age=s["age"],
         data=data,
@@ -149,6 +150,116 @@ def focus(message):
     return next((k for k, p in HINTS.items() if re.search(p, message, re.I)), None)
 
 
+def delegated_answer(directory, q):
+    from .directory import ADVICE, NEXUS_SKILLS, STATUS
+
+    if not directory.get("enabled"):
+        return "No current remote inventory is verified. Check the pinned connections in Agents."
+    advice = "jev" in q
+    role = next((k for k in NEXUS_SKILLS if k in q), None)
+    visible = [
+        r
+        for r in directory["rows"]
+        if r["advertised"] and r["code"] != STATUS and ((r["code"] in ADVICE) == advice)
+    ]
+    output = [f"{len(visible)} advertised skills. Only returned tasks establish that a request was accepted."]
+    for j in directory["jobs"]:
+        code = j["code"]
+        if code.startswith("jev") != advice or (not advice and role and role != code):
+            continue
+        if j["state"] != "completed":
+            output.append(f"- {code} · {j['state']}. No current result.")
+            continue
+        r = j["result"]
+        if advice:
+            line = ADVICE.get(code, "Jev readiness") + " · " + r["state"]
+            if r.get("probability") is not None:
+                line += f" · {r['probability']:.1%} probability of yes"
+            output.append("- " + line)
+        else:
+            line = f"- {r['device']} · {code} · {r['state']} · {r['count']} " + (
+                "parser comparisons"
+                if code == "pyats"
+                else "release references"
+                if code == "psirt"
+                else "NVD records"
+                if code == "cve"
+                else "inventory matches"
+            )
+            output.append(line)
+            if code == "pyats":
+                output.extend(
+                    f"  {row['key']} · Edge {row['edge']} · Genie {row['genie']} · {row['state']}"
+                    for row in r["checks"]
+                    if row["state"] != "agrees"
+                )
+    if len(output) == 1:
+        output.append(
+            "Use " + ("Jev" if advice else "Remote members") + " to request a current check in this session."
+        )
+    output.append("Advisory evidence only. This chat did not submit work or authorize changes.")
+    return "\n".join(output)
+
+
+def telemetry_answer(s, q):
+    t = s["tables"]
+    if re.search(r"\b(net\s?flow|ipfix|flows?|packet captures?|pcap|capture[sd]?|talkers?)\b", q):
+        v = s.get("traffic") or {}
+        state = v.get("state", "off")
+        if state not in ("current", "partial", "quiet"):
+            return (
+                f"On-box traffic observation is {state}. No current header or export counts can be verified."
+            )
+        ports = v["ports"]
+        details = []
+        for fmt in ("IPFIX", "NetFlow v9"):
+            group = [p for p in ports if p["format"] == fmt]
+            if group:
+                checks = ", ".join(
+                    p["interface"] + " " + (str(p["records"]) + " records" if "records" in p else p["state"])
+                    for p in group
+                )
+                details.append(f"- {fmt} · {checks}")
+        elapsed = round(v["finished"] - v["started"], 1)
+        return (
+            f"Local software export · {state}. {v['count']} records decoded in a {elapsed}s observation window.\n"
+            + "\n".join(details)
+            + f"\n\nThe collector retains only {v['snaplen']}-byte headers from selected IPv4 fabric traffic. "
+            "These sampled records cannot establish total throughput or prove that a quiet interface is down. "
+            "See Traffic for per-port counts and Capture for the latest header details."
+        )
+    if re.search(r"\b(qos|quality of service|queue(?:s|ing)?|queuing|scheduler)\b", q):
+        classes, counts = t.get("queuing"), t.get("queue_counts")
+        explanation = []
+        for row in classes or []:
+            kind = (
+                f"priority {row['priority']}"
+                if row.get("priority") is not None
+                else f"{row['remaining']}% of remaining bandwidth"
+                if row.get("remaining") is not None
+                else "no share reported"
+            )
+            explanation.append(f"- {row['name']} · {kind}")
+        info = (
+            f"{sum(i['dropped'] for i in counts)} cumulative drops across {len(counts)} measured queues."
+            if counts
+            else "No hardware queue counters were returned. Drops and utilization are unknown."
+        )
+        intro = (
+            f"{classes[0]['policy']} · {len(classes)} scheduling classes"
+            if classes
+            else "No scheduling classes confirmed."
+        )
+        return "\n".join(
+            [
+                intro,
+                *explanation,
+                info,
+                "Class assignments and MTUs describe policy. They cannot measure congestion.",
+            ]
+        )
+
+
 def answer(s, message):
     """Local, deterministic read-only questions. No tool execution or implied model."""
     q = message[:2048].lower()
@@ -171,7 +282,9 @@ def answer(s, message):
     prefix = f"**{t.get('host', 'Switch')} · {s['age']}s old · {s['state']}**\n\n"
     from .federation import member_answer
 
-    reply = member_answer(s, q)
+    if "delegation" in s:
+        return prefix + delegated_answer(s["delegation"], q)
+    reply = telemetry_answer(s, q) or member_answer(s, q)
     if reply:
         return prefix + reply
     if re.search(r"changed|changes|history|timeline|since", q):
@@ -260,9 +373,7 @@ def answer(s, message):
                         )[:240]
                     )
         elif isinstance(data, dict):
-            lines.extend(
-                f"- {key} {val}" for key, val in data.items() if k != "feature" or val == "enabled"
-            )
+            lines.extend(f"- {key} {val}" for key, val in data.items() if k != "feature" or val == "enabled")
     if cid == "telemetry":
         lines.extend(f"- {k} · {r['state']} · {r.get('detail', '')}" for k, r in s.get("feeds", {}).items())
     return (
@@ -284,11 +395,7 @@ def context(s, message):
             v = s["tables"].get(key)
             if isinstance(v, list):
                 rows = [
-                    {
-                        k: val
-                        for k, val in r.items()
-                        if k not in ("name", "description", "flags", "counters")
-                    }
+                    {k: val for k, val in r.items() if k not in ("name", "description", "flags", "counters")}
                     for r in v[:8]
                     if isinstance(r, dict)
                 ]

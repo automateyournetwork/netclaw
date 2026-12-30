@@ -2,22 +2,29 @@
 
 import http.client
 import json
+import math
+import re
 import threading
 import time
-import re
-import math
 
+from .directory import TARGETS, TICKET
+from .guidance import GUIDE
 from .insights import compare
 from .peer import observation
-from .guidance import GUIDE
 from .topics import rank
 
 ROLES = ("netbox", "pyats", "cve", "psirt")
 
 
 def request(endpoint="status"):
-    observe = endpoint not in ("status", "members", "incidents")
-    if observe and endpoint not in ("observe",) + tuple("check/" + k for k in ROLES):
+    observe = endpoint not in ("status", "members", "incidents", "directory")
+    start = re.fullmatch(r"dispatch/([a-z-]+)/" + TICKET, endpoint)
+    if (
+        observe
+        and endpoint not in ("observe", "refresh-directory") + tuple("check/" + k for k in ROLES)
+        and not (start and start[1] in TARGETS)
+        and not re.fullmatch("receipt/" + TICKET, endpoint)
+    ):
         raise ValueError
     conn = http.client.HTTPConnection("127.0.0.1", 8182, timeout=36 if observe else 3)
     try:

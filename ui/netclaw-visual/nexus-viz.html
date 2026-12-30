@@ -28,6 +28,11 @@
       </div>
       <div class="notice" id="alarm" hidden></div>
       <section class="summary" id="summary"></section>
+      <nav class="jumps" aria-label="Visualization sections">
+        <a href="#summary">Switch</a><a href="#wiring">Topology</a><a href="#volume">Traffic river</a>
+        <a href="#scheduling">QoS</a><a href="#capacity">Health</a><a href="#neighbors">Peers</a>
+        <a href="#measurements">Interfaces</a><a href="#sources">Evidence</a>
+      </nav>
       <div class="pair">
         <section>
           <div class="row">
@@ -62,7 +67,114 @@
         <div id="path-list"></div>
         <div class="foot" id="path-info"></div>
       </section>
+      <section id="volume">
+        <div class="row">
+          <h2>NetFlow v9 &amp; IPFIX · flow river</h2>
+          <a href="/edge#traffic">Traffic ↗</a>
+        </div>
+        <p class="foot" id="riverinfo"></p>
+        <div id="river" class="cstage"></div>
+        <div id="services" class="lgrow" aria-label="Show or hide service groups" role="group"></div>
+        <details class="sample-table">
+          <summary>Conversation table</summary>
+          <div class="scroll"><table id="conversations"></table></div>
+        </details>
+      </section>
       <div class="pair equal">
+        <section>
+          <div class="row">
+            <h2>Top sources</h2>
+            <span>15 min</span>
+          </div>
+          <div id="talkers" class="mix"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Protocol &amp; service mix</h2>
+            <span>IP bytes</span>
+          </div>
+          <div id="mix" class="mix"></div>
+        </section>
+      </div>
+      <div class="pair equal">
+        <section>
+          <div class="row">
+            <h2>Observed flow history</h2>
+            <span>Latest windows</span>
+          </div>
+          <div id="windows" class="mix"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Packet capture</h2>
+            <a href="/edge#capture">Headers ↗</a>
+          </div>
+          <div id="captures"></div>
+        </section>
+      </div>
+      <div class="pair equal" id="scheduling">
+        <section>
+          <div class="row">
+            <h2>Queue scheduling</h2>
+            <a href="/edge#qos">QoS ↗</a>
+          </div>
+          <div id="classes"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>DSCP distribution</h2>
+            <span>IP bytes</span>
+          </div>
+          <div id="markings" class="mix"></div>
+        </section>
+      </div>
+      <div class="pair equal" id="capacity">
+        <section>
+          <div class="row">
+            <h2>Switch health</h2>
+            <span>Utilization</span>
+          </div>
+          <div class="arcs" id="health"></div>
+          <div id="ram"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Busiest interfaces</h2>
+            <span>In + out</span>
+          </div>
+          <div id="ranking"></div>
+        </section>
+      </div>
+      <div class="pair equal">
+        <section>
+          <div class="row"><h2>Clocks &amp; synchronization</h2></div>
+          <div id="clocks"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Chassis &amp; sensors</h2>
+            <a href="/edge#operations">Hardware ↗</a>
+          </div>
+          <div id="chassis"></div>
+        </section>
+      </div>
+      <div class="pair equal" id="neighbors">
+        <section>
+          <div class="row">
+            <h2>Protocol neighbors</h2>
+            <a href="/edge#routing">Routing ↗</a>
+          </div>
+          <div id="adjacent"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>EVPN &amp; VXLAN segments</h2>
+            <a href="/edge#evpn">EVPN ↗</a>
+          </div>
+          <div id="segments"></div>
+        </section>
+      </div>
+      <div class="pair equal" id="measurements">
         <section>
           <div class="row">
             <h2 id="traffic-title">Traffic</h2>
@@ -137,6 +249,22 @@
             <a href="/edge#operations">Operations ↗</a>
           </div>
           <div id="edge-budget"></div>
+        </section>
+      </div>
+      <div class="pair equal" id="sources">
+        <section>
+          <div class="row">
+            <h2>Traps &amp; monitors</h2>
+            <a href="/edge#telemetry">Telemetry ↗</a>
+          </div>
+          <div id="monitors"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Evidence coverage</h2>
+            <a href="/edge#evidence">Sources ↗</a>
+          </div>
+          <div id="coverage"></div>
         </section>
       </div>
       <p class="foot">

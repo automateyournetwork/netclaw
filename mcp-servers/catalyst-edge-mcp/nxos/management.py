@@ -9,11 +9,11 @@ import hashlib
 import hmac
 import http.client
 import json
-from pathlib import Path
 import re
 import ssl
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from .access import private_file
 from .stream import PortStream
@@ -108,6 +108,44 @@ def show(cfg, command):
     return out["body"]
 
 
+def account_probe(cfg):
+    """Authenticate and inspect the caller's own role in one fixed NX-API batch."""
+    user = cfg["username"]
+    if not re.fullmatch(r"[A-Za-z0-9_.@-]{1,64}", user):
+        raise NoData
+    role = "show user-account " + user
+    body = {
+        "ins_api": {
+            "version": "1.0",
+            "type": "cli_show_ascii",
+            "chunk": "0",
+            "sid": "1",
+            "input": "show hostname ; " + role,
+            "output_format": "json",
+        }
+    }
+    results = https(cfg, "nxapi", "/ins", body, basic(cfg))["ins_api"]["outputs"]["output"]
+    if not isinstance(results, list) or not 1 <= len(results) <= 2:
+        raise NoData
+
+    def result(index, command):
+        entry = results[index]
+        if (
+            isinstance(entry, dict)
+            and str(entry.get("code")) == "200"
+            and str(entry.get("input")).strip() == command
+            and isinstance(entry.get("body"), str)
+        ):
+            return entry["body"]
+        return ""
+
+    host = result(0, "show hostname").strip()
+    if not host or (cfg.get("device") and host.casefold() != cfg["device"].casefold()):
+        raise NoData
+    # AAA can authorize hostname while withholding role inspection.
+    return result(1, role) if len(results) == 2 else ""
+
+
 def nxapi(cfg):
     body = {
         "ins_api": {
@@ -142,9 +180,7 @@ def dme(cfg):
         raise NoData
     headers = {"Cookie": "APIC-cookie=" + token}
     try:
-        attrs = https(cfg, "dme", "/api/mo/sys.json", headers=headers)["imdata"][0]["topSystem"][
-            "attributes"
-        ]
+        attrs = https(cfg, "dme", "/api/mo/sys.json", headers=headers)["imdata"][0]["topSystem"]["attributes"]
         if not attrs or not attrs.get("name"):
             raise NoData
     finally:
@@ -187,7 +223,7 @@ def netconf(cfg):
     import paramiko
 
     target = cfg["netconf"]
-    from .netconf import hostname, Refused, FramingError
+    from .netconf import FramingError, Refused, hostname
 
     with paramiko.SSHClient() as client:
         client.load_host_keys(target["known_hosts"])

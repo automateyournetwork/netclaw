@@ -10,12 +10,12 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
 import tarfile
 import tempfile
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 EDGE = "mcp-servers/catalyst-edge-mcp"
@@ -68,10 +68,16 @@ REQUIRED = {
         for p in (
             "app.py",
             "clients.py",
+            "delegation.py",
+            "directory.py",
+            "fabric_export.py",
+            "traffic.py",
             "nexus-supervisor.conf",
             "static/layout.js",
             "static/index.html",
             "static/fabric.js",
+            "static/observations.js",
+            "static/delegation.js",
         )
     }
     | {"opt/netclaw/catalyst-edge-viz/nexus-viz.html", "opt/netclaw/catalyst-edge-mcp/server.py"},
@@ -85,6 +91,7 @@ REQUIRED = {
             "report.py",
             EDGE + "/nxos/watch.py",
             EDGE + "/nxos/advertise.py",
+            EDGE + "/nxos/directory.py",
             PROTOCOL + "/bgp/federation/service.py",
         )
     },
@@ -165,9 +172,7 @@ def stage(commit, dest, cwd=ROOT):
 
 def checksum(path):
     with path.open("rb") as f:
-        return (
-            hashlib.file_digest(f, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else digest(f)
-        )
+        return hashlib.file_digest(f, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else digest(f)
 
 
 def digest(f):
@@ -238,11 +243,7 @@ def inspect(path, name, version, commit):
 def build(commit, output, builder):
     os.umask(0o077)
     output = Path(output).absolute()
-    if (
-        output.exists()
-        or output.is_symlink()
-        or not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", builder)
-    ):
+    if output.exists() or output.is_symlink() or not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", builder):
         raise ValueError("Choose a new output path and an existing Buildx builder")
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
@@ -283,6 +284,7 @@ def build(commit, output, builder):
         for name in ("preflight.py", "start.sh", "peer.env.example", "edge.env.example"):
             shutil.copy2(context / NEXUS / name, kit / name)
         shutil.copy2(context / EDGE / "nxos" / "collector.py", kit / "collector.py")
+        shutil.copy2(context / EDGE / "nxos" / "fabric_export.py", kit / "fabric_export.py")
         # Preserve the provider's relative Cisco client imports. This archive
         # belongs on the management host, never in a member volume.
         provider = [

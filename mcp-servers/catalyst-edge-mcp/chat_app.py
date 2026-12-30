@@ -382,6 +382,8 @@ def build_routes(rt, sess, gateway_client=None):
             if nexus:
                 snapshot = await asyncio.to_thread(rt.nexus_snapshot)
                 if local:
+                    if getattr(rt, "nexus_delegations", None):
+                        await rt.nexus_delegations.add_context(snapshot, s, message)
                     return j({"response": rt.nexus_turn(snapshot, message, [text_of(m["content"]) for m in user_turns[-4:]]),
                               "activations": {"integrations": [], "skills": [], "devices": []},
                               "fromGateway": False, "source": "nxos", "confirmed": True, "installationId": installation(s), "gatewayIssue": None,

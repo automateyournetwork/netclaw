@@ -1,8 +1,8 @@
 """NX-OS operational cards from optional, bounded show-command reads."""
 
 import ipaddress
-from pathlib import Path
 import re
+from pathlib import Path
 
 from .collector import EXTRA_READS, MAX_RESULT
 from .parse import IF, IP, MAC, MAX_ROWS, field, port, required
@@ -13,7 +13,7 @@ CARDS = {
     "physical": ("Optics and port health", "optics"),
     "identity": ("Access and licensing", "aaa ssh license"),
     "controlplane": ("Control plane policing", "copp"),
-    "qos": ("Network QoS", "qos"),
+    "qos": ("Network QoS and queues", "qos queuing queue_ports queue_counts"),
     "stability": ("Layer 2 stability", "storm"),
     "tree": ("Spanning-tree roles", "tree"),
     "ipv6": ("IPv6 forwarding", "ipv6 routes6"),
@@ -131,15 +131,87 @@ def ipv6(text, routes):
     return rows
 
 
+def queuing(text):
+    policy = required(re.search(r"(?im)^\s*Service-policy \(queuing\)\s+(input|output):\s*([\w.-]+)", text))
+    stats = field(r"current status:\s*(enabled|disabled)", text)
+    parts = re.split(r"(?im)^\s*Class-map \(queuing\):\s*([\w.-]+)[^\n]*", text)
+    classes = []
+    for i in range(1, len(parts), 2):
+        raw = parts[i + 1]
+        priority = field(r"priority level\s+(\d+)", raw)
+        remaining = field(r"bandwidth remaining percent\s+(\d+)", raw)
+        if remaining and int(remaining) > 100:
+            raise ValueError
+        classes.append(
+            dict(
+                policy=policy[2],
+                direction=policy[1].lower(),
+                name=parts[i],
+                statistics=stats,
+                priority=int(priority) if priority is not None else None,
+                remaining=int(remaining) if remaining is not None else None,
+            )
+        )
+    return required(classes)
+
+
+def queue_counts(text):
+    """Only interpret associated, named counters. Slot headings report no data."""
+    rows = []
+    interface = group = None
+    for line in text.splitlines():
+        header = re.match(rf"^\s*({IF})(?:\s|:|$)", line, re.I)
+        if header:
+            interface, group = port(header[1]), None
+            continue
+        if re.match(r"(?i)^\s*slot\s+\d+", line):
+            interface = group = None
+        banner = re.fullmatch(r"(?i)\s*\|\s*QOS GROUP\s+(\d+)\s*\|\s*", line)
+        if banner:
+            group = int(banner[1])
+        pair = re.fullmatch(
+            r"(?i)\s*\|\s*Tx Pkts\s*\|\s*(\d+)\s*\|\s*Dropped Pkts\s*\|\s*(\d+)\s*\|\s*", line
+        )
+        if pair and interface is not None and group is not None:
+            rows.append(dict(interface=interface, group=group, sent=int(pair[1]), dropped=int(pair[2])))
+            group = None
+    if not rows and not re.fullmatch(r"(?i)(?:\s*slot\s+\d+\s*=+\s*)+", text):
+        raise ValueError
+    return rows
+
+
 def decode(key, text):
+    if key == "local_log":
+        rows = []
+        for raw in text.splitlines():
+            match = required(
+                re.fullmatch(
+                    r"(\d{4} [A-Z][a-z]{2}\s+\d{1,2} \d\d:\d\d:\d\d)\|"
+                    r"([A-Z][A-Z0-9_]{0,29})\|([0-7])\|([A-Z][A-Z0-9_]{0,63})",
+                    raw,
+                )
+            )
+            rows.append(dict(timestamp=match[1], component=match[2], severity=int(match[3]), event=match[4]))
+        return rows[::-1][:64]
+    if key == "queuing":
+        return queuing(text)
+    if key == "queue_ports":
+        return required(
+            [
+                dict(interface=port(m[1]), direction=m[2].lower(), policy=m[3])
+                for m in re.finditer(
+                    rf"(?im)^\s*({IF})\s+Service-policy \(queuing\)\s+(input|output):\s*([\w.-]+)", text
+                )
+            ]
+        )
+    if key == "queue_counts":
+        return queue_counts(text)
     if key == "clock":
         display = required(field(r"^(\d\d?:\d\d:\d\d(?:\.\d+)?\s+[\w:+ -]{4,75})$", text))
         return dict(
             display=display,
             source=field(r"Time source is\s+(\S+)", text),
-            synchronized=False
-            if re.search(r"(?i)no NTP peer|not synchronized|out of sync", text)
-            else None,
+            synchronized=False if re.search(r"(?i)no NTP peer|not synchronized|out of sync", text) else None,
         )
     if key == "ntp":
         if not text.strip() or re.search("(?i)no .*peer", text):
@@ -254,7 +326,15 @@ def visualization(snapshot, events, now):
         "l2": "vni vlan ip location vrf port",
         "gateways": "vni vrf ip state interface",
         "qos": "name group mtu policy",
+        "queuing": "policy name direction statistics priority remaining",
+        "queue_ports": "interface policy direction",
+        "queue_counts": "interface group sent dropped",
         "nve": "ip state paths",
+        "modules": "slot ports model state",
+        "ntp": "selected",
+        "bgp": "peer state family prefixes",
+        "evpn": "peer state family prefixes",
+        "vni": "vni type state mode vrf",
     }
     result = {}
     clipped = []
@@ -274,6 +354,21 @@ def visualization(snapshot, events, now):
             slot["high"] += int(e["severity"] <= 3)
     return dict(
         tables=result,
+        clock={k: tables.get("clock", {}).get(k) for k in ("display", "source", "synchronized")},
+        sensors={
+            k: len(tables["environment"][k])
+            for k in ("temperatures", "fans", "power")
+            if k in tables.get("environment", {})
+        },
+        source={
+            k: sum(1 for c in snapshot.get("cards", []) if c["state"] == k)
+            for k in {c["state"] for c in snapshot.get("cards", [])}
+        },
+        event_sources={
+            k: sum(1 for e in events if e.get("source_feed") == k and 0 <= now - e["received_at"] < 3600)
+            for k in ("syslog", "snmp-trap")
+        },
+        local_log_count=len(tables["local_log"]) if "local_log" in tables else None,
         trimmed=clipped,
         events=bursts,
         limited=len(events) >= 500,

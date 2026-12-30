@@ -1,19 +1,22 @@
 """Loopback bridge between two isolated containers sharing one network namespace.
 
-Only the peer holds a daemon key. The UI can read status or explicitly request
-one no-argument observation from an installation-selected neighbor.
+Only the peer holds a daemon key. Skill names, destinations and sanitized
+advisory inputs are derived here, never supplied as text by the browser.
 """
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import http.client
 import json
 import os
-from pathlib import Path
 import re
 import threading
 import time
 import uuid
-from specialties import SPECIALTIES, PROFILES, REQUEST, name_for
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from nxos.directory import TARGETS, TICKET, Directory
+from nxos.fabric import Fabric
+from specialties import PROFILES, REQUEST, SPECIALTIES, name_for
 
 IDENTITY = r"as[1-9][0-9]{0,9}-(?:[0-9]{1,3}\.){3}[0-9]{1,3}"
 HOST = r"[A-Za-z0-9_.-]{1,63}"
@@ -71,19 +74,19 @@ class Broker:
         self.local = env["NETCLAW_NXOS_DEVICE"]
         self.checks = {k: threading.Lock() for k in SPECIALTIES}
         self.blocked = {}
+        parent = env.get("NETCLAW_NXOS_PARENT", "")
+        if parent and (not re.fullmatch(IDENTITY, parent) or parent in (self.target, self.identity)):
+            raise ValueError("Invalid decision-support parent")
+        self.directory = Directory(self, parent, Fabric(env))
         self.monitor = None
         if env.get("NETCLAW_NXOS_INCIDENTS") == "1":
-            from nxos.fabric import Fabric
             from nxos.watch import Ledger, Monitor
 
-            parent = env.get("NETCLAW_NXOS_PARENT", "")
-            if not self.target or (
-                parent and (not re.fullmatch(IDENTITY, parent) or parent in (self.target, self.identity))
-            ):
+            if not self.target:
                 raise ValueError("Invalid pair or parent")
             self.monitor = Monitor(
                 self,
-                Fabric(env),
+                self.directory.fabric,
                 Ledger(self.local, Path(env["OPENCLAW_STATE_DIR"]) / "nexus-incidents.json"),
                 parent,
             )
@@ -305,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/directory":
+            return self.reply(self.server.broker.directory.directory)
         if self.path == "/incidents":
             return self.reply(self.server.broker.incidents)
         if self.path == "/members":
@@ -318,10 +323,19 @@ class Handler(BaseHTTPRequestHandler):
             self.headers.get("Content-Length") != "0"
             or self.headers.get("X-Edge-Read") != "paired"
             or "Origin" in self.headers
+            or "Transfer-Encoding" in self.headers
         ):
             return self.send_error(403)
         if self.path == "/observe":
             return self.reply(self.server.broker.request)
+        if self.path == "/refresh-directory":
+            return self.reply(lambda: self.server.broker.directory.directory(refresh=True))
+        start = re.fullmatch(r"/dispatch/([a-z-]+)/(" + TICKET + ")", self.path)
+        if start and start[1] in TARGETS:
+            return self.reply(lambda: self.server.broker.directory.start(start[1], start[2]))
+        ticket = re.fullmatch(r"/receipt/(" + TICKET + ")", self.path)
+        if ticket:
+            return self.reply(lambda: self.server.broker.directory.poll(ticket[1]))
         for name in SPECIALTIES:
             if self.path == "/check/" + name:
                 return self.reply(lambda: self.server.broker.check(name))

@@ -1,7 +1,8 @@
 import re
-from starlette.testclient import TestClient
+
 from edge_app_main import build_app
 from runtime import Runtime
+from starlette.testclient import TestClient
 
 
 def test_browser_holds_two_distinct_switches_and_layout_scopes(env, tmp_path):
@@ -30,3 +31,21 @@ def test_browser_holds_two_distinct_switches_and_layout_scopes(env, tmp_path):
     data = c.get("/edge/api/nexus").json()
     assert data["scope"] != old["scope"]
     assert re.fullmatch(r"[0-9a-f-]{36}", data["scope"])
+
+
+def test_viz_login_target_is_fixed_and_uses_switch_session(env, monkeypatch):
+    rt = Runtime(env)
+    c = TestClient(build_app(rt), base_url="https://example.test", follow_redirects=False)
+    assert c.get("/viz").headers["location"] == "/?view=viz"
+    assert c.get("/edge/viz").headers["location"] == "/?view=viz"
+    assert c.get("/edge").headers["location"] == "/"
+    monkeypatch.setattr(
+        rt.auth, "login", lambda *args: (rt.sessions.create("viewer", 1, "viewer", "client"), {})
+    )
+    signed_in = c.post("/auth/login?view=viz", data={"username": "viewer"})
+    assert signed_in.status_code == 303 and signed_in.headers["location"] == "/viz"
+    assert c.get("/?view=viz").headers["location"] == "/viz"
+    assert c.get("/viz").status_code == 200
+    assert c.get("/?view=//elsewhere").headers["location"] == "/edge"
+    assert c.post("/auth/login?view=https://elsewhere").headers["location"] == "/edge"
+    assert c.post("/auth/login?view=viz", headers={"origin": "https://elsewhere"}).status_code == 403

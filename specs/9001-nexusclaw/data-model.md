@@ -14,6 +14,12 @@
 | Preferences | Account scope, installation, view, order, widths, visibility, lock | Store bounded keys and numbers only. Drop unknown card IDs. Protected notices and change controls cannot be suppressed. |
 | Builder evidence | Independent observations, expectations, questions, actual replies, grading, provenance | Kept outside the switch images and release files. Only redacted totals and methods are published. |
 
+## Observation boundaries
+
+- Queuing policy classes have an attached policy, direction, name, priority and bandwidth allocation. Hardware statistics require a separately parsed counter observation.
+- A traffic observation binds device, source, interval, scope and record counts. No traffic can be inferred outside that scope. Capture access and expiry are independent from aggregate flow history.
+- A remote advisory binds issuing session, local installation, pinned peer, skill, task identity and status. A later failed authority check invalidates access. A lost reply cannot silently cause resubmission.
+
 ## Transitions
 
 - Observations move between current, partial, stale and unavailable. Feature presence is evaluated separately.

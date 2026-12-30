@@ -103,6 +103,17 @@ A maintainer can prepare a versioned deployment, identify external dependencies,
 - **SC-6** Confirm zero shipped test features, run Catalyst regressions and inspect the final install package. Every acceptance claim has a recorded outcome and a stated platform boundary.
 - **SC-7** Deliver all five publication materials plus release notes. No private lab details or unsupported performance, security or self-healing claims.
 
+## Operator follow-up · 30 December
+
+The owner requires live evidence from each installed leaf. A passing test, a visible panel, an advertised remote skill and a returned task are four different observations. Keep missing data visible. Never insert exercise packets, observations, canned answers or example records in the live product.
+
+- **FR-15** Match the CatClaw dashboard and visualization inventories separately, including conditional protocol cards and the visualization-only tree. Identify absent operator workflows even where the leaf exposes richer fabric evidence.
+- **FR-16** Show the measured system queuing policy, priority, bandwidth allocation and available counters alongside network QoS. A policy percentage cannot establish load, drops or congestion.
+- **FR-17** Receive bounded NetFlow and IPFIX records on the switch. Attribute records to their real observation point and exporter. Separate native exports from on-box software and interface deltas. Expose age, protocol, talkers, traffic mix and history in the dashboard, visualization and local answers.
+- **FR-18** Allow only an explicitly scoped packet source. Limit traffic, capture duration, size and access. Exclude management, payload content, arbitrary filters, interface selection outside the installation allowlist and raw command input. Keep export local and session protected.
+- **FR-19** Discover the paired leaf's remote specialists and the parent's Jev capabilities through authenticated NCFED. Use existing grants only. A signed-in operator can send an explicit bounded read or advisory request, see its destination and receipt, and retrieve only their own answer. An advice response cannot cause a device change.
+- **FR-20** Recover the private connection without changing trust, privileges or routing. Verify both dashboards, authenticated event delivery, current evidence, four specialists per switch and parent acceptance independently after deployment.
+
 ## Assumptions
 
 The owner selected a virtual two-leaf NX-OS proof of concept with an IOS core, four logical endpoints, an existing Itential Gateway and an approved private access path. Physical-only behavior, external authentication servers and production change control require separate qualification. No new public listener, external receiver, unapproved traffic disruption, switch reload, publication or social send follows from this specification.

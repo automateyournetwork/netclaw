@@ -1,4 +1,5 @@
 import './nexus.css';
+import { nexusObservations } from './nexus-observations.js';
 import { layersFor } from './nexus-layers.js';
 import { Faceplate } from './faceplate.js';
 import { Fed } from './federation.js';
@@ -6,6 +7,7 @@ import { webglAvailable } from './view.js';
 import { fmtRate, fmtPct, fmtSpeed, peerClass } from './data.js';
 
 const $ = (id) => document.getElementById(id);
+const observations = nexusObservations();
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function el(tag, value, cl) {
   const e = document.createElement(tag);
@@ -264,6 +266,7 @@ function render(s) {
   renderPorts();
   showPaths();
   renderActivity();
+  observations.render(s, select);
   inspect();
   charts();
   warn(
@@ -295,6 +298,7 @@ async function refresh() {
 }
 $('pause').onclick = () => {
   paused = !paused;
+  observations.pause(paused);
   $('pause').setAttribute('aria-pressed', String(paused));
   $('pause').textContent = paused ? 'Resume' : 'Pause';
   if (!paused) refresh();

@@ -3,8 +3,9 @@
 import os
 import re
 import stat
+
 from auth import AuthError
-from auth_backends import make_checker, _clean_credentials
+from auth_backends import _clean_credentials, make_checker
 
 
 def private_file(path):
@@ -49,21 +50,18 @@ def checker(env):
     blocked = {u.casefold() for u in env.get("NETCLAW_NXOS_SERVICE_USERS", "").replace(",", " ").split()}
 
     def nxapi(user, password):
-        # Issue one fixed show using the person signing in. This must never use
-        # the separate monitoring profile, accept a cached token, or retry as local.
-        from .management import nxapi as probe, NoData, show
+        # One switch AAA transaction for both identity and role. Never reuse
+        # a collector login, cache credentials, or retry as a local account.
+        from .management import NoData, account_probe
+        from .management import nxapi as probe
 
         try:
             cfg = dict(
                 nxapi=endpoint(env), username=user, password=password, device=env.get("NETCLAW_NXOS_DEVICE")
             )
-            probe(cfg)
             if re.fullmatch(r"[A-Za-z0-9_.@-]{1,64}", user):
-                try:
-                    return level_from_switch(show(cfg, "show user-account " + user), user)
-                except (NoData, OSError, KeyError, ValueError):
-                    # AAA accepted. No verified role, so no approval privileges.
-                    pass
+                return level_from_switch(account_probe(cfg), user)
+            probe(cfg)
             return 1
         except NoData:
             return None
@@ -99,9 +97,7 @@ def checker(env):
         except paramiko.AuthenticationException:
             return None
         except Exception as exc:
-            raise AuthError(
-                "device_unreachable", "Cannot verify the switch identity or reach AAA."
-            ) from exc
+            raise AuthError("device_unreachable", "Cannot verify the switch identity or reach AAA.") from exc
 
     method = env.get("NETCLAW_NXOS_AAA", "ssh")
     if method not in ("ssh", "nxapi"):

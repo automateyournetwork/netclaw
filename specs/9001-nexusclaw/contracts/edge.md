@@ -16,6 +16,12 @@ Local lookup uses the same typed evidence as the dashboard. The application must
 - Heartbeats provide channel liveness. A new health revision may prioritize a normal bounded comparison. Diagnostic reads consume their normal allowance. No unlimited polling or repair writes.
 - Specialists use fixed internal roles. NetBox absence, parser disagreement, vendor candidate and public CVE enrichment are distinct results.
 
+## Additional live observations
+
+Remote requests use the existing Border and native inventory. The caller selects a known role or a bounded decision-support topic, never a URL, CLI, member identity, task to poll on the daemon, or arbitrary tool. Bind a returned handle to its switch session and refuse results after trust or access changes. Audit requests without recording private replies. Do not invoke skills on refresh.
+
+Traffic evidence identifies its source, observation window, selected interface, protocol version and coverage. Never transmit packet content to Jev, a specialist, the peer or the parent, or use a template as evidence that data arrived. A capture request cannot select an arbitrary expression or upload a file. A disabled capture has no download. A real, bounded header capture must preserve original on-wire lengths while excluding payloads.
+
 ## Builder boundary
 
 The release carries no exercise page, score, case file, test URL, replay routine or special prompt dialect. External checks test live behavior through ordinary operator and agent contracts. Assertions cover pass, failure, uncertainty, expired or mismatched evidence and denial. Fixture injection is confined to isolated test processes.

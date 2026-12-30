@@ -63,6 +63,16 @@ Each checked item requires a recorded observation or passing test. Live, fixture
 
 ## Dependencies and parallel opportunities
 
+### Phase 8 · Live operator follow-up
+
+- [X] T030 Enumerate CatClaw core, conditional, extension and visualization panels. Check every Nexus view on both installed switches. Record switch queue responses, exporter support and the two authenticated inventories.
+- [ ] T031 Restore the four private connections, parent freshness, syslog and authenticated traps. Protect SNMPv3 elapsed time across UTC corrections.
+- [X] T032 Cover the live queuing output, absent hardware counters, flow records and capture boundaries under `tests/nexus_edge/` before integrating `nxos/collector.py`, parsing and answers.
+- [ ] T033 Verify real paired-leaf and parent skill discovery, permission loss, session-bound task status and bounded outputs in the Border and Edge paths.
+- [ ] T034 Extend the Nexus cards, visualization, evidence and question handoff. Rebuild the checked-in visualization and exercise desktop and phone views.
+- [ ] T035 Build a clean kit, stage reversible updates on both devices, verify fresh live results independently, and preserve unsupported or unverified details.
+- [ ] T036 Update the full per-card comparison, release and setup documentation, private evidence and the existing review branch. Reconcile current test and CI results.
+
 Setup precedes fixtures and eligibility gates. US1 provides evidence for US2 and US3. US2 and US3 converge on the release package. US4 requires fresh live evidence before finalizing claims. T003 and T004 are independent. The US1 parser fixtures can proceed with layout design, US2 delivery denials with ledger tests, US3 change tests with member qualification, and US4 editorial drafting with kit checks. Only one controlled session may address a lab console at once. Run final browser checks against the exact release assets.
 
 **Delivery slices** First preserve the operator boundary and local lookup. Then verify loss and recovery between agents, qualify specialists and approved changes, and finally verify the installed pair and editorial material.

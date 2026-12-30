@@ -869,6 +869,111 @@ button:disabled {
 #nav {
   flex-shrink: 0;
 }
+.pulse {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px;
+}
+.pulse a {
+  background: var(--nav);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px;
+}
+.pulse a:hover {
+  border-color: var(--mint);
+}
+.pulse strong,
+.pulse small {
+  display: block;
+}
+.pulse strong {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.pulse small,
+.obs-note p {
+  color: var(--mut);
+}
+.pulse a:nth-child(even) {
+  color: var(--blue);
+}
+.signal-bars {
+  margin: 0;
+  padding: 12px 18px;
+  list-style: none;
+}
+.signal-bars li {
+  display: grid;
+  grid-template-columns: minmax(80px, 1.25fr) minmax(45px, 1fr) auto;
+  align-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  padding: 6px 0;
+}
+.signal-bars meter {
+  width: 100%;
+  height: 14px;
+  background: transparent;
+  border: 0;
+}
+.signal-bars meter::-webkit-meter-bar {
+  background: var(--line);
+  border: none;
+}
+.signal-bars meter::-webkit-meter-optimum-value {
+  background: var(--mint);
+}
+.signal-bars meter::-moz-meter-bar {
+  background: var(--mint);
+}
+.obs-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+}
+.obs-note p {
+  font-size: 13px;
+  max-width: 78ch;
+}
+.obs-note button {
+  margin: 3px 4px 3px 0;
+}
+@media (min-width: 961px) and (max-height: 1000px) {
+  #rail {
+    padding-top: 16px;
+  }
+  nav,
+  .tools {
+    gap: 2px;
+  }
+  nav {
+    margin-bottom: 12px;
+  }
+  nav a,
+  .tools a {
+    padding: 6px 10px;
+  }
+}
+@media (max-width: 480px) {
+  .signal-bars li {
+    gap: 6px;
+    grid-template-columns: minmax(85px, 1.6fr) minmax(35px, 1fr) auto;
+  }
+  .pulse {
+    padding: 10px;
+    gap: 6px;
+  }
+  .pulse a {
+    padding: 10px;
+  }
+}
 
 /* Layout controls are local to each view and never cover critical information. */
 #arrange {
