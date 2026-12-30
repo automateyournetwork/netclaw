@@ -714,7 +714,9 @@ def stage_border_config(cfg: dict) -> None:
                # the Edge's own device tools, so the Border can use them and offer them to a federated peer by grant
                "catalyst-edge": {"transport": "stdio", "command": "/usr/local/bin/python3", "args": ["-u", "/opt/netclaw/catalyst-edge-mcp/server.py"],
                                  "env": {"NETCLAW_EDGE_MCP_TRANSPORT": "stdio", "NETCLAW_EDGE_DATA": str(DATA),
-                                         "PYTHONPATH": "/opt/netclaw/catalyst-edge-mcp"}}}
+                                         "PYTHONPATH": "/opt/netclaw/catalyst-edge-mcp"},
+                                 # Without this OpenClaw allows 1.5 s to list the tools; on a busy switch the turn then runs with none.
+                                 "requestTimeoutMs": 30_000}}
     rfc = rfc_mcp_entry()
     if rfc:
         servers["rfc-mcp"] = rfc
