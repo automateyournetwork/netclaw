@@ -19,6 +19,9 @@
 - Queuing policy classes have an attached policy, direction, name, priority and bandwidth allocation. Hardware statistics require a separately parsed counter observation.
 - A traffic observation binds device, source, interval, scope and record counts. No traffic can be inferred outside that scope. Capture access and expiry are independent from aggregate flow history.
 - A remote advisory binds issuing session, local installation, pinned peer, skill, task identity and status. A later failed authority check invalidates access. A lost reply cannot silently cause resubmission.
+- Member heartbeat age belongs to the currently trusted channel. An absent timestamp is unknown. It cannot inherit the age of a previous connection or the time of an inventory refresh.
+- A chat counter describes replies in one signed-in session. It is independent of model token consumption. A dashboard read time measures one client request. Snapshot age and sign-in time have separate origins.
+- SNMPv3 engine time advances by elapsed time within a running listener. Wall-clock correction must not reset the replay window. Event timestamps and inter-switch comparisons still require synchronized wall clocks.
 
 ## Transitions
 

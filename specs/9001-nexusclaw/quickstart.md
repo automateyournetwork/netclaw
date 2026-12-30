@@ -7,3 +7,11 @@
 5. Confirm that scoped health reaches the existing parent. Exercise missing evidence, loss of authority and recovery on isolated agents. Do not fault the live fabric. Test the audited configuration lifecycle only on an independently approved object.
 6. Capture simultaneous observations on both switches, the core and the logical hosts. Run 40 paired fabric assertions and 60 host/core/path assertions. Grade ordinary questions against the same current state. Keep the 100 synthetic perturbations in a separate result set. Preserve unsuccessful attempts.
 7. Record measured results, unverified behavior and readiness in [verification](verification.md). Keep website, social copy and raw recordings private until reviewed.
+
+## Repeat the live checks after an upgrade
+
+1. Confirm the same leaf and the expected switch identity behind each trusted HTTPS origin. An anonymous request to each private view should redirect to the switch login. Open both origins in one browser and verify that neither account or navigation state crosses origins.
+2. Verify the expected clock peer, timestamp offset, event receipts and SNMPv3 engine continuity. Compare NX-API CLI, NX-API REST, gNMI, local log, syslog and SNMPv3 separately. Request NETCONF and RESTCONF reads under the operator identity. Check both traffic formats against an actual observation window and distinguish an empty port from a failed capture.
+3. Open every dashboard view and Viz section on desktop and at phone width. Check the underlying rows and source age, including any explicitly absent counters. Load the shared Chat helpers and Nexus script. Ask a scoped endpoint question in Chat and Canvas and verify its evidence. Record both initial sign-in time and subsequent view changes.
+4. Compare the leaves in each direction, verify all four local member heartbeats and request a scoped read from each remote role. Review the parent disclosure before any advisory request. Distinguish a listed skill, readiness, returned answer and failed request. Inspect fresh health at the existing parent independently.
+5. Save observations, exact build identities and errors in private storage. Inspect both archives with the kit validator and compare every checksum. Match the result to the [card inventory](card-parity.md). A successful upgrade does not qualify a reboot.

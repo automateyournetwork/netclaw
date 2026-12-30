@@ -2,6 +2,75 @@
 
 Results below distinguish the two-leaf virtual deployment, isolated container tests, and local fixtures. Device names, original captures, probe addresses, receipts, exact configuration and session state stay in the private lab archive. [Parity and limits](parity.md) tracks the wider CatClaw inventory.
 
+## Two-leaf follow-up · December 30, 2026 (Toronto)
+
+Use this section for the latest lab results. The December 29 evidence below describes the first installation and earlier findings. The [card and visualization inventory](card-parity.md) names the actual equivalents, adaptations, missing hardware evidence and missing workflows.
+
+### Installed application and transport
+
+The reviewed runtime source was `d9d3410cc045f84ec3610db241f1bea07149c964`. The later host-side kit check also verified the saved archives. All ten manifest checksums matched. The Edge archive contained 173 application files (image `sha256:507c91d97b0be123ba9e2a5413202fe31c479922b47b14706d0f25bcc03d45c1`). The peer archive contained 207 (image `sha256:daa041b59b093668e0808bfef5ed4e0a54e4f9a95dbb05dae30da88adbd102f0`). These IDs identify the build inspected for this run.
+
+Each switch ran six application containers. The updated Border used the new peer image. The four machine members on each leaf retained their previously verified installation. Edge ran the verified application files on the existing Edge container. This incremental deployment tested the updated application in place. The archive inspection and isolated image checks are separate results. The prior containers and state were retained for recovery. A truncated console response on the second switch led to independent readback before continuing. No uncertain write was replayed.
+
+The first incremental transfer missed two shared JavaScript files alongside `chat_app.py`. A real browser reported HTTP 500 on `/chat/ext.js` even though the two archives were complete. Both switches then received the two reviewed helper files. Authenticated no-store responses matched the correct bytes. Chat and Canvas both returned local and remote endpoint evidence on both leaves. A regression checks both entry pages, their scripts, authentication and missing, empty or unreadable helpers in a saved image.
+
+When the CML host became unreachable, the two private URLs returned 503. Once the host answered again, both HTTPS paths were serving the application within 55 seconds. Both agent reports were current at the existing Itential Gateway within 102 seconds. These are observed upper bounds for this interruption. The lab retained its existing trust and routing. The management host and CML VM must stay available. A Mac reboot and a virtual switch reload were not tested.
+
+### Source and clock checks
+
+| Evidence on each switch | Observation |
+|---|---|
+| NX-API CLI and NX-API REST | Both had current reads. |
+| NETCONF and RESTCONF | Both authenticated on demand as an operator. A successful read is distinct from a standing stream. |
+| gNMI and local NX-OS log | Current subscription evidence and a separate local log read. |
+| Syslog and SNMPv3 | Authenticated event receipts on both leaves. The private syslog path used TLS. SNMPv3 used authentication and privacy. |
+| IPFIX and NetFlow v9 | Both decoders received data from the local software exporter. The virtual platform rejected native flow configuration. |
+
+A one-time time correction did not hold. The virtual clocks began drifting again. Both switches selected a restricted management NTP source. Running and startup state matched after verification. The event receiver retains its 45-second timestamp limit. SNMPv3 engine age now uses elapsed time through wall-clock corrections. Both leaf reports were fresh at the Gateway after synchronization. The virtual switches continued to report no attached CoPP policy.
+
+For the traffic test, actual web servers on the two Linux nodes answered 76 requests. Capture used only selected fabric ports and bounded IPv4 headers. Management and payloads were excluded. One 12.3-second observation on the second switch contained 170 accepted headers and 86 decoded records, comprising 36 IPFIX and 50 NetFlow v9 records. One allowed port was quiet. The two formats cover separate port groups. These counts cannot establish total wire traffic or the forwarding silicon's performance. Four scheduler classes and observed DSCP markings were visible. No physical queue-drop counters were available.
+
+### Operator and federation results
+
+| Check | First leaf | Second leaf |
+|---|---:|---:|
+| Dashboard views / distinct approver cards / structured explanations | 22 / 86 / 31 | 22 / 86 / 31 |
+| Visible Viz sections | 27 | 27 |
+| Page start including sign-in in one local run | 6.183 s | 6.209 s |
+| Already-loaded view change, median (range) | 54 ms (31–64) | 59 ms (38–64) |
+| Three diagnostic reads | 27, 33, 39 ms | 27, 30, 48 ms |
+| Compare switches in the browser | 40 aligned | 40 aligned |
+| Active local machine members | 4 | 4 |
+| Completed specialist reads on the other leaf | 4 | 4 |
+
+The run checked desktop and 390-pixel layouts, navigation, MAC and ARP details, traffic evidence, heartbeat ages and view errors. The timing sample describes that run only. Some actions still wait on AAA, a fresh read or a remote provider. Both origins used switch sign-in. Browser enrollment of an additional member and direct Slack delivery remain unavailable. See [all 54 dashboard references and 23 Viz references](card-parity.md).
+
+NetBox returned a valid absence. A second parser agreed on seven of nine comparisons. Two required review. In one peer read, the local, original Genie and format-adjusted counts were 4, 2 and 4 for Layer 2 and 11, 10 and 11 for interfaces. The diagnostic preserved the original differences. Eighteen CVE results and seven PSIRT results were candidates. The test did not establish vulnerability or patch applicability.
+
+Both leaves discovered the existing parent's six Jev skills. Readiness was checked again after recovery. One evidence assessment from each leaf returned a score during the rollout. The other five advertised operations were not individually executed. Tests separately covered revoked authority, a lost channel, malformed results, session ownership and uncertainty after submission.
+
+During the second Border replacement, the first leaf reported a lost agent channel to the parent. The issue opened at 13:45:22 and resolved at 13:45:52 after two clean observations. This exercise did not withdraw a route or trigger any automated switch change. The earlier live CPU event is recorded below.
+
+### Independent acceptance
+
+At 14:59:15 the two switch samples were 18.9 seconds apart. The builder collected 141 observations across two switches, the IOS core and two Linux hosts in a 41.6-second window. It kept actual probes separate from answers and offline mutations.
+
+| Population | Result | Boundary |
+|---|---:|---|
+| Paired switch assertions | 40 / 40 aligned | The devices agreed within the accepted sample window. |
+| Direct tests | 60 / 60 passed | Host, path and core evidence came from the independent builder. |
+| Ordinary questions | 100 / 100 passed | Fifty per leaf. Sixty answers explicitly bounded what switch evidence could prove. A route alone cannot prove delivery, MTU or ECMP distribution. |
+| Offline perturbations | 100 / 100 detected | 80 directional changes and 20 invalid or unavailable observations on isolated copies. No fault was injected into the running fabric. |
+
+Original answers and digests, the complete case ledger, failed attempts and private screenshots were retained outside the repository. No exercise route or special test prompt was installed. The previous loopback exercise remains the live CRUD evidence. No new write was inferred from a successful diagnostic.
+
+### Local checks for this revision
+
+- The standalone Nexus contract runner passed. The direct suite passed 229 tests. The Catalyst run passed 1,677 with six skips and four warnings. A selected federation regression run passed 153 tests with seven warnings.
+- The two renderer tests and 78 Viz tests passed. The browser run used the assets on the switches.
+- The strengthened image inspector accepted both saved archives. Spec artifacts, FastMCP, task adoption, all six declaration surfaces, seven release tests, release metadata, generated Python catalog, catalog metadata and coverage passed.
+- See [PR checks](https://github.com/automateyournetwork/netclaw/pull/595/checks) for repository-wide results. The earlier CI baseline is preserved below.
+
 ## Builder tests
 
 The builder exercised two actual NexusClaw processes on an internal Docker network with separate private state and a reciprocal read grant. Only the two fixture observations changed. Each observation used a bounded capture derived from the virtual fabric. The first qualification used the 2.2.8 development image r5.
@@ -128,7 +197,7 @@ Earlier runs are retained. A management discovery link had been counted as trans
 
 IPv6 BGP, LACP, HSRP, VRRP, BFD and PIM were excluded from paired totals. There was no configured vPC domain. The tested gateways used distributed anycast. See the [capability inventory](parity.md) for the platform-specific limits.
 
-## Release checks
+## Release checks · December 29
 
 The standalone Nexus contracts passed in the clean environment prepared by `scripts/dev/run-contract-tests.py --suite nexus_edge --prepare`. The final direct Nexus run passed 179 tests. That count is included in the combined run below.
 
@@ -153,7 +222,7 @@ The website review used the separate local Network Quest public tree for the web
 | SC-2 · Operator workflows | [Capability inventory](parity.md), two-browser-width run, simultaneous login and real answers in chat and Canvas | Catalyst hardware functions and native application enrollment are separate |
 | SC-3 · Live qualification | 40 reciprocal checks, 60 direct checks and 100 graded questions | The 60 answers that need independent measurements explicitly say so |
 | SC-4 · Incident handling | 100 offline cases, two isolated agents and the observed live CPU incident | Automatic transport recovery only. No autonomous switch repair. |
-| SC-5 · Feeds and change control | Seven source checks per leaf, earlier restored loopback and current change regression tests | Operator NETCONF and RESTCONF are on demand. The loopback test was limited to one leaf. |
+| SC-5 · Feeds and change control | Ten source checks per leaf on December 30, earlier restored loopback and current change regression tests | Operator NETCONF and RESTCONF are on demand. Flow export uses software. The loopback test was limited to one leaf. |
 | SC-6 · Delivery boundary | Source and image inspection, authenticated absence of the old route, shared regression suites and rolling deployment | Physical hardware and a boot cycle remain untested |
 | SC-7 · Documentation | Project README, NexusClaw guide, release notes, article, LinkedIn and short post drafts | Publication is separate from review |
 

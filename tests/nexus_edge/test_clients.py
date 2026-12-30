@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from starlette.testclient import TestClient
 from edge_app_main import build_app
 from runtime import Runtime
@@ -74,3 +76,28 @@ def test_canvas_identity_probe_discloses_no_switch_user(env):
     response = c.get(who)
     assert response.json() == {"signIn": "switch", "identity": None}
     assert "no-store" in response.headers["cache-control"]
+
+
+def test_authenticated_chat_and_canvas_load_the_installed_script_bytes(env):
+    root = Path(__file__).resolve().parents[2]
+    dist = root / "deploy" / "catalyst-edge" / "chat-dist"
+    edge = root / "mcp-servers" / "catalyst-edge-mcp"
+    rt, c = client(dict(env, NETCLAW_EDGE_CHAT_DIST=str(dist)))
+    scripts = {
+        "/chat/ext.js": edge / "chat_ext.js",
+        "/chat/wake.js": edge / "chat_wake.js",
+        "/edge/nexus/chat.js": edge / "nxos/static/chat.js",
+    }
+    for path in ("/chat/ext.js", "/chat/wake.js"):
+        assert c.get(path).status_code == 401
+    c.cookies.set(rt.nexus_cookie, rt.sessions.create("alice", 1, "viewer", "browser"))
+    for path in ("/chat", "/chat/canvas"):
+        page = c.get(path)
+        assert page.status_code == 200
+        assert 'src="/chat/ext.js"' in page.text and 'src="/edge/nexus/chat.js"' in page.text
+        assert 'src="/chat/wake.js"' not in page.text
+    for path, src in scripts.items():
+        response = c.get(path)
+        assert response.status_code == 200 and response.content == src.read_bytes()
+        assert "javascript" in response.headers["content-type"]
+        assert "no-store" in response.headers["cache-control"]

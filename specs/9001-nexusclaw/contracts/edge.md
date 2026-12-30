@@ -25,3 +25,9 @@ Traffic evidence identifies its source, observation window, selected interface, 
 ## Builder boundary
 
 The release carries no exercise page, score, case file, test URL, replay routine or special prompt dialect. External checks test live behavior through ordinary operator and agent contracts. Assertions cover pass, failure, uncertainty, expired or mismatched evidence and denial. Fixture injection is confined to isolated test processes.
+
+## Installed assets and session state
+
+Chat and Canvas share an authenticated copy helper served from `/chat/ext.js`. Both load the Nexus client script. The shared wake helper stays in the package for compatibility and is omitted from Nexus page markup. Verify required assets in the image and again on the running application. A healthy service response does not establish that a browser could retrieve its dependencies.
+
+Display member ages only for a trusted, active channel. Keep the origin of a dashboard timing, the age of its data and the interval since a heartbeat separate. Count replies per operator session. Local fabric lookup cannot claim model usage or provider cost.

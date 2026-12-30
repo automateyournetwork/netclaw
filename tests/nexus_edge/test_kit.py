@@ -1,8 +1,11 @@
 """The release must be built from a reviewed tree, without local artifacts."""
 
 import importlib.util
+from io import BytesIO
+import json
 from pathlib import Path
 import subprocess
+import tarfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,6 +41,49 @@ host = module("preflight", "deploy/catalyst-edge/nexus/preflight.py")
 )
 def test_no_private_state_or_builder_input(bad):
     assert not kit.allowed(kit.EDGE + "/" + bad)
+
+
+def test_image_inspection_requires_all_chat_entry_points_and_helpers():
+    required = kit.REQUIRED["netclaw-edge"]
+    for file in ("chat_ext.js", "chat_wake.js", "nxos/static/chat.js", "nxos/static/chat.css"):
+        assert kit.allowed(kit.EDGE + "/" + file)
+        assert "opt/netclaw/catalyst-edge-mcp/" + file in required
+    for file in ("chat-standard.html", "canvas.html"):
+        assert kit.allowed(kit.DEPLOY + "/chat-dist/" + file)
+        assert "opt/netclaw/catalyst-edge-chat/" + file in required
+
+
+@pytest.mark.parametrize("defect", ["missing", "empty", "unreadable", None])
+def test_saved_image_inspection_checks_shared_chat_helper(tmp_path, defect):
+    name = "netclaw-edge"
+    version, commit = "2.2.8", "f" * 40
+    labels = {"org.opencontainers.image.version": version, "org.opencontainers.image.revision": commit}
+    config = dict(architecture="amd64", os="linux", config={"Labels": labels}, rootfs={"diff_ids": ["one"]})
+    manifest = [dict(Config="config.json", Layers=["layer.tar"], RepoTags=[f"{name}:{version}"])]
+
+    def add(archive, path, data, mode=0o644):
+        entry = tarfile.TarInfo(path)
+        entry.size, entry.mode = len(data), mode
+        archive.addfile(entry, BytesIO(data))
+
+    content = BytesIO()
+    with tarfile.open(fileobj=content, mode="w") as layer:
+        for path in sorted(kit.REQUIRED[name]):
+            helper = path.endswith("/chat_ext.js")
+            if helper and defect == "missing":
+                continue
+            data = b"" if helper and defect == "empty" else b"asset"
+            add(layer, path, data, 0o600 if helper and defect == "unreadable" else 0o644)
+    image = tmp_path / "image.tar"
+    with tarfile.open(image, "w") as archive:
+        add(archive, "manifest.json", json.dumps(manifest).encode())
+        add(archive, "config.json", json.dumps(config).encode())
+        add(archive, "layer.tar", content.getvalue())
+    if defect:
+        with pytest.raises(ValueError, match="chat_ext.js"):
+            kit.inspect(image, name, version, commit)
+    else:
+        assert kit.inspect(image, name, version, commit)["application_files"] == len(kit.REQUIRED[name])
 
 
 def test_reviewed_blobs_only(tmp_path):

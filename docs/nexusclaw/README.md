@@ -4,7 +4,7 @@
 
 Start with a question the switch can answer. Where was this IP learned, in which tenant, and what would have to be true for a packet to reach it? NexusClaw connects the local MAC/IP binding to the access port or remote tunnel, the anycast gateway and the selected route. When a second leaf has granted permission, compare what it learned at the other end.
 
-[Open a dashboard](#operate-a-leaf) · [Read a real incident](#what-happens-when-a-leaf-is-in-trouble) · [Build and install](#install-in-a-private-lab) · [Recover](#operations-and-recovery) · [Qualification](../../specs/9001-nexusclaw/verification.md) · [CatClaw comparison](../../specs/9001-nexusclaw/parity.md)
+[Open a dashboard](#operate-a-leaf) · [Read a real incident](#what-happens-when-a-leaf-is-in-trouble) · [Build and install](#install-in-a-private-lab) · [Recover](#operations-and-recovery) · [Qualification](../../specs/9001-nexusclaw/verification.md) · [CatClaw comparison](../../specs/9001-nexusclaw/parity.md) · [Every card and Viz panel](../../specs/9001-nexusclaw/card-parity.md)
 
 ## What runs where
 
@@ -48,14 +48,23 @@ Open the trusted HTTPS name assigned to the leaf. Use a **switch account**. The 
 | `/edge` | Confirm the switch identity, sample age, findings and active tenant. Use **Layout** to change order or width, hide a card, or restore the defaults. Arrow keys on the movement handle work without a mouse. |
 | **Fabric map** and **Routing** | Follow the two ends of a discovered link. Compare adjacency, area, cost and MTU. Check IS-IS, tenant BGP and selected routes independently. |
 | **EVPN & VXLAN**, **Tenants**, **Endpoints** | Select a VRF before searching for a reused IP. Open a binding to see the port or next hop, segment, advertised MAC/IP and matching host route. |
-| `/viz` | Select a port on the faceplate. Inspect gNMI rates, transit links, per-VLAN spanning tree, endpoints, federation, resources and event history. Pause to inspect a sample. |
+| **NetFlow & IPFIX**, **Packet capture**, **QoS & queues** | Confirm the on-box source and window under `/edge#traffic`. Compare decoded records with the sampled headers and DSCP distribution. Hardware queue counters require their own measurement. |
+| `/viz` | Select a faceplate port or follow the traffic river at `/viz#volume`. Inspect gNMI rates, protocol mix, queue policy, spanning tree, federation, Risk heartbeats, resources and event history. Pause to inspect a sample. |
 | **Operations**, **Telemetry**, **Evidence** | Check source commands, clock, CoPP, resources and last verified reads. A quiet event source can be working with no recent messages. |
 | **Agents** | Verify channel state and pinning, then compare recent leaf observations. Review impact, uncertainty, next checks and each recipient's acknowledgement. |
 | **Risk members** and **Security** | Verify live identity and scope, run the four checks and inspect the task receipts. |
+| **Remote members** | Confirm the paired leaf and its advertised skill under `/edge#remote`. Request a read and check the responding device, timestamp and outcome. |
+| **Jev decisions** | Open `/edge#jev`, check readiness and inspect the proposed disclosure before requesting advice. The six advertised decision types share the parent’s provider controls. |
+| **Diagnostics** and **Chat & clients** | Measure three reads, review clocks and feature states, then check reply counts for this sign-in. A manual handover can be copied after review. No Slack message is sent. |
 | `/chat` and `/chat/canvas` | Ask a local question or follow a card's **Ask** button. The handoff fills a draft. Review and send it yourself. |
 | **Changes** | Inspect the current value and the proposed change. Approval and apply are separate actions. |
 
+The lab exposed **22 dashboard views**, **86 distinct dashboard cards** and **27 Viz sections** to an approver. Of these cards, 31 have a structured source and explanation contract. Counts depend on privileges, feed configuration and inventory. Use [the complete comparison](../../specs/9001-nexusclaw/card-parity.md) to understand the coverage.
+
 ### Questions to try
+
+- “What does this switch see in the last IPFIX and NetFlow window?”
+- “What are the egress queue priorities? Can we prove there were drops?”
 
 - “Compare the OSPF costs on both leaves. Do both paths reach the VTEP?”
 - “Which gateway and VNI does 192.0.2.42 use in VRF BLUE?” Substitute a real tenant address and VRF.
@@ -81,6 +90,8 @@ The lab used 15-second agent heartbeats with a six-missed-heartbeat window. Regu
 These steps cover the application kit. The network operator supplies the NX-OS image and license, Docker support, working fabric, approved management services, trust anchors and private network attachment. The kit does not configure forwarding, create switch users, enable features or publish ports.
 
 ### 1. Check platform and allocate resources
+
+Verify time on the switch, private management host and parent. On NX-OS, compare `show clock` and `show ntp peer-status`. Verify that the intended peer is selected and that the offset stays bounded over multiple polls. A configured server alone is insufficient. Use an approved time source reachable from the management VRF. The virtual lab needed a private time source because the clocks drifted again after manual correction. Preserve the event freshness window and SNMPv3 replay protection.
 
 The tested five-node lab used CML Free with a **49,152 MiB** Hyper-V VM and two 12 GiB Nexus 9300v guests. This describes one working allocation. Allow memory for the Windows host as well. The [Cisco NX-OS Docker guide](https://www.cisco.com/c/en/us/td/docs/dcn/nx-os/nexus9000/106x/programmability/cisco-nexus-9000-series-nx-os-programmability-guide-106x/m-using-docker-with-cisco-nx-os.html) lists a 16 GB hardware requirement. Validate the exact model, release and entitlement with Cisco before using physical equipment.
 
@@ -156,6 +167,28 @@ python3 collector.py "$NEXUS_SAMPLES" --interval 45
 
 The interval is the wait **after** collection. A complete sample can take longer than 45 seconds. The lock prevents two collectors from writing the same directory. The collector receives no configuration grant.
 
+### Optional on-switch IPFIX, NetFlow v9 and header capture
+
+The tested virtual switches rejected the native flow exporter commands. This lab uses the [software exporter](../../mcp-servers/catalyst-edge-mcp/nxos/fabric_export.py) bundled alongside `collector.py`. It is **off by default**. The example below uses documentation networks. Substitute only explicitly authorized front-panel interfaces and their corresponding isolated fabric prefixes. Omit management interfaces and management subnets.
+
+Before starting the collector, verify that its existing read account can use the installed `/usr/bin/dumpcap` on the selected `phyEth` devices. Use the host's approved provisioning path to create a new `traffic` subdirectory. It must be owned by that account and have GID 10001 and mode 2750. Confirm that Edge can read it and that the peer and Risk accounts cannot. Keep the container mount read-only. Grant no additional container capabilities.
+
+```sh
+# Run once under the approved directory provisioning account.
+install -d -o "$COLLECTOR_UID" -g 10001 -m 2750 "$NEXUS_SAMPLES/traffic"
+
+# Run as the collector account, in place of the unscoped collector command.
+python3 collector.py "$NEXUS_SAMPLES" --interval 45 \
+  --fabric-port 1/1 --fabric-port 1/2 \
+  --fabric-prefix 192.0.2.0/24 --fabric-prefix 198.51.100.0/24
+```
+
+Select one to eight unique Ethernet ports and one to twelve source networks of /16 or narrower. The selected ports alternate IPFIX and v9 by list position. Each collection samples at most 96 matching headers per port over 12 seconds. The 42-byte snapshot includes Ethernet, fixed IPv4 and eight further header bytes. The filter admits scoped TCP, UDP, ICMP echo and OSPF traffic, including the two OSPF multicast destinations. Fragments and IP options are excluded. A packet crossing multiple observed interfaces can be counted more than once.
+
+The local writer replaces `traffic/latest.json` atomically at mode 0640. Edge validates each datagram against its window. Approvers can inspect bounded header and record detail. The peer, chat context, public reports and Gateway receive no packet captures. Do not copy the observation directory into a support bundle.
+
+On **NetFlow & IPFIX**, check the source, end time, port state and format. Compare the header totals with **Packet capture**. A successful quiet window contributes zero. Missing or rejected input stays unavailable. Use **QoS & queues** for the configured policy, DSCP distribution and independently measured queue counters. Missing counters leave drops unknown. These samples cannot establish line rate or uniquely identify end-to-end traffic. To stop observing headers, return to the collector command without either fabric option and check that the previous window expires.
+
 ### 4. Set up management reads
 
 The minimum local view uses the collector. To add protocol evidence, install `data/management.json` as a private regular file readable by UID 10001 only, with mode 0600. Set `NETCLAW_NXOS_MANAGEMENT=/var/lib/netclaw/management.json` in `edge.env`. The top-level `username` and `password` belong to a dedicated read-only identity. Generate this file from your secrets manager. Do not put it in the kit or source control.
@@ -171,6 +204,8 @@ All file paths here refer to the container. Omit unsupported readers. For an ope
 For events, configure the switch under its own change record. Use a dedicated SNMPv3 authPriv identity and `data/snmpv3-users.json` as documented in [load_users](../../mcp-servers/catalyst-edge-mcp/snmpv3.py). Protect it with mode 0600. Set `SNMPTRAP_PORT` to an available unprivileged port such as 1162. The NX-OS profile defaults to loopback for event listeners, with syslog on 5514.
 
 The reference setup used a private relay for secure syslog and the original authenticated SNMPv3 datagram. The optional [HTTPS receiver](../../mcp-servers/catalyst-edge-mcp/nxos/ingress.py) requires the exact relay source in `NETCLAW_NXOS_RELAY_PEER` and a private per-device key file in `NETCLAW_NXOS_RELAY_KEY`. A valid relay signature alone cannot authenticate a trap. Keep time synchronized. The receiver rejects replay and timestamps beyond 45 seconds. This host-side transport is site-specific. Validate a marked event at both ends and compare the engine, type and arrival time before relying on it.
+
+For secure event forwarding, test receipt after a fresh connection as well as after initial provisioning. In the virtual lab a 30-second TLS handshake allowance expired before the client greeting. The same listener accepted a new mutual-TLS session with a 150-second allowance. Restrict the listener to the expected source, retain certificate and client identity verification and compare actual switch log timestamps with receipt times. Treat a TCP connection without an authenticated event as unverified. Maintain a reliable time source. The event verifier rejects timestamps more than 45 seconds away.
 
 ### 5. Prepare the Risk and provider
 
@@ -234,6 +269,12 @@ docker ps --format '{{.Names}}  {{.Image}}  {{.Status}}'
 5. Once approved, enable `NETCLAW_NXOS_FEDERATION=1` on Edge and `NETCLAW_NXOS_INCIDENTS=1` on the Border. Apply environment changes by recreating the affected roles with preserved state under the replacement procedure below. Verify a current comparison, all four specialist receipts and the parent’s current version and revision on its authenticated channel. A cached prior receipt is insufficient.
 6. Keep `NETCLAW_NXOS_CLIENTS=0` unless separate client enrollment and installation identity checks are in place. The browser was the primary qualified client.
 
+### 7. Verify remote members and advisory scope
+
+Grant observation and individual specialist reads independently in each required direction. Match the remote identity, local device scope, exact skill and live inventory before submission. A peer can be connected while a particular request is denied. A NetBox response with no matching object is a valid read. A differing parser count requires a closer look at command coverage and parser output. CVE and PSIRT matches require product review.
+
+The existing parent can advertise Jev readiness and six advisory skills for evidence, changes, triage, specialists, diagnostics and answers. Review the bounded disclosure and provider controls before submitting a paid request. Keep packet details, configurations and credentials local. A readiness response does not verify a decision. No score authorizes a switch write. Log out and confirm the next session cannot retrieve the previous replies.
+
 ## Review a change
 
 Enable this path only for an explicitly authorized device. Set `NETCLAW_NXOS_CHANGE_DEVICE` to the exact `NETCLAW_NXOS_DEVICE` and select the approved `NETCLAW_EDGE_MODE`. Permission to read a switch, receive an incident or run a member task confers no configuration authority.
@@ -252,6 +293,10 @@ The [resource planner](../../mcp-servers/catalyst-edge-mcp/nxos/resources.py) su
 | Login succeeds as viewer | Check the role reported for the same switch username. Verify the configured AAA method and management certificate. |
 | An endpoint appears on both leaves | Check the VRF, local port, remote MAC/IP route and tunnel next hop. Two views of one endpoint are expected. |
 | A peer is up but the comparison is unknown | Verify directional grants, device identity, certificate, time, required source commands and snapshot skew. Check the agent channel separately from BGP EVPN. |
+| The dashboard looks old | Check the leaf and sample age. Use Refresh for the latest stored sample and Diagnostics for read timings. A fresh HTTP response can contain a prior observation. Look at the traffic window and Border clocks separately. |
+| The event view is quiet | Check for a new authenticated receipt since worker start. Inspect the local NX-OS log separately. Preserve event signing and SNMPv3 engine checks when repairing the path. |
+| A traffic chart is empty | Verify the opt-in port and prefix allowlist, collector ownership, capture utility, window age and port state. A quiet port can coexist with active neighbors. |
+| The sign-in page works but Chat is missing features | In an authenticated session open Chat and Canvas. Check that `/chat/ext.js` and `/edge/nexus/chat.js` return JavaScript with no-store. Verify the complete image against the manifest, including the two shared JavaScript helpers alongside `chat_app.py`. |
 | A parent receipt is pending | Compare the recipient, active channel, inventory version, revision and age at the parent. Allow the current update to arrive. A pending receipt does not establish an outage. |
 | A specialist is unavailable | Check its role, local hub connection, grant, client certificate, provider reachability and upstream authorization. Keep the error distinct from a successful empty lookup. |
 | A Cisco advisory matches | Verify the exact platform, release, affected features and mitigations with Cisco. A release candidate match alone cannot establish exposure. |
@@ -259,6 +304,8 @@ The [resource planner](../../mcp-servers/catalyst-edge-mcp/nxos/resources.py) su
 | The virtual host is busy | Check CPU, free memory, storage and collection duration. Stagger expensive reads and avoid simultaneous replacements. Confirm independent forwarding before declaring an outage. |
 
 ### Upgrade or roll back one leaf
+
+Use the complete verified package. The two shared helpers `chat_ext.js` and `chat_wake.js` live outside `nxos/`. The lab's incremental replacement initially missed those siblings even though both were present in the kit. A working dashboard and an HTTP 200 on the Chat page did not detect that mistake. Sign in, ask an endpoint question and open the same result in Canvas. Check the browser for failed script requests and verify that the active leaf and user are correct before moving on.
 
 During a maintenance window, check each stopped container's exit code and database integrity before copying state. The first 2.2.8 lab build ran the Python specialist as PID 1 and could time out on Docker's normal stop signal. The corrected member handles both SIGTERM and SIGINT. For the earlier build only, Docker API 1.42 in the lab supported `docker stop --signal SIGINT -t 35 nexus-pyats`. That intentional interrupt returned 130. Use the verified name of the selected role, verify it has stopped and review its state. An unexpected exit or code 137 requires investigation. The updated member returned zero on ordinary stop.
 

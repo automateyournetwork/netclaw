@@ -78,9 +78,18 @@ REQUIRED = {
             "static/fabric.js",
             "static/observations.js",
             "static/delegation.js",
+            "static/chat.js",
+            "static/chat.css",
         )
     }
-    | {"opt/netclaw/catalyst-edge-viz/nexus-viz.html", "opt/netclaw/catalyst-edge-mcp/server.py"},
+    | {
+        "opt/netclaw/catalyst-edge-viz/nexus-viz.html",
+        "opt/netclaw/catalyst-edge-mcp/server.py",
+        "opt/netclaw/catalyst-edge-mcp/chat_ext.js",
+        "opt/netclaw/catalyst-edge-mcp/chat_wake.js",
+        "opt/netclaw/catalyst-edge-chat/chat-standard.html",
+        "opt/netclaw/catalyst-edge-chat/canvas.html",
+    },
     "nexusclaw-peer": {
         "opt/netclaw/" + p
         for p in (
@@ -220,6 +229,8 @@ def inspect(path, name, version, commit):
                     if FORBIDDEN.search(entry) or (not item.isdir() and not item.isfile()):
                         raise ValueError("Unexpected application entry " + entry)
                     if item.isfile():
+                        if entry in REQUIRED[name] and (not item.size or not item.mode & 0o004):
+                            raise ValueError("Service cannot read a required file or it is empty " + entry)
                         files.add(entry)
                         if "/nxos/" in entry and item.size < 4 * 1024 * 1024:
                             raw = layer.extractfile(item).read().lower()

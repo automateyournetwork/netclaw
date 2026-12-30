@@ -4,7 +4,7 @@ NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs incremen
 
 ## [2.2.8] - 2026-12-29
 
-NexusClaw runs a NetClaw Edge Border and four scoped specialists on each NX-OS leaf. Operators can arrange 31 evidence cards, follow an endpoint through its VRF, and compare a peer's observation with the local view. The existing parent receives bounded health summaries. Each agent tracks uncertainty and waits for distinct clean samples before resolving an incident. The kit includes image inspection, preflight checks and separate non-root roles. Qualification exercises stay in the builder's test suite.
+NexusClaw runs a Border and four scoped specialists on each NX-OS leaf. Operators can follow an endpoint through MAC, ARP and EVPN, inspect sampled IPFIX and NetFlow v9, and compare QoS policy with observed markings. The dashboard adds remote member checks, scoped Jev advice, browser diagnostics and chat usage. The existing parent receives bounded incident and recovery reports. Secure event handling preserves SNMPv3 elapsed time across clock corrections. Builder exercises stay outside the product. [Card-by-card coverage](specs/9001-nexusclaw/card-parity.md) distinguishes measured results from missing operations.
 
 [Spec 9001](specs/9001-nexusclaw/spec.md) · [NexusClaw guide](docs/nexusclaw/README.md) · [Release notes](docs/releases/2.2.8.md) · [Qualification and limits](specs/9001-nexusclaw/verification.md)
 
