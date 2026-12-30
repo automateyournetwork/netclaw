@@ -146,7 +146,10 @@ class DraftBuilder:
                 profile=self.choose('Capability profile',list(self.validator.profiles))
                 components=list(self.validator.profiles[profile]['components'])
                 if role=='border':components=[c for c in components if c in BORDER_COMPONENTS]
-                selection=self.ask('Component IDs, space separated (blank keeps '+', '.join(components)+'): ').strip()
+                elsewhere=[c for c in components if host['platform'] not in self.validator.components[c]['platforms']]
+                components=[c for c in components if c not in elsewhere]
+                selection=self.ask('Component IDs, space separated (blank keeps '+', '.join(components)
+                    +('; not available on this host: '+', '.join(elsewhere) if elsewhere else '')+'): ').strip()
                 if selection:components=selection.split()
                 skills=[s['id'] for s in self.validator.catalog['skills'] if s['availability']=='supported' and s['components'] and set(s['components'])<=set(components)]
             if shape=='risk':components=list(dict.fromkeys(components+['n2n']+(['protocol'] if role=='border' else [])))
