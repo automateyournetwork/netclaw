@@ -4,7 +4,7 @@ Results below distinguish the two-leaf virtual deployment, isolated container te
 
 ## Two-leaf follow-up · December 30, 2026 (Toronto)
 
-Use this section for the latest lab results. The December 29 evidence below describes the first installation and earlier findings. The [card and visualization inventory](card-parity.md) names the actual equivalents, adaptations, missing hardware evidence and missing workflows.
+See the [parent health follow-up](#parent-card-scope-and-freshness) for the later installation, links, lost connectivity and remaining qualification. The December 29 evidence below describes the first installation and earlier findings. The [card and visualization inventory](card-parity.md) names the actual equivalents, adaptations, missing hardware evidence and missing workflows.
 
 ### Installed application and transport
 
@@ -213,6 +213,17 @@ The standalone Nexus contracts passed in the clean environment prepared by `scri
 The original run passed 1,847 tests and skipped seven Catalyst cases. The subsequent runs covered the form with jsdom, the VS Code profile with the extension build dependencies, the public-chat guard with the memory module on its import path, the lean pyATS 26.11 fake-device run, the missing-client branch in a separate environment without ncclient and two Catalyst checks against the existing locally extended NVD checkout. Those two checks refer to a local integration outside a clean source checkout. The Nexus CVE member uses the separately tested provider and the Cisco references. These reruns do not add duplicate passes to the combined count.
 
 The website review used the separate local Network Quest public tree for the website's existing mounted links. The initial preview without that input reported missing game assets. The completed link check found zero unexpected broken internal links. Neither the website nor the social posts were published.
+
+## Parent card scope and freshness
+
+The following stages have different evidence. The earlier release observations above retain their original timestamps and limitations.
+
+1. **Live fabric and device links.** At `cee6f117`, after private time synchronization and control-plane policy verification, both switches had zero open fabric incidents. Both authenticated named HTTPS paths opened their own dashboard. Each switch delivered six protocol checks and the correct hostname, release and link to the existing pinned parent. The Gateway matched the sender's version and revision for each sample. All 40 paired fabric comparisons aligned and the 60 direct path checks passed. Those checks do not assess security. A green card from this earlier generation was too broad.
+2. **Live Gateway.** The updated web component identifies NX-OS and distinguishes two named links. A signed-out read and refresh both returned 401. The remaining ten supervised processes and the grants digest were unchanged. Both Nexus channels had already lost connectivity. The deployed model marked both cached six-check reports stale. Private Chrome rendering of the same inventory showed two stale badges at widths of 390 and 1440 pixels. A signed-in browser session on the Gateway was unavailable for this observation.
+3. **Isolated release images.** The two inspected Linux images at `580062d1` passed a read-only handoff test using the Edge and peer service UIDs. Both earlier specialist reports produced 40 checks and yellow cards in offline Chrome. Both later reports with no specialist results showed unknown assessments. The four image readbacks and six browser views used captured evidence. No replay was inserted in a running agent or Gateway. The production HUD build passed, 857 HUD tests passed and one was skipped. The Nexus suite passed 276 Python tests and three renderer tests. The EOS suite passed 61. Catalyst passed 1,689 with six skips and four warnings.
+4. **Qualification still required.** Switch access was lost before the 40-check kit could be installed. A live acceptance requires new member requests, a current signed publication per leaf, the corresponding parent receipt, a separately authenticated dashboard and verification that existing fabric and grant state were preserved. The earlier 40 paired comparisons concern the network and are a different test.
+
+In the recorded specialist run the two leaves shared the same release. Each result contained seven Cisco advisory candidates and 18 associated NVD records. The release totals overlap. Genie and the local parser agreed on seven of nine comparisons before formatting diagnostics. NetBox returned no exact name match. Treat these as dated findings requiring review even when every member is reachable. No additional security probes or device remediation were performed.
 
 ## Acceptance map
 

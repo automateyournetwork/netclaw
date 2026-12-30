@@ -117,6 +117,8 @@ The Edge process writes up to 4 KiB of typed summaries here. Only this directory
 
 Use each switch’s member actions for new checks. Opening the HUD does not call providers. An available member may have no recent result. The card uses the provider observation time when present, labels previous findings and drops results after 24 hours or earlier on loss of authority, failed reads or app restart. Cisco release matches require an applicability review. The NVD count covers records referred to by the Cisco advisories and can overlap them. Never add the two counts or treat zero references as a clean scan.
 
+The parent labels older six-check reports as limited. A disconnected channel, expired observation or unavailable Gateway changes the badge to **Stale**. The previous evidence remains readable. A Nexus observation expires after at most 150 seconds. For older Catalyst agents whose report ages past five minutes on an otherwise connected channel, choose **Read latest report**. The HUD asks the previously verified, pinned Catalyst peer for its current inventory. It verifies the peer again and checks the version and timestamp before refreshing the page. This action never runs a switch command or a specialist check.
+
 ## Install in a private lab
 
 These steps cover the application kit. The network operator supplies the NX-OS image and license, Docker support, working fabric, approved management services, trust anchors and private network attachment. The kit does not configure forwarding, create switch users, enable features or publish ports.

@@ -467,6 +467,8 @@ During a virtual data center test one leaf reported 98% CPU. Its neighbor indepe
 
 **NexusClaw** runs a Border and four Risk members on each leaf for NetBox, Cisco PSIRT, CVE and pyATS. Sign in with switch AAA at `/edge`. Follow a MAC, ARP or EVPN binding, inspect QoS and on-box header samples, or request an independent read from a pinned peer. The existing Itential Gateway receives bounded incident reports and offers Jev advice. Use `/viz` for the flow river and fabric views, `/chat` for local questions and `/chat/canvas` for the workspace. Reviewed changes follow a separate proposal, approval, apply and verification workflow.
 
+The [parent health card](docs/nexusclaw/README.md#interpret-the-40-checks) separates fabric incidents from specialist findings. Its 40 checks include switch gauges, routing, telemetry, member availability and evidence from Cisco PSIRT, NVD, NetBox and pyATS. The operator can open the named switch over HTTPS. Expired reports display as stale.
+
 The CML lab used two Nexus 9300v switches, an IOS core and four logical endpoints. Software on the switches exported sampled records from explicitly selected fabric ports. Private HTTPS transport, external credentials and full Genie parsing ran off the switches. The [measured comparison](specs/9001-nexusclaw/card-parity.md) identifies unsupported hardware signals, direct Slack delivery and browser enrollment limits.
 
 [Install and operate NexusClaw](docs/nexusclaw/README.md) · [MCP tools](mcp-servers/catalyst-edge-mcp/README.md) · [Compare with CatClaw](specs/9001-nexusclaw/parity.md) · [Review the evidence](specs/9001-nexusclaw/verification.md)
