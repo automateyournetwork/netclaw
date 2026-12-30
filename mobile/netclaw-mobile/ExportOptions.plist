@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Local archive export only; scripts/mobile-release-archive.sh does not upload. -->
+<!-- Local archive export only; scripts/dev/mobile-release-archive.sh does not upload. -->
 <plist version="1.0">
 <dict>
 	<key>method</key>

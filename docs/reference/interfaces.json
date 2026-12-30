@@ -7826,7 +7826,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/forward-mcp-check.py",
+      "path": "scripts/integrations/forward-mcp-check.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],
@@ -8537,7 +8537,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-cluster.py",
+      "path": "scripts/ha-cloud/ha-cluster.py",
       "kind": "Python",
       "flags": [
         "--acquire-authority",
@@ -15254,7 +15254,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/mobile-release-archive.sh",
+      "path": "scripts/dev/mobile-release-archive.sh",
       "kind": "Shell",
       "flags": [
         "--upload-app"
@@ -15266,7 +15266,7 @@
         },
         {
           "line": 7,
-          "declaration": "# Usage: ./scripts/mobile-release-archive.sh"
+          "declaration": "# Usage: ./scripts/dev/mobile-release-archive.sh"
         },
         {
           "line": 12,

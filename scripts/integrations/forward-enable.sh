@@ -95,7 +95,7 @@ if [ -z "$forward_url" ] || [ -z "$forward_auth" ]; then
     exit 0
 fi
 if FORWARD_URL="$forward_url" FORWARD_AUTH_BASE64="$forward_auth" \
-    python3 "$NETCLAW_DIR/scripts/forward-mcp-check.py"; then
+    python3 "$NETCLAW_DIR/scripts/integrations/forward-mcp-check.py"; then
     log_info "Forward MCP answered initialize and tools/list"
 else
     log_error "Smoke test failed. Check FORWARD_URL, the API token, and that 'Enable MCP server' is on."

@@ -14,7 +14,7 @@ endpoints; etcd holds the single execution authority and shared decisions.
 Members use three strict iN2N attachments and fresh model/native handoff admission.
 This adds no MCP server, public admin API or advertised installer option. A durable
 HA marker forbids standalone fallback. The private operator CLI is
-`scripts/ha-cluster.py`; source rehearsal and evidence are in `labs/ha/` and
+`scripts/ha-cloud/ha-cluster.py`; source rehearsal and evidence are in `labs/ha/` and
 `specs/179-border-ha-authority/`. Fixture, REAL and native client qualification
 are separate gates; R09 region-loss qualification and roadmap release remain held.
 

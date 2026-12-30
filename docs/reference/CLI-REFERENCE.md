@@ -3269,7 +3269,7 @@ L52: case "$forward_url" in
 L54: *) log_error "Forward base URL must start with https:// (the API token is sent as HTTP Basic); not stored." ;;
 ```
 
-## scripts/forward-mcp-check.py
+## scripts/integrations/forward-mcp-check.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -3673,7 +3673,7 @@ L8: [ -n "$provider" ] && [ -n "$verb" ] || { echo "usage: ha-cloud.sh <gcp|azur
 L11: for a in "$@"; do if [ "$a" = "--dry-run" ]; then HA_DRY=1; else args+=("$a"); fi; done
 ```
 
-## scripts/ha-cluster.py
+## scripts/ha-cloud/ha-cluster.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6267,7 +6267,7 @@ L16: sub.add_parser(operation)
 L16: item.add_argument('--input',required=True,type=Path)
 ```
 
-## scripts/mobile-release-archive.sh
+## scripts/dev/mobile-release-archive.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6275,7 +6275,7 @@ Flags mentioned: `--upload-app`
 
 ```text
 L4: # Produces an App Store Connect-ready .ipa from mobile/netclaw-mobile's
-L7: # Usage: ./scripts/mobile-release-archive.sh
+L7: # Usage: ./scripts/dev/mobile-release-archive.sh
 L12: #   - mobile/netclaw-mobile/ExportOptions.plist's teamID filled in
 L31: # Apple Developer Program under the SAME team ID (A49777FMJG) -- common for
 L59: # Sensitive Notifications -- specs 111/114) and the widget extension target
