@@ -32,9 +32,7 @@ def values(d, name):
 
 def count(key, parsed):
     if key == "links":
-        return sum(
-            bool(re.fullmatch(r"(?i)eth(?:ernet)?\d+/\d+(?:/\d+)?", k)) for k in parsed["interfaces"]
-        )
+        return sum(bool(re.fullmatch(r"(?i)eth(?:ernet)?\d+/\d+(?:/\d+)?", k)) for k in parsed["interfaces"])
     if key == "interface":
         return len(parsed["interface"])
     keys = {
@@ -47,6 +45,48 @@ def count(key, parsed):
     }
     n = sum(1 for _ in values(parsed, keys[key]))
     return n or None
+
+
+# Some Genie releases skip rows with these two NX-OS forms. Retain the
+# unmodified parse as the verdict. Re-parse only a recognised presentation
+# variant, for count diagnostics only. Never use this copy for forwarding.
+COUNT_VARIANTS = {
+    "l2": (
+        re.compile(
+            r"(?im)^([ \t]*\d+[ \t]+(?:[0-9a-f]{4}\.){2}[0-9a-f]{4}[ \t]+"
+            r"[0-9.:a-f]+[ \t]+BGP[ \t]+[\w,-]+[ \t]+\d+[ \t]+[0-9.:a-f]+)"
+            r"[ \t]+\(Label:[ \t]*\d+\)[ \t]*$"
+        ),
+        r"\1",
+        "Remote MAC/IP rows with a trailing VNI label",
+    ),
+    "interface": (
+        re.compile(
+            r"(?im)^([ \t]*Vlan\d+[ \t]+)forward-enabled"
+            r"([ \t]+protocol-\w+/link-\w+/admin-\w+[ \t]*)$"
+        ),
+        r"\1forwardenabled\2",
+        "SVIs with forward-enabled in the address column",
+    ),
+}
+
+
+def coverage(device, key, text, raw):
+    if key not in COUNT_VARIANTS or not isinstance(text, str):
+        return {}
+    pattern, replacement, description = COUNT_VARIANTS[key]
+    alternate, changed = pattern.subn(replacement, text)
+    if not changed:
+        return {}
+    try:
+        n = count(key, device.parse(COMMANDS[key], output=alternate))
+    except Exception:
+        return {}
+    # Explain only a one-for-one gain. Never silently count the matching
+    # text, change a disagreement or infer agreement from a failed parse.
+    if not n or n != (raw or 0) + changed:
+        return {}
+    return dict(variant_count=n, variant=description)
 
 
 def verify(reads):
@@ -78,6 +118,7 @@ def verify(reads):
                 row["genie"] = count(key, parsed)
         except Exception:
             row["reason"] = "unavailable" if key not in reads else "parser incomplete"
+        row.update(coverage(device, key, reads.get(key), row["genie"]))
         result.append(row)
     return result
 

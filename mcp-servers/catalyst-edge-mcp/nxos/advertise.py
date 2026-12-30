@@ -75,9 +75,7 @@ def projection(source, now):
                 raise ValueError
             data[name].append({k: r[k] for k in ("scope", "topic", "severity", "phase", "last")})
     state = "yellow" if data["open"] or not data["current"] else "green"
-    if any(
-        r["severity"] == "critical" and r["phase"] in ("active", "observed") for r in data["conditions"]
-    ):
+    if any(r["severity"] == "critical" and r["phase"] in ("active", "observed") for r in data["conditions"]):
         state = "red"
     # Time passes without a new condition. Renew the expiry independently.
     change = dict(
@@ -315,7 +313,10 @@ class Publisher:
             and self.published.get(ident) is ch
             and result["revision"] == card["revision"]
             and 0 <= now - result["at"] < 90
-            and result["expires"] > now + 25
+            # A receiver may be ahead of an unsynchronised virtual switch.
+            # Publish newer samples early, keeping the original observation
+            # time and the 150 s expiry. Do not repeat a sample every tick.
+            and (result["expires"] > now + 75 or result["observed"] >= card["at"])
         )
         if fresh or ident in self.busy:
             return

@@ -14,7 +14,9 @@ import shutil
 import subprocess
 
 
-def validate(manifest, installed, available, free, cml, architecture, peer_update=False, cached=()):
+def validate(
+    manifest, installed, available, free, cml, architecture, peer_update=False, cached=(), edge_update=False
+):
     problems = []
     if architecture not in ("x86_64", "amd64"):
         problems.append("The images require linux/amd64.")
@@ -29,23 +31,28 @@ def validate(manifest, installed, available, free, cml, architecture, peer_updat
     sizes = [v["layer_bytes"] for v in manifest["images"].values()]
     if any(type(s) is not int or s <= 0 for s in sizes):
         raise ValueError("Invalid image sizes")
-    # A rolling peer update retains the running Edge and existing state.
-    # Budget the new peer layers and Docker's temporary copy of the archive.
-    if peer_update:
-        peer = manifest["images"]["nexusclaw-peer"]
-        archive = manifest["files"]["nexusclaw-peer.tar"]["bytes"]
+    # Check one role at a time against the image actually running on this
+    # switch. Recheck available space after each load, before loading another.
+    if peer_update and edge_update:
+        raise ValueError("Load and verify one role at a time")
+    if peer_update or edge_update:
+        tag = "netclaw-edge" if edge_update else "nexusclaw-peer"
+        image = manifest["images"][tag]
+        archive = manifest["files"][tag + ".tar"]["bytes"]
         if type(archive) is not int or archive <= 0:
-            raise ValueError("Invalid peer archive")
+            raise ValueError("Invalid archive")
         # A Docker layer is reusable only with its full parent chain.
         shared = 0
-        layers = peer.get("layers", [])
-        if layers and sum(x["bytes"] for x in layers) != peer["layer_bytes"]:
+        layers = image.get("layers", [])
+        if any(type(x["bytes"]) is not int or x["bytes"] < 0 for x in layers):
+            raise ValueError("Invalid layer size")
+        if layers and sum(x["bytes"] for x in layers) != image["layer_bytes"]:
             raise ValueError("Inconsistent image size")
         for layer, old in zip(layers, cached):
             if layer["id"] != old:
                 break
             shared += layer["bytes"]
-        needed = (peer["layer_bytes"] - shared + archive + 1048575) // 1048576 + 192
+        needed = (image["layer_bytes"] - shared + archive + 1048575) // 1048576 + 192
     else:
         needed = (sum(sizes) + 1048575) // 1048576 + 512
     if free < needed:
@@ -54,6 +61,7 @@ def validate(manifest, installed, available, free, cml, architecture, peer_updat
         ok=not problems,
         virtual_lab=cml,
         peer_update=peer_update,
+        edge_update=edge_update,
         available_mib=available,
         free_mib=free,
         required_mib=needed,
@@ -68,7 +76,9 @@ def main():
         "--installed-gib", type=int, required=True, help="Installed memory from the platform inventory"
     )
     ap.add_argument("--cml", action="store_true", help="Virtual lab only")
-    ap.add_argument(
+    update = ap.add_mutually_exclusive_group()
+    update.add_argument("--edge-update", action="store_true", help="Check a replacement Edge image")
+    update.add_argument(
         "--peer-update", action="store_true", help="Update only the peer image of a running installation"
     )
     args = ap.parse_args()
@@ -91,14 +101,21 @@ def main():
         raise SystemExit("Cannot establish the Docker data root.")
     actual = shutil.disk_usage(root).free // 1048576
     cached = []
-    if args.peer_update:
+    if args.peer_update or args.edge_update:
         for name in ("nexusclaw", "nexus-peer"):
             status = subprocess.check_output(
                 [docker, "inspect", "-f", "{{.State.Running}}", name], timeout=10
             )
             if status.strip() != b"true":
                 raise SystemExit("A rolling update needs an existing running pair of services.")
-        image = "nexusclaw-peer:" + manifest["version"]
+        container = "nexusclaw" if args.edge_update else "nexus-peer"
+        image = (
+            subprocess.check_output([docker, "inspect", "-f", "{{.Image}}", container], timeout=10)
+            .decode()
+            .strip()
+        )
+        if not image.startswith("sha256:"):
+            raise SystemExit("Could not identify the running image.")
         known = subprocess.run(
             [docker, "image", "inspect", "-f", "{{json .RootFS.Layers}}", image],
             capture_output=True,
@@ -115,6 +132,7 @@ def main():
         platform.machine(),
         args.peer_update,
         cached,
+        args.edge_update,
     )
     print(json.dumps(dict(result, docker_root=root), indent=2))
     raise SystemExit(0 if result["ok"] else 1)

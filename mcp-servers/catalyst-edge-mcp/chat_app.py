@@ -45,7 +45,7 @@ from starlette.routing import Route
 import chat_gateway as gw
 import gateway_sleep as gws
 from capabilities import hud_enabled
-from chat_store import SAFE_ID, ThreadStore, redact, secret_values
+from chat_store import ThreadStore, secret_values
 
 MAX_BODY = 4 * 1024 * 1024                    # server.js: express.json({ limit: '4mb' })
 MAX_TEXT = 200_000
@@ -461,6 +461,16 @@ def build_routes(rt, sess, gateway_client=None):
     # The VS Code extension's discovery document, sign-in and CatClaw data routes (vscode_profile.py). After the chat routes so
     # /api/hud/session (the Canvas) is not shadowed by the 501 fallback for the rest of /api/hud/*.
     if nexus:
+        async def canvas_identity(request):
+            # Shared Canvas probes for an Itential browser session. Switch
+            # AAA is local to this device even when its parent is a Gateway.
+            account = sess(request)
+            if not account or account.get("_native"):
+                return j({"error": "Sign in required"}, 401)
+            return j({"signIn": "switch", "identity": None})
+
+        routes.append(Route("/api/hud/whoami", canvas_identity))
+
         async def nexus_runtime(request):
             account = sess(request)
             if clients and (not account or account.get("_native")):

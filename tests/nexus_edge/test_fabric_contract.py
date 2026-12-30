@@ -150,3 +150,21 @@ def test_ranked_fabric_questions_are_grounded_in_current_evidence():
         ), rule.code
     cmp.update(stale=True)
     assert "west-evidence" not in local_turn(s, "Compare both switches for BGP", [])
+
+
+def test_grading_requires_the_correct_installation_and_explicit_limits():
+    from .questions import grade_reply, UNVERIFIED
+    from nxos.paths import limits
+
+    msg = limits("Can my client reach an HTTP service?")
+    assert "ICMP" not in msg and "listener" in msg
+    reply = dict(installationId="a", source="nxos", fromGateway=False, confirmed=True, response=msg)
+    assert not grade_reply(reply, "a", ["listener"], UNVERIFIED["http"])
+    assert grade_reply(reply, "a", ["nonexistent"])
+    assert grade_reply(reply, "a", ["listener"], UNVERIFIED["df"])
+    with pytest.raises(ValueError):
+        grade_reply(reply, "b", ["listener"])
+    with pytest.raises(ValueError):
+        grade_reply(dict(reply, fromGateway=True), "a", ["listener"])
+    with pytest.raises(ValueError):
+        grade_reply(reply, "a", [])

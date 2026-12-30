@@ -102,3 +102,48 @@ def test_peer_update_only_credits_shared_layer_chain():
 
     assert not check("")["ok"] and check("abc")["ok"]
     assert check("axc")["required_mib"] == 492 and check("xbc")["required_mib"] == 592
+
+
+def test_rolling_edge_sizing_accounts_for_temporary_archive_and_existing_layers():
+    mib = 1024**2
+    ui = dict(layer_bytes=500 * mib, layers=[dict(id="a", bytes=490 * mib), dict(id="b", bytes=10 * mib)])
+    manifest = dict(
+        profile="nxos",
+        images={"netclaw-edge": ui, "nexusclaw-peer": dict(layer_bytes=mib)},
+        files={"netclaw-edge.tar": dict(bytes=170 * mib)},
+    )
+    args = (manifest, 12, 3200, 500, True, "amd64")
+    assert host.validate(*args, edge_update=True, cached=["a"])["required_mib"] == 372
+    assert not host.validate(*args, edge_update=True, cached=["b"])["ok"]
+    with pytest.raises(ValueError):
+        host.validate(*args, edge_update=True, peer_update=True)
+    ui["layers"][0]["bytes"] = -1
+    with pytest.raises(ValueError):
+        host.validate(*args, edge_update=True, cached=["a"])
+
+
+@pytest.mark.parametrize(
+    "key,sample,expected,absent",
+    [
+        (
+            "interface",
+            "Vlan77 forward-enabled protocol-up/link-up/admin-up",
+            "forwardenabled",
+            "forward-enabled",
+        ),
+        ("l2", "10 0000.0000.0001 192.0.2.1 BGP -- 0 192.0.2.2 (Label: 120)", "192.0.2.2", "Label"),
+    ],
+)
+def test_genie_format_diagnostic_never_replaces_the_native_count(key, sample, expected, absent):
+    parser = module("verify_genie", "deploy/catalyst-edge/nexus/verify_genie.py")
+
+    class Fixture:
+        def parse(self, cmd, output):
+            assert cmd == parser.COMMANDS[key] and expected in output and absent not in output
+            return {"interface": {"a": {"host_ip": "192.0.2.1"}, "b": {"host_ip": "192.0.2.2"}}}
+
+    assert parser.coverage(Fixture(), key, sample, 1)["variant_count"] == 2
+    assert not parser.coverage(Fixture(), key, sample, 2)
+    assert not parser.coverage(Fixture(), key, sample + " not-a-known-format", 1)
+    assert not parser.coverage(Fixture(), key, sample, None)
+    assert not parser.coverage(None, key, sample, 1)

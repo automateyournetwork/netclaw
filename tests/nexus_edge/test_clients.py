@@ -61,8 +61,16 @@ def test_native_reads_are_bound_to_switch_and_separate_from_browser(env):
     c.cookies.set(rt.nexus_cookie, rt.sessions.create("bob", 1, "viewer", "browser"))
     assert c.get("/api/runtime").json()["installationId"] != native
     assert c.get(SESSION).json()["principal"]["subject"] == "alice"
-    assert (
-        c.delete(SESSION, headers={**hdr, "X-NetClaw-CSRF": login.json()["csrf_token"]}).status_code == 200
-    )
+    assert c.delete(SESSION, headers={**hdr, "X-NetClaw-CSRF": login.json()["csrf_token"]}).status_code == 200
     assert c.get(EDGE + "status").status_code == 401
     assert c.get("/edge/api/nexus").json()["user"] == "bob"
+
+
+def test_canvas_identity_probe_discloses_no_switch_user(env):
+    rt, c = client(env)
+    who = "/api/hud/whoami"
+    assert c.get(who).status_code == 401
+    c.cookies.set(rt.nexus_cookie, rt.sessions.create("alice", 1, "viewer", "browser"))
+    response = c.get(who)
+    assert response.json() == {"signIn": "switch", "identity": None}
+    assert "no-store" in response.headers["cache-control"]

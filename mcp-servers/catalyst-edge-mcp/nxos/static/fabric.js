@@ -1333,8 +1333,12 @@ function checkInfo(row, r) {
   let body = `<div class="agent-foot">${chip(r.state)}<span>NX-OS ${esc(r.version)}</span><span>Sample ${when(r.at)}</span></div>`;
   if (row === 'pyats') {
     body += table(r.checks, { key: 'Table', edge: 'Edge', genie: 'Genie', state });
+    for (const c of r.checks) {
+      if (c.variant && Number.isInteger(c.variant_count))
+        body += `<p class="pad"><strong>${esc(c.variant)}</strong> · Genie counted ${esc(c.variant_count)} after normalizing this format in a second parse.</p>`;
+    }
     body +=
-      '<p class="pad">Values are row counts, except CPU in percent. Review any differences against the source. Genie may omit remote MAC/IP entries or an unnumbered SVI.</p>';
+      '<p class="pad">Values are row counts, except CPU in percent. Only the original Genie parse determines agreement. Check any differences against the source.</p>';
   } else if (row === 'netbox') {
     if (r.state === 'absent') {
       body += '<div class="alert">Missing from inventory. No matching device name.</div>';

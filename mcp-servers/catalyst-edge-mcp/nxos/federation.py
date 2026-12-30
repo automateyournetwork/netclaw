@@ -131,9 +131,7 @@ class Federation:
             visible = (
                 dict(
                     item,
-                    stale=not recent(item["at"], now)
-                    or now > item["expires"]
-                    or "compare" in self.error_at,
+                    stale=not recent(item["at"], now) or now > item["expires"] or "compare" in self.error_at,
                     failed=self.error_at.get("compare"),
                 )
                 if item and current_peer(status) == item["peer"]
@@ -232,9 +230,7 @@ def member_answer(s, q):
     ):
         j = f.get("incidents", {})
         if not j.get("enabled") or not j.get("available"):
-            return (
-                "The local incident journal is unavailable. Check the on-switch agent and collection time."
-            )
+            return "The local incident journal is unavailable. Check the on-switch agent and collection time."
         active = j["active"]
         pair = j.get("pair")
         out = [j["device"] + f" · {len(active)} open · {len(j['history'])} recently resolved"]
@@ -271,7 +267,9 @@ def member_answer(s, q):
     ):
         r = f.get("comparison")
         if not r or r.get("stale") or r.get("failed"):
-            return "I need two recent switch observations. Open Agents and run Compare switches, then ask again."
+            return (
+                "I need two recent switch observations. Open Agents and run Compare switches, then ask again."
+            )
         counts = r["counts"]
         lines = [
             " ↔ ".join(r["devices"]) + f" · {r['skew_s']}s apart",
@@ -302,9 +300,7 @@ def member_answer(s, q):
         return "\n".join(lines)[:4200]
     match = re.search(r"\b(netbox|pyats|genie|psirt|cves?|advisories|nvd)\b", q)
     if match:
-        name = {"genie": "pyats", "advisories": "psirt", "nvd": "cve", "cves": "cve"}.get(
-            match[1], match[1]
-        )
+        name = {"genie": "pyats", "advisories": "psirt", "nvd": "cve", "cves": "cve"}.get(match[1], match[1])
         saved = f.get("reports", {}).get(name)
         if not saved or saved.get("stale") or saved.get("failed"):
             return f"Run the {name} member check in Members for a current, authenticated result."
@@ -329,7 +325,14 @@ def member_answer(s, q):
             lines.extend(
                 f"- {c['key']} · Edge {c['edge']} · Genie {c['genie']} · {c['state']}" for c in r["checks"]
             )
-            lines.append("These checks compare the same sample. A difference can indicate parser coverage.")
+            lines.extend(
+                f"- {c['variant']} · adjusted count {c['variant_count']} in a second parse."
+                for c in r["checks"]
+                if c.get("variant") and c.get("variant_count") is not None
+            )
+            lines.append(
+                "These checks use the same sample. Only the original Genie parse determines agreement."
+            )
         if name == "psirt":
             lines.append(
                 f"{r['count']} Cisco release matches. Check model and enabled features before assessing exposure."
@@ -340,9 +343,7 @@ def member_answer(s, q):
                 f"{len(r['records'])} NVD records for Cisco references. {len(r['missing'])} missing. Applicability requires review."
             )
             lines.extend(
-                f"- {c['id']} · {c['severity']} · {c['score']}"
-                for c in r["records"]
-                if c["id"].lower() in q
+                f"- {c['id']} · {c['severity']} · {c['score']}" for c in r["records"] if c["id"].lower() in q
             )
         return "\n".join(lines)
     if re.search(r"\b(federat\w*|itential|risk members?|agent network|ncfed|heartbeats?)\b", q):

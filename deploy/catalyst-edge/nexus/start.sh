@@ -33,13 +33,14 @@ common=(--read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp
 samples=(-v "$NEXUS_SAMPLES:/run/nexus:ro")
 isolated=(--network container:nexusclaw)
 if [[ "$role" == edge ]]; then
+  [[ -d "$root/data" && ! -L "$root/data" && ! -L "$root/data/tls" ]] || exit 1
   for file in data/tls/privkey.pem data/tls/fullchain.pem data/switch-ca.pem data/intent.json edge.env; do
     [[ -f "$root/$file" && ! -L "$root/$file" ]] || exit 1
   done
   grep -qx 'NETCLAW_EDGE_PLATFORM=nxos' "$root/edge.env" || exit 1
   exec docker run -d --name nexusclaw --network none "${common[@]}" --memory 512m --user 10001:10001 \
     -v "$root/data:/var/lib/netclaw" "${samples[@]}" --env-file "$root/edge.env" \
-    -e NETCLAW_EDGE_PLATFORM=nxos -e HOME=/var/lib/netclaw -e PYTHONDONTWRITEBYTECODE=1 \
+    -e NETCLAW_EDGE_PLATFORM=nxos -e "NETCLAW_EDGE_VERSION=$NEXUS_VERSION" -e HOME=/var/lib/netclaw -e PYTHONDONTWRITEBYTECODE=1 \
     --entrypoint /usr/bin/tini "$expected" -- supervisord -c /opt/netclaw/catalyst-edge-mcp/nxos/nexus-supervisor.conf
 fi
 [[ -f "$root/peer.env" && ! -L "$root/peer.env" && -d "$root/peer" && ! -L "$root/peer" ]] || exit 1
@@ -55,7 +56,10 @@ case "$role" in
       --memory 384m --env-file "$root/peer.env" -v "$root/peer:/state" "${samples[@]}" "$expected" ;;
   netbox|pyats|psirt|cve)
     dir="$root/members/$role"
-    [[ -d "$dir/home" && -f "$dir/member.key" && -f "$dir/member.pem" && -f "$dir/ca.pem" && ! -L "$dir" ]] || exit 1
+    [[ -d "$dir/home" && ! -L "$root/members" && ! -L "$dir" && ! -L "$dir/home" ]] || exit 1
+    for file in member.key member.pem ca.pem; do
+      [[ -f "$dir/$file" && ! -L "$dir/$file" ]] || exit 1
+    done
     exec docker run -d --name "nexus-$role" "${isolated[@]}" "${common[@]}" --user 10002:10002 \
       --memory 128m --env-file "$root/peer.env" -e NETCLAW_NXOS_INCIDENTS=0 -e "NETCLAW_NXOS_MEMBER=$role" \
       -v "$dir:/members/$role" "${samples[@]}" --entrypoint python "$expected" member.py ;;

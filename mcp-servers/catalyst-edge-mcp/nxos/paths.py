@@ -15,7 +15,7 @@ def limits(text):
     checks = []
     for name, pattern in (
         ("HTTP service", r"\b(?:http[s]?|web|url|tcp|webserver|port 80)\b"),
-        ("ICMP delivery", r"\b(?:ping|icmp|echo|reach(?:ability|able)?|replies|packet[s]?)\b"),
+        ("ICMP delivery", r"\b(?:ping|icmp|echo|replies|packets?)\b"),
         ("path MTU", r"\b(?:mtu|df|fragment|jumbo|large|payload)\b"),
         ("host ARP cache", r"\b(?:arp|neighbor cache|neighbour cache)\b"),
         (
@@ -29,9 +29,19 @@ def limits(text):
     ):
         if re.search(pattern, text, re.I):
             checks.append(name)
+    next_read = {
+        "HTTP service": "Check the listener and request the service from the source host.",
+        "ICMP delivery": "Check a sourced ping and the route back to the source.",
+        "path MTU": "Compare small and large probes with DF set. Check every candidate transit link.",
+        "host ARP cache": "Compare the host neighbor entry with the gateway MAC and VLAN.",
+        "core return path": "Check the destination prefix, next hops and traffic shares in the core routing table.",
+        "host routing decision": "Check the source host's route and subnet mask for this destination.",
+    }
+    tips = " ".join(next_read[name] for name in checks)
+    boundary = ", ".join(checks) or "End-to-end delivery"
     return (
-        ", ".join(checks) or "End-to-end delivery"
-    ) + " unverified. These are local switch observations. No probe was sent."
+        f"Next check · {tips}\n" if tips else ""
+    ) + f"{boundary} unverified. These are local switch observations. No probe was sent."
 
 
 def mac_key(text):

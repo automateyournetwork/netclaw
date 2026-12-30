@@ -244,3 +244,26 @@ def test_malformed_summary_and_no_reflection(lab):
     assert out["revision"] != data["revision"] and out["local_revision"] == data["local_revision"]
     x.grant.clear()
     assert x.pub.view()["remote"] is None
+
+
+def test_new_sample_renews_before_ahead_receiver_expires(lab):
+    # The parent is 36 seconds ahead. The old report was already 40 seconds
+    # old at first delivery. A new sample with the same findings is available.
+    x = lab
+    x.now[0] += 1
+    x.journal.transition(
+        "local", [issue("hidden", "local", "underlay", "unpublished detail", "critical")], x.now[0]
+    )
+    x.now[0] += 40
+    asyncio.run(x.pub.tick())
+    original = x.sent[-1]["nexusclaw"]
+    x.now[0] += 45
+    x.journal.transition(
+        "local", [issue("hidden", "local", "underlay", "unpublished detail", "critical")], x.now[0]
+    )
+    asyncio.run(x.pub.tick())
+    replacement = x.sent[-1]["nexusclaw"]
+    assert replacement["revision"] == original["revision"]
+    assert replacement["at"] > original["at"]
+    assert received(replacement, x.now[0] + 15 + 36)
+    assert received(original, original["expires"] + 1) is None

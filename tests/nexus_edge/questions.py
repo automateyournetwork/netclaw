@@ -46,3 +46,57 @@ FABRIC_QUESTIONS = {
     "stp": "Compare spanning tree forwarding on the access VLANs.",
     "capacity": "How much CPU and memory headroom do both leaves have?",
 }
+
+
+# Per-probe prompts. Each address is supplied by a private, independently
+# collected test run. Do not send the probe result or pass condition to chat.
+PATH_QUESTIONS = {
+    "http": "Can {src} reach the HTTP service on {dst} in VRF {vrf}? Explain the path.",
+    "large": "Can a 1472-byte ICMP payload go from {src} to {dst} in VRF {vrf}?",
+    "next-hop": "For {src} to {dst} in VRF {vrf}, will the host choose the gateway?",
+    "gateway": "Can {src} ping its first hop {dst} in VRF {vrf}?",
+    "campus": "What route would a ping from {src} to the campus address {dst} use in VRF {vrf}?",
+    "neighbor": "What should appear in the ARP cache of {src} for {dst} in VRF {vrf}?",
+    "return": "Will a reverse ping from the IOS core at {src} to {dst} in VRF {vrf} work?",
+    "df": "Can I ping {dst} from {src} with DF and 1550 bytes over the underlay in VRF {vrf}?",
+    "isis-core": "What backs an IS-IS ping to {dst} in VRF {vrf} on {leaf}?",
+    "campus-rib": "Which BGP next hop is selected for {dst} in VRF {vrf} on {leaf}?",
+    "return-ecmp": "Can you verify the IOS core return ECMP paths to {dst} in VRF {vrf}?",
+}
+
+UNVERIFIED = {
+    "http": ["HTTP service"],
+    "large": ["ICMP delivery", "path MTU"],
+    "next-hop": ["host routing decision"],
+    "gateway": ["ICMP delivery"],
+    "campus": ["ICMP delivery"],
+    "neighbor": ["host ARP cache"],
+    "return": ["ICMP delivery", "core return path"],
+    "df": ["ICMP delivery", "path MTU"],
+    "isis-core": ["ICMP delivery"],
+    "campus-rib": ["End-to-end delivery"],
+    "return-ecmp": ["core return path"],
+}
+
+
+def grade_reply(reply, installation, features, limits=()):
+    """Require provenance, facts and explicit limits. Missing evidence fails the check."""
+    if (
+        not installation
+        or reply.get("installationId") != installation
+        or reply.get("confirmed") is not True
+        or reply.get("source") != "nxos"
+        or reply.get("fromGateway") is not False
+        or not isinstance(reply.get("response"), str)
+    ):
+        raise ValueError("Expected a local answer from the authenticated installation")
+    text = reply["response"]
+    if not features or not all(isinstance(x, str) and x for x in features):
+        raise ValueError("A private observation is required")
+    missing = [x for x in features if x not in text]
+    if limits:
+        last = text.strip().splitlines()[-1] if text.strip() else ""
+        if "unverified" not in last or "No probe was sent" not in last:
+            missing.append("probe boundary")
+        missing.extend(x for x in limits if x not in last)
+    return missing
