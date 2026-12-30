@@ -51,6 +51,10 @@ def build_nexus(rt, sess, login, logout, token):
     federation = Federation(rt.env)
     rt.nexus_ingress = EventIngress(rt)
     rt.nexus_changes = Changes(rt)
+    if PLATFORM == "eos":
+        from eos import localize
+
+        rt.nexus_wording = localize   # chat_app.py must not import device code
 
     def snapshot():
         s = rt.nexus.view()

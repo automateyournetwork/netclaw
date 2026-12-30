@@ -247,9 +247,9 @@ def build_routes(rt, sess, gateway_client=None):
         p = static_file(dist, "assets/" + request.path_params["rest"]) if dist else None
         if not p:
             return j({"ok": False, "code": "not_found"}, 404)
-        if p.suffix == ".js" and env.get("NETCLAW_EDGE_PLATFORM") == "eos":
-            from eos import localize
-            return Response(localize(p.read_text()), media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
+        reword = getattr(rt, "nexus_wording", None)   # set by the EOS profile
+        if p.suffix == ".js" and reword:
+            return Response(reword(p.read_text()), media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
         return FileResponse(p, media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
 
     async def logo(request):
