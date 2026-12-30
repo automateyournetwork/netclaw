@@ -177,7 +177,7 @@ def test_private_cli_setup_uses_merged_factory_and_preserves_ha_marker(tmp_path)
     from bgp.federation import certs, protected_contract as c
     from bgp.federation.ha.config import sign_manifest, HAError
     from test_ha_contract_179 import manifest_fixture
-    spec = importlib.util.spec_from_file_location('private_ha_cli', ROOT / 'scripts/ha-cluster.py')
+    spec = importlib.util.spec_from_file_location('private_ha_cli', ROOT / 'scripts/ha-cloud/ha-cluster.py')
     cli = importlib.util.module_from_spec(spec); spec.loader.exec_module(cli)
     value, anchor, anchor_key = manifest_fixture()
     certificate, key = certs.create_self_signed('fixture-member')

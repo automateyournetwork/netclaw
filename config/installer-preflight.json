@@ -129,6 +129,30 @@
       ],
       "reason": "the Xvfb/XFCE virtual desktop requires Linux"
     },
+    "proxmox": {
+      "os": [
+        "Linux"
+      ],
+      "platforms": [
+        [
+          "Linux",
+          "x86_64"
+        ]
+      ],
+      "reason": "the upstream release is built for Linux x86_64 only"
+    },
+    "unifi": {
+      "os": [
+        "Linux"
+      ],
+      "platforms": [
+        [
+          "Linux",
+          "x86_64"
+        ]
+      ],
+      "reason": "the upstream release is built for Linux x86_64 only"
+    },
     "radkit": {
       "vendor_index": "https://radkit.cisco.com/pip",
       "vendor_wheel": "cisco_radkit_client-1.9.0-*.whl",

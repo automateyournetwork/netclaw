@@ -172,13 +172,13 @@ def clean_env(home):
 def run_forward_enable(tmp_path,inputs):
     import shutil
     repo,home=fixture_checkout(tmp_path,'forward-enable.sh')
-    shutil.copy2(ROOT/'scripts/forward-mcp-check.py',repo/'scripts/forward-mcp-check.py')
+    shutil.copy2(ROOT/'scripts/integrations/forward-mcp-check.py',repo/'scripts/integrations/forward-mcp-check.py')
     proc=subprocess.run(['bash',str(repo/'scripts/integrations/forward-enable.sh')],input=inputs,env=clean_env(home),capture_output=True,text=True,timeout=30,check=False)
     return proc,home/'.openclaw/.env'
 
 
 def run_forward_check(tmp_path,url,auth='a2V5OnNlY3JldA=='):
-    return subprocess.run([sys.executable,str(ROOT/'scripts/forward-mcp-check.py')],env={**clean_env(tmp_path),'FORWARD_URL':url,'FORWARD_AUTH_BASE64':auth},capture_output=True,text=True,timeout=30,check=False)
+    return subprocess.run([sys.executable,str(ROOT/'scripts/integrations/forward-mcp-check.py')],env={**clean_env(tmp_path),'FORWARD_URL':url,'FORWARD_AUTH_BASE64':auth},capture_output=True,text=True,timeout=30,check=False)
 
 
 def test_forward_enable_stores_basic_credential_and_verifies_endpoint(tmp_path):

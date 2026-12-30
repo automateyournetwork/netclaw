@@ -8,6 +8,8 @@ NexusClaw runs a Border and four scoped specialists on each NX-OS leaf. Operator
 
 [Spec 9001](specs/9001-nexusclaw/spec.md) · [NexusClaw guide](docs/nexusclaw/README.md) · [Release notes](docs/releases/2.2.8.md) · [Qualification and limits](specs/9001-nexusclaw/verification.md)
 
+Installs the rustunifimcp 0.10.1 and rust-proxmoxmcp 1.2.1 security releases. Spec [305-unifi-mcp](specs/305-unifi-mcp/spec.md). See [release notes](docs/releases/2.2.8.md).
+
 ## [2.2.7] - 2026-12-29
 
 NexusClaw adds an opt-in NX-OS profile to NetClaw Edge. Inspect a VXLAN EVPN fabric, ask local questions, compare signed peer observations and review bounded lab changes. [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.2.7.md)

@@ -20,7 +20,7 @@ px = importlib.util.module_from_spec(_spec)
 sys.modules["proxmox_common"] = px
 _spec.loader.exec_module(px)
 
-VERSION = "0.9.1"
+VERSION = "0.10.1"
 ASSET = f"rustunifimcp_{VERSION}_amd64.tar.gz"
 TOP = f"rustunifimcp_{VERSION}_amd64"
 FAKE_BINARY = '#!/bin/sh\necho "rustunifimcp %s"\n' % VERSION
@@ -203,7 +203,7 @@ AGENT_TOKEN = "unifi_fake_agent_token_0123456789"
 FAKE_SERVER = """#!/bin/sh
 echo "$@" >> "$FAKE_LOG_DIR/server.log"
 case "$1" in
-  --version) echo "rustunifimcp ${FAKE_SERVER_VERSION:-0.9.1}";;
+  --version) echo "rustunifimcp ${FAKE_SERVER_VERSION:-0.10.1}";;
   token) echo "unifi_fake_agent_token_0123456789";;
 esac
 exit 0

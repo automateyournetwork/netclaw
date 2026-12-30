@@ -524,7 +524,11 @@ export class SetupWizard implements vscode.Disposable {
     const profiles=role==='member'?this.catalog.memberProfiles.filter((p:any)=>p.harnesses.includes(harness)):this.catalog.profiles;
     const profile=await choose('Capability profile',profiles);if(!profile)return;const descriptor=profiles.find((p:any)=>p.id===profile);
     if(existing?.capabilities&&existing.capabilities.profile!==profile&&(await vscode.window.showWarningMessage('Replace this claw’s selected capabilities?',{modal:true,detail:'The selected profile replaces component and skill choices. Settings used only by removed capabilities are discarded. Other claws keep their profiles.'},'Replace capabilities'))!=='Replace capabilities')return;
-    const components=role==='border'?['gait','protocol','n2n']: [...new Set([...descriptor.components,...(role==='member'?['n2n']:[])])];
+    const profileComponents=role==='member'?descriptor.components:descriptor.components.filter((c:string)=>{
+      const platforms=this.catalog.components.find((d:any)=>d.id===c)?.platforms;return !plan.host||!platforms||platforms.includes(plan.host.platform);});
+    const elsewhere=role==='member'?[]:descriptor.components.filter((c:string)=>!profileComponents.includes(c));
+    if(role!=='border'&&elsewhere.length)void vscode.window.showInformationMessage('Not available on this host, so left out of the '+descriptor.title+' profile: '+elsewhere.join(', ')+'.');
+    const components=role==='border'?['gait','protocol','n2n']: [...new Set([...profileComponents,...(role==='member'?['n2n']:[])])];
     if(role==='member'&&profile==='comms'){
       const tools=this.catalog.components.filter((c:any)=>['twilio','zoom-rtms'].includes(c.id));
       const selected=await vscode.window.showQuickPick(tools.map((c:any)=>({label:c.title,description:c.description,id:c.id,picked:existing?.capabilities?.components?.includes(c.id)})),{title:'Comms member · select tools',canPickMany:true});

@@ -16,7 +16,7 @@ NetClaw --(Bearer, http://127.0.0.1:30033/mcp)--> rustunifimcp --(API key, HTTPS
 |---|---|
 | Needs | Linux x86_64 (WSL2 x86_64 included; no macOS or arm64 build upstream), `curl`, `tar`, `sha256sum`, `systemd --user` |
 | Controller | UniFi Network 10.5.67 or later (or UniFi OS Server 5.1.37 or later) with a certificate that verifies |
-| Server | rustunifimcp 0.9.1, pinned in `config/external-binaries.json` |
+| Server | rustunifimcp 0.10.1, pinned in `config/external-binaries.json` |
 | Skill | `unifi-ops` |
 | Transport | streamable HTTP on loopback, `UNIFI_MCP_PORT` (default 30033), bearer `UNIFI_MCP_TOKEN` |
 | Tools | 13 in the read-only agent view, 20 in lab and two-person, 21 with direct-commit (sections 3, 8 and 10) |

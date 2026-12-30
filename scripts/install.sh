@@ -99,6 +99,7 @@ list_components() {
 
 SELECTED=""
 CLI_MODE=0
+FROM_PROFILE=0
 ADD_MODE=0
 PREFLIGHT_ONLY=0
 
@@ -114,7 +115,7 @@ while [ $# -gt 0 ]; do
         --profile)
             [ $# -ge 2 ] || { log_error "--profile needs a value"; usage; exit 1; }
             SELECTED="$(profile_components "$2")" || { log_error "Unknown profile: $2 (valid: $PROFILE_NAMES)"; exit 1; }
-            CLI_MODE=1; shift 2 ;;
+            FROM_PROFILE=1; CLI_MODE=1; shift 2 ;;
         --components)
             [ $# -ge 2 ] || { log_error "--components needs a value"; usage; exit 1; }
             for id in $2; do
@@ -132,7 +133,7 @@ while [ $# -gt 0 ]; do
             CLI_MODE=1; shift 2 ;;
         --all|--full)
             SELECTED="$(profile_components full)"
-            CLI_MODE=1; shift ;;
+            FROM_PROFILE=1; CLI_MODE=1; shift ;;
         --preflight) PREFLIGHT_ONLY=1; shift ;;
         --list)  list_components; exit 0 ;;
         --help|-h) usage; exit 0 ;;
@@ -145,6 +146,7 @@ netclaw_choose_component_python
 netclaw_platform_banner
 NETCLAW_UNSUPPORTED_COMPONENTS="$(python3 "$SCRIPT_DIR/installer-preflight.py" \
     --os "$NETCLAW_OS" --arch "$NETCLAW_ARCH" --platform-only)" || exit 1
+[ "$FROM_PROFILE" -eq 0 ] || netclaw_keep_host_components
 
 # ═══════════════════════════════════════════
 # Refuse to run under sudo
@@ -317,6 +319,7 @@ select_components() {
         SELECTED="$TUI_SELECTED"
     else
         SELECTED="$(profile_components "$choice")"
+        netclaw_keep_host_components
         if [ "$choice" != "full" ] && tui_yesno "Fine-tune this selection in the component picker?" "n"; then
             build_checklist "$SELECTED"
             tui_checklist "Select MCP servers to install ($TOTAL_COMPONENTS available)" || { log_warn "Install cancelled."; exit 1; }

@@ -163,7 +163,7 @@ error.
 ## Verify
 
 ```bash
-FORWARD_URL=https://fwd.app FORWARD_AUTH_BASE64=... python3 scripts/forward-mcp-check.py
+FORWARD_URL=https://fwd.app FORWARD_AUTH_BASE64=... python3 scripts/integrations/forward-mcp-check.py
 ```
 
 It performs the MCP handshake, prints the server name and the tool names Forward

@@ -245,7 +245,7 @@ class ReadOnlyModeTest(ScriptCase):
     def test_status_reports_the_effective_settings_without_secrets(self):
         self.write_env()
         out = self.run_script("status")
-        for wanted in ("mode: read-only", "listen: 127.0.0.1:30033", "approval window: 900", "private API: off", "version: rustunifimcp 0.9.1"):
+        for wanted in ("mode: read-only", "listen: 127.0.0.1:30033", "approval window: 900", "private API: off", "version: rustunifimcp 0.10.1"):
             self.assertIn(wanted, out)
 
     def test_relative_controllers_file_or_binary_refused(self):

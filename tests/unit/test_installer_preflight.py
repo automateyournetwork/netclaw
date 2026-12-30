@@ -229,6 +229,32 @@ printf '%s\n' "${CL_LABELS[@]}" >&2
     assert 'unavailable: requires Linux' in result.stderr
 
 
+
+@pytest.mark.parametrize('component', ['proxmox', 'unifi'])
+@pytest.mark.parametrize('system,arch,ok', [('Darwin','arm64',False), ('Linux','aarch64',False), ('Linux','x86_64',True)])
+def test_downloaded_servers_are_linux_x86_64_only(component, system, arch, ok):
+    host = FixtureHost(system=system, arch=module.normalize_arch(arch))
+    assert evaluate(component, host, system=system, arch=arch)['ok'] == ok
+    listed = subprocess.run([sys.executable, 'scripts/installer-preflight.py', '--os', system, '--arch', arch,
+        '--platform-only'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    assert (component + '|' in listed) != ok
+
+
+def test_profiles_keep_only_components_the_host_runs():
+    result = subprocess.run(['/bin/bash', '-c', '''set -eu
+source scripts/lib/preflight.sh
+source scripts/lib/catalog.sh
+log_info() { echo "$*" >&2; }
+NETCLAW_UNSUPPORTED_COMPONENTS="$(python3 scripts/installer-preflight.py --os Darwin --arch arm64 --platform-only)"
+SELECTED="$(profile_components labs)"
+netclaw_keep_host_components
+echo "$SELECTED"
+'''], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    kept = result.stdout.split()
+    assert 'proxmox' not in kept and 'containerlab' in kept
+    assert 'left out of the profile: proxmox' in result.stderr
+
 def test_run_logs_do_not_reuse_previous_component_errors(tmp_path):
     source=(ROOT/'scripts/install.sh').read_text()
     setup=source[source.index('INSTALL_LOG_ROOT='):source.index('\nNETCLAW_RUNTIME_ROOT=')]

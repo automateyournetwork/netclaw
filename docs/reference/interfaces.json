@@ -7826,7 +7826,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/forward-mcp-check.py",
+      "path": "scripts/integrations/forward-mcp-check.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],
@@ -8537,7 +8537,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/ha-cluster.py",
+      "path": "scripts/ha-cloud/ha-cluster.py",
       "kind": "Python",
       "flags": [
         "--acquire-authority",
@@ -15254,7 +15254,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/mobile-release-archive.sh",
+      "path": "scripts/dev/mobile-release-archive.sh",
       "kind": "Shell",
       "flags": [
         "--upload-app"
@@ -15266,7 +15266,7 @@
         },
         {
           "line": 7,
-          "declaration": "# Usage: ./scripts/mobile-release-archive.sh"
+          "declaration": "# Usage: ./scripts/dev/mobile-release-archive.sh"
         },
         {
           "line": 12,
@@ -16431,39 +16431,6 @@
         }
       ],
       "sha256": "758c70c2e1eeb2044cf05d12a31763b88788b72618a0cf605b16f4fb791400fc",
-      "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
-    },
-    {
-      "path": "scripts/normalize-mcp-cwd.py",
-      "kind": "Python",
-      "flags": [
-        "--config",
-        "--dry-run",
-        "--repo"
-      ],
-      "declarations": [
-        {
-          "line": 51,
-          "declaration": "argparse.ArgumentParser()"
-        },
-        {
-          "line": 52,
-          "declaration": "ap.add_argument(\"--config\", required=True)"
-        },
-        {
-          "line": 53,
-          "declaration": "ap.add_argument(\"--repo\", required=True)"
-        },
-        {
-          "line": 54,
-          "declaration": "ap.add_argument(\"--dry-run\", action=\"store_true\")"
-        },
-        {
-          "line": 20,
-          "declaration": "Usage:"
-        }
-      ],
-      "sha256": "1cf33974a5300d53e0b842b762daa724ffe31b0dc00c0b635fb6c82cf3a6861d",
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {

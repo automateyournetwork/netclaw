@@ -167,6 +167,46 @@ class CLITests(unittest.TestCase):
         self.assertNotIn('Fixture persona',json.dumps(plan));self.assertFalse((self.root/'new-claw').exists())
 
 
+class ProfilePlatform(unittest.TestCase):
+    """A profile's defaults keep only the components the host can run."""
+    def build(self, platform, profile='labs'):
+        from setup_cli import DraftBuilder
+        from test_setup_plan import sample_plan
+        import tempfile
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup); root = Path(temp.name).resolve()
+        questions = []
+        def ask(prompt):
+            questions.append(prompt)
+            values = {'Harness': 'openclaw', 'Model provider': 'anthropic', 'Exact model': 'fixture-model', 'Provider API': 'anthropic',
+                      'Conversation channel': 'none', 'Installation shape': 'focused', 'Focused display': 'Fixture',
+                      'New, empty': str(root / 'new-claw'), 'Capability profile': profile, 'Component IDs': '',
+                      'Credential trust': 'fixture', 'ANTHROPIC_API_KEY': 'prompt', 'Inventory for': 'none',
+                      'soul absolute': '', 'user absolute': '', 'identity absolute': '',
+                      'Posture': 'testing', 'One live': 'no', 'Separately reviewed': 'no', 'One read-only': 'no'}
+            for prefix, value in values.items():
+                if prompt.startswith(prefix): return value
+            if 'credential entry' in prompt: return 'later'
+            if prompt.endswith('(blank: configure later): '): return ''
+            self.fail('Unexpected interactive question: ' + prompt)
+        builder = DraftBuilder(ROOT, ask)
+        sample = sample_plan(str(root)); sample['host']['platform'] = platform
+        source = {k: sample['source'][k] for k in ('commit', 'treeHash', 'dirty')}
+        plan = builder.build(sample['host'], source)
+        return plan, builder.validator.inspect(plan), next(q for q in questions if q.startswith('Component IDs'))
+
+    def test_labs_on_macos_leaves_out_proxmox_and_says_so(self):
+        plan, report, question = self.build('macos')
+        self.assertNotIn('proxmox', plan['claws'][0]['capabilities']['components'])
+        self.assertIn('not available on this host: proxmox', question)
+        self.assertNotIn('unsupported_component_platform', json.dumps(report))
+
+    def test_labs_on_wsl2_keeps_proxmox(self):
+        plan, report, question = self.build('wsl2')
+        self.assertIn('proxmox', plan['claws'][0]['capabilities']['components'])
+        self.assertNotIn('not available on this host', question)
+        self.assertNotIn('unsupported_component_platform', json.dumps(report))
+
+
 class PortAllocation(unittest.TestCase):
     """Spec 315 FR-023 / research R4."""
     def bands(self, *pairs):

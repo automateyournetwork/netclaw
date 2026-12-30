@@ -14,7 +14,7 @@ NetClaw --(Bearer, http://127.0.0.1:30031/mcp)--> rust-proxmoxmcp --(API token, 
 | | |
 |---|---|
 | Needs | Linux x86_64 (WSL2 x86_64 included; no macOS or arm64 build upstream), `curl`, `tar`, `sha256sum`, `systemd --user` |
-| Server | rust-proxmoxmcp 1.1.2, pinned in `config/external-binaries.json` |
+| Server | rust-proxmoxmcp 1.2.1, pinned in `config/external-binaries.json` |
 | Skill | `proxmox-ops` |
 | Transport | streamable HTTP on loopback, `PROXMOX_MCP_PORT` (default 30031), bearer `PROXMOX_MCP_TOKEN` |
 | Tools | 36 in the read-only agent view (cluster, nodes, guests, storage, tasks, snapshots, firewall reads); 44 in lab, 60 in lab with direct-commit (measured on 1.1.2) |

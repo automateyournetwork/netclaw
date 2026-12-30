@@ -65,8 +65,8 @@ Add to `config/openclaw.json`. **Use repo-relative paths:**
 
 Do **not** hardcode an absolute path. Three Nautobot entries did exactly that
 (`/home/ubuntu/netclaw/...`) and were broken for every installer, including the maintainer's own
-machine, until this feature found them. `scripts/normalize-mcp-cwd.py` supplies the correct absolute
-`cwd` at install time for each user's own machine.
+machine, until this feature found them. At install time, `scripts/install-mcp-config.py` turns the
+repo-relative paths into absolute ones and sets `cwd` for each user's own machine.
 
 Do **not** pack arguments into `command` (`"python3 -m foo"`). Use `command` plus `args`.
 
@@ -262,7 +262,7 @@ UniFi (spec 305) is the second user of the helper and needed no change to it.
 | `vendored: mcp-servers/X: no recorded state` | Vendored but neither registered nor recorded external | Do one or the other |
 | `docs: README.md:N: claims 198` | Counts not updated | Update them |
 | `docs: could not locate 'installer prose'` | Prose was reworded so the check can no longer find it | Restore a matchable phrasing or update the pattern |
-| Server not visible after install | Missing `cwd` | Confirm `normalize-mcp-cwd.py` ran |
+| Server not visible after install | Missing `cwd` | Confirm `install-mcp-config.py` ran |
 
 ---
 

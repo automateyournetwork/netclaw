@@ -3,9 +3,9 @@
   "servers": {
     "proxmox": {
       "repo": "mechubsec/rustproxmoxmcp",
-      "version": "1.1.2",
+      "version": "1.2.1",
       "assetTemplate": "rust-proxmoxmcp_{version}_amd64.tar.gz",
-      "sha256": "340abd63bf87b17146d9f9468b6547d64f8281141ac89adc64ebdba914fcb1eb",
+      "sha256": "a882d682c4e3d16811832b1d7e9419813191588eeb44d70d2f2775c748d02aea",
       "binaryMember": "rust-proxmoxmcp_{version}_amd64/rust-proxmoxmcp",
       "signature": {
         "issuer": "https://token.actions.githubusercontent.com",
@@ -16,9 +16,9 @@
     },
     "unifi": {
       "repo": "mechubsec/rustunifimcp",
-      "version": "0.9.1",
+      "version": "0.10.1",
       "assetTemplate": "rustunifimcp_{version}_amd64.tar.gz",
-      "sha256": "e11f24ade0464a1520a728281f1520b8d2bd09268ee9e398a97e6911ea4834dd",
+      "sha256": "52dc458e971d9bae62b89a6536775329cf044d63b7bd026a026d33ad6aa99ddd",
       "binaryMember": "rustunifimcp_{version}_amd64/rustunifimcp",
       "signature": {
         "issuer": "https://token.actions.githubusercontent.com",
