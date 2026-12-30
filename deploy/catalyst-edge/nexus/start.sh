@@ -52,8 +52,14 @@ case "$role" in
       -v "$root/peer:/state" -v "$root/members:/members" --entrypoint python "$expected" enroll.py ;;
   peer)
     [[ -f "$NEXUS_SAMPLES/intent.json" && ! -L "$NEXUS_SAMPLES/intent.json" ]] || exit 1
+    hud=()
+    if grep -qx 'NETCLAW_NXOS_HUD_DETAIL=1' "$root/peer.env"; then
+      path="$root/data/nexus-hud"
+      [[ -d "$path" && "$(cd "$path" && pwd -P)" = "$path" && "$(stat -c '%u:%g:%a' "$path")" = '10001:10002:2750' ]] || exit 1
+      hud=(-v "$path:/run/nexus-hud:ro")
+    fi
     exec docker run -d --name nexus-peer "${isolated[@]}" "${common[@]}" --user 10002:10002 \
-      --memory 384m --env-file "$root/peer.env" -v "$root/peer:/state" "${samples[@]}" "$expected" ;;
+      --memory 384m --env-file "$root/peer.env" -v "$root/peer:/state" "${samples[@]}" "${hud[@]}" "$expected" ;;
   netbox|pyats|psirt|cve)
     dir="$root/members/$role"
     [[ -d "$dir/home" && ! -L "$root/members" && ! -L "$dir" && ! -L "$dir/home" ]] || exit 1

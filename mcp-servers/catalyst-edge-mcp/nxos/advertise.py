@@ -6,17 +6,19 @@ may use a change in the local-only revision to prioritize a normal read.
 """
 
 import asyncio
-from hashlib import sha256
 import json
 import math
 import os
-from pathlib import Path
 import re
 import tempfile
 import time
+from hashlib import sha256
+from pathlib import Path
 
-from .watch import TOPICS, RULEBOOK, read_summary
+from .assessment import grade, headline
+from .hud import edge_url
 from .hud import fields as hud_fields
+from .watch import RULEBOOK, TOPICS, read_summary
 
 TOOL = "nexus-fabric/observe"
 PHASES = ("observed", "active", "unknown", "recovering")
@@ -76,8 +78,36 @@ def projection(source, now):
                 raise ValueError
             data[name].append({k: r[k] for k in ("scope", "topic", "severity", "phase", "last")})
     state = "yellow" if data["open"] or not data["current"] else "green"
-    if any(r["severity"] == "critical" and r["phase"] in ("active", "observed") for r in data["conditions"]):
+    if any(
+        r["severity"] == "critical" and r["phase"] in ("active", "observed") for r in data["conditions"]
+    ):
         state = "red"
+    if "assessment" in source:
+        review = source["assessment"]
+        if not isinstance(review, dict) or set(review) != {
+            "total",
+            "critical",
+            "review",
+            "unknown",
+            "revision",
+        }:
+            raise ValueError
+        if not all(
+            type(review[k]) is int and 0 <= review[k] <= 40
+            for k in ("total", "critical", "review", "unknown")
+        ):
+            raise ValueError
+        if not 0 < review["total"] or review["total"] < sum(
+            review[k] for k in ("critical", "review", "unknown")
+        ):
+            raise ValueError
+        if not isinstance(review["revision"], str) or not re.fullmatch("[a-f0-9]{24}", review["revision"]):
+            raise ValueError
+        data["assessment"] = dict(review)
+        if review["critical"]:
+            state = "red"
+        elif (review["review"] or review["unknown"]) and state == "green":
+            state = "yellow"
     # Time passes without a new condition. Renew the expiry independently.
     change = dict(
         data, conditions=[{k: v for k, v in row.items() if k != "last"} for row in data["conditions"]]
@@ -92,6 +122,34 @@ def read_health(env, now):
         return projection(read_summary(env, now), now)
     except (ValueError, KeyError, TypeError, OverflowError):
         return None
+
+
+def publication(env, now, parent):
+    # Always bind checks to the incident observation used for this recipient.
+    # The leaf-to-leaf schema and its local-only correlation key stay unchanged.
+    try:
+        sample = read_summary(env, now, local_hud=parent)
+        card = projection(sample, now)
+        fields = hud_fields(env, card, sample.get("hud"), now) if parent else {}
+        if parent and edge_url(env.get("NETCLAW_NXOS_HUD_ORIGIN"), env.get("NETCLAW_NXOS_DEVICE")):
+            checks = fields.get("checks") or [
+                dict(
+                    id="assessment",
+                    headline="Parent assessment",
+                    status="unknown",
+                    evidence="Awaiting a verified local sample.",
+                )
+            ]
+            fields["checks"] = checks
+            card = projection(dict(card, assessment=grade(checks)), now)
+            priority = {"critical": 0, "warn": 1, "unknown": 2, "ok": 3}
+            fields["checks"] = sorted(checks, key=lambda row: priority[row["status"]])
+            note = headline(card, fields["checks"])
+            if note:
+                fields["reason"] = note
+        return card, fields
+    except (ValueError, KeyError, TypeError, OverflowError, AttributeError, IndexError):
+        return None, {}
 
 
 def received(raw, now):
@@ -233,13 +291,8 @@ class Publisher:
             for r in inventory.get("mcp_servers", ())
         ):
             return inventory
-        parent = ident == self.targets.get("parent")
-        now = self.clock()
-        try:
-            # Read the two projections from a single atomic ledger generation.
-            sample = read_summary(self.env, now, local_hud=parent)
-            card = projection(sample, now)
-        except (ValueError, KeyError, TypeError, OverflowError):
+        card, fields = publication(self.env, self.clock(), ident == self.targets.get("parent"))
+        if not card:
             return inventory
         compatibility = dict(
             status=card["status"],
@@ -251,8 +304,7 @@ class Publisher:
             device={},
             edge_url=None,
         )
-        if parent:
-            compatibility.update(hud_fields(self.env, card, sample.get("hud"), now))
+        compatibility.update(fields)
         result = dict(inventory, nexusclaw=card, catclaw=compatibility)
         self.svc.inventory._assert_no_secrets(result)
         return result
@@ -342,8 +394,13 @@ class Publisher:
             self.busy.discard(ident)
 
     async def tick(self):
-        card = read_health(self.env, self.clock())
-        await asyncio.gather(*(self.refresh(k, v, card) for k, v in self.targets.items()))
+        now = self.clock()
+        await asyncio.gather(
+            *(
+                self.refresh(k, v, publication(self.env, now, k == "parent")[0])
+                for k, v in self.targets.items()
+            )
+        )
         self.save()
 
     async def run(self):

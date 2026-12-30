@@ -1,7 +1,9 @@
 """Opt-in fields on the existing parent HUD card. No extra reads or remote actions."""
 
-from ipaddress import IPv4Address
 import re
+from ipaddress import IPv4Address
+
+from .assessment import details, read_edge, system_sample
 
 # Protocol status is derived from the local snapshot used by the incident
 # ledger. Never send a row, table size, finding text or endpoint identifier.
@@ -57,7 +59,8 @@ def edge_url(origin, device):
 def release(value):
     return (
         value
-        if isinstance(value, str) and re.fullmatch(r"[0-9]{1,2}\.[0-9]{1,2}\([0-9]{1,3}[a-z]?\)[A-Z]?", value)
+        if isinstance(value, str)
+        and re.fullmatch(r"[0-9]{1,2}\.[0-9]{1,2}\([0-9]{1,3}[a-z]?\)[A-Z]?", value)
         else None
     )
 
@@ -83,7 +86,12 @@ def sample(snapshot, device):
         else:
             status = "ok" if all(str(r["state"]).upper() == expected for r in rows) else "critical"
         result[topic] = status
-    return dict(at=snapshot["finished"], release=release(tables["version"].get("version")), states=result)
+    return dict(
+        at=snapshot["finished"],
+        release=release(tables["version"].get("version")),
+        states=result,
+        system=system_sample(tables),
+    )
 
 
 def fields(env, card, summary, now):
@@ -98,7 +106,11 @@ def fields(env, card, summary, now):
     checks = []
     for topic, label, _, _ in TOPICS:
         status = states.get(topic)
-        if not isinstance(status, str) or status not in MESSAGES or (status == "ok" and not card["current"]):
+        if (
+            not isinstance(status, str)
+            or status not in MESSAGES
+            or (status == "ok" and not card["current"])
+        ):
             status = "unknown"
         checks.append(
             dict(
@@ -114,4 +126,6 @@ def fields(env, card, summary, now):
     if version:
         info["release"] = version
     name = "NexusClaw " + device if len(device) <= 50 else device
-    return dict(edge_url=url, name=name, device=info, checks=checks)
+    edge = read_edge(env, version, now)
+    gauges, extra = details(summary.get("system"), edge, card, now)
+    return dict(edge_url=url, name=name, device=info, checks=checks + extra, gauges=gauges)

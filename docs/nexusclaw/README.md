@@ -95,6 +95,28 @@ The default health inventory contains counts and bounded condition summaries. To
 
 With this setting, the pinned parent can see the configured switch name, the observed NX-OS release when recognized, and checks for OSPF, IS-IS, IPv4 BGP, EVPN, VXLAN tunnel peers and VXLAN segments. Each uses the same sample as the health report. Unknown means the sample could not establish the state. Open the corresponding local card for the affected endpoints. The six checks omit row text, addresses, counts of individual peers and interface names. Other recipients retain their existing scope.
 
+### Interpret the 40 checks
+
+The parent separates **open incidents** from **checks needing review**. A healthy routing session and an active PSIRT member can coexist with a release advisory. A confirmed critical check or active critical incident turns the card red. Warnings, missing evidence and unresolved conditions prevent green. An expired report cannot establish current health.
+
+| Checks | Evidence |
+| --- | --- |
+| 6 fabric | OSPF, IS-IS, IPv4 BGP, EVPN, VXLAN peers and segments |
+| 16 switch | CPU, memory, sensors, modules, interfaces, counters, time, CoPP, SSH, AAA, CDP, LLDP, gateways, EVPN routes, MAC and ARP |
+| 10 feeds | Both NX-API paths, NETCONF, RESTCONF, gNMI, syslog, SNMPv3, on-box software IPFIX and NetFlow v9, local log |
+| 4 member heartbeats | Is the expected scoped member available? |
+| 4 member results | Cisco PSIRT release candidates, NVD references, NetBox inventory and pyATS Genie comparisons |
+
+To include feed and specialist evidence, provision the following **new** directory under the existing private Edge data directory, on a filesystem supporting Linux ownership and the setgid bit. Set `NETCLAW_NXOS_HUD_DETAIL=1` in the same private `peer.env` before starting the peer. Keep the existing origin setting.
+
+```sh
+install -d -m 2750 -o 10001 -g 10002 "$NEXUS_HOME/data/nexus-hud"
+```
+
+The Edge process writes up to 4 KiB of typed summaries here. Only this directory is mounted into the peer, read-only. The peer checks ownership, mode, age, device and release. Missing evidence remains unknown. The dashboard never invents a temperature for a virtual switch with no reported sensor. A quiet event receiver cannot prove delivery.
+
+Use each switch’s member actions for new checks. Opening the HUD does not call providers. An available member may have no recent result. The card uses the provider observation time when present, labels previous findings and drops results after 24 hours or earlier on loss of authority, failed reads or app restart. Cisco release matches require an applicability review. The NVD count covers records referred to by the Cisco advisories and can overlap them. Never add the two counts or treat zero references as a clean scan.
+
 ## Install in a private lab
 
 These steps cover the application kit. The network operator supplies the NX-OS image and license, Docker support, working fabric, approved management services, trust anchors and private network attachment. The kit does not configure forwarding, create switch users, enable features or publish ports.

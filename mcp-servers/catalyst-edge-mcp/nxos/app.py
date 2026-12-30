@@ -19,13 +19,14 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 
 from .answer import WHY, answer, card, context, facts, local_turn, summary
+from .assessment import edge_payload, write_edge
 from .changes import Changes, exact
 from .delegation import Delegations
 from .directory import TARGETS, TICKET
 from .fabric import CARDS, PLATFORM
 from .federation import ROLES, Federation
-from .ingress import EventIngress
 from .hud import device_path
+from .ingress import EventIngress
 from .management import Management
 from .operations import container_usage, visualization
 from .traffic import Traffic, flow_feeds, project
@@ -78,7 +79,8 @@ def build_nexus(rt, sess, login, logout, token):
         s["chat"] = rt.nexus_chat
         s["federation"] = federation.view()
         s["cards"] = [
-            dict(c, state=management.verdict(s["feeds"])) if c["id"] == "telemetry" else c for c in s["cards"]
+            dict(c, state=management.verdict(s["feeds"])) if c["id"] == "telemetry" else c
+            for c in s["cards"]
         ]
         s["findings"] = s["findings"] + [
             dict(card="telemetry", severity="warning", title=k + " · " + v["state"], detail=v["detail"])
@@ -92,10 +94,37 @@ def build_nexus(rt, sess, login, logout, token):
     rt.nexus_context = context
     rt.nexus_delegations = remote
 
+    handoff = Path(rt.env.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw")) / "nexus-hud"
+
+    def share_readings(window):
+        # A provisioned, group-isolated directory is the opt-in. Never put
+        # events, endpoint rows or raw member responses on this mount.
+        if PLATFORM != "nxos" or not federation.enabled or not handoff.is_dir():
+            return
+        sample = rt.nexus.view()
+        if (
+            sample["state"] not in ("current", "partial")
+            or sample["tables"].get("host") != rt.nexus.identity
+            or sample["tables"]["version"]["name"] != rt.nexus.identity
+        ):
+            return
+        feeds = management.status()
+        feeds.update(flow_feeds(window))
+        if "local_log" in sample["tables"]:
+            feeds["NX-OS log"] = dict(state="current", last=sample["finished"])
+        version = sample["tables"]["version"]["version"]
+        payload = edge_payload(rt.nexus.identity, version, feeds, federation.view(), time.time())
+        write_edge(handoff, payload)
+
     async def collect_flows():
         # Read atomically replaced windows even with the dashboard closed.
         while True:
-            await asyncio.to_thread(traffic.view)
+            window = await asyncio.to_thread(traffic.view)
+            try:
+                await asyncio.to_thread(share_readings, window)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RuntimeError):
+                # A failed publication expires independently. Keep sampling.
+                pass
             await asyncio.sleep(10)
 
     @asynccontextmanager
@@ -314,7 +343,9 @@ def build_nexus(rt, sess, login, logout, token):
                     raise ValueError
             except ValueError:
                 return j({"error": "Invalid event filter"}, 400)
-            selected = rt.events.search(text=text, min_severity=level, since=time.time() - window, limit=200)
+            selected = rt.events.search(
+                text=text, min_severity=level, since=time.time() - window, limit=200
+            )
             return j(
                 {
                     "changes": s["changes"],
@@ -439,7 +470,9 @@ def build_nexus(rt, sess, login, logout, token):
             body = json.loads(raw)
         except (ValueError, RecursionError):
             return j({"ok": False, "error": "Invalid JSON."}, 400)
-        if not isinstance(body, dict) or any(v is not None and not isinstance(v, str) for v in body.values()):
+        if not isinstance(body, dict) or any(
+            v is not None and not isinstance(v, str) for v in body.values()
+        ):
             return j({"ok": False, "error": "Submit a single structured change."}, 400)
         try:
             if management.interactive(action):

@@ -77,6 +77,8 @@ The [December 30 qualification](verification.md) records what ran live and what 
 
 - [x] T037 Bind topic-level check results and the device link to one local snapshot and the existing pinned parent. Test read revocation, incomplete samples, old evidence, path rejection and session isolation.
 - [ ] T038 Verify the two on-box publications against the parent inventory and open both authenticated device links. Record separate results for the HUD model, browser and deployed Gateway.
+- [x] T039 Test 40 parent checks, including healthy heartbeats with unresolved security results, ambiguous inventory, missing sensors, failed reads and aged provider evidence. Reject mismatched identities and unsafe mounts.
+- [ ] T040 Verify the complete assessment on both live switches, each parent receipt, both dashboard links and the Gateway's stale and current rendering. Record uncertainties separately from open incidents.
 
 ## Dependencies and parallel opportunities
 

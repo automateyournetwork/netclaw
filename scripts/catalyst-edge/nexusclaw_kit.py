@@ -67,6 +67,7 @@ REQUIRED = {
         "opt/netclaw/catalyst-edge-mcp/nxos/" + p
         for p in (
             "app.py",
+            "assessment.py",
             "clients.py",
             "delegation.py",
             "directory.py",
@@ -101,6 +102,7 @@ REQUIRED = {
             "report.py",
             EDGE + "/nxos/watch.py",
             EDGE + "/nxos/hud.py",
+            EDGE + "/nxos/assessment.py",
             EDGE + "/nxos/advertise.py",
             EDGE + "/nxos/directory.py",
             PROTOCOL + "/bgp/federation/service.py",

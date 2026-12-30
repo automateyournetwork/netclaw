@@ -314,7 +314,10 @@ def test_named_checks_are_parent_only_and_come_from_the_same_snapshot(lab):
     x.now[0] += 6
     regular = x.pub.extend(x.ch, x.build(PEER))
     rich = x.pub.extend(parent, x.build(PARENT))
-    assert regular["nexusclaw"] == rich["nexusclaw"] == received(rich["nexusclaw"], x.now[0])
+    assert rich["nexusclaw"] == received(rich["nexusclaw"], x.now[0])
+    assert "assessment" not in regular["nexusclaw"]
+    assert regular["nexusclaw"]["local_revision"] == rich["nexusclaw"]["local_revision"]
+    assert rich["nexusclaw"]["assessment"]["total"] == 40
     assert "hud" not in rich["nexusclaw"]
     assert regular["catclaw"]["edge_url"] is None and not regular["catclaw"]["device"]
     assert regular["catclaw"]["checks"] == [] and "Leaf" not in json.dumps(regular)
@@ -323,14 +326,49 @@ def test_named_checks_are_parent_only_and_come_from_the_same_snapshot(lab):
     assert info["name"] == "NexusClaw Leaf"
     assert info["edge_url"] == "https://lab.example.org:9443/edge/nexus/leaf"
     assert info["updated_at"] == sample["finished"]
-    assert len(info["checks"]) == 6
-    assert all(c["status"] == "ok" and c["ran_ago_s"] == 6 for c in info["checks"])
+    assert len(info["checks"]) == 40
+    protocol = {"underlay", "isis", "bgp", "evpn", "tunnels", "segments"}
+    assert {c["id"] for c in info["checks"] if c["status"] == "ok"} == protocol
+    assert all(c["ran_ago_s"] == 6 for c in info["checks"])
+    assert rich["nexusclaw"]["assessment"]["unknown"] == 34
+    assert info["status"] == rich["nexusclaw"]["status"] == "yellow"
     assert "private" not in json.dumps(rich) and "unpublished" not in json.dumps(rich)
     x.grant["revoked_at"] = 1
     assert "catclaw" not in x.pub.extend(parent, x.build(PARENT))
     x.grant.pop("revoked_at")
     x.now[0] += 151
     assert "catclaw" not in x.pub.extend(parent, x.build(PARENT))
+
+
+def test_real_parent_projection_keeps_security_separate_from_routing(lab, monkeypatch):
+    x = lab
+    parent, sample, monitor = _parent_check(x)
+    x.now[0] += 60
+    sample.update(finished=x.now[0])
+    sample["tables"]["resources"] = {"cpu": 12.3, "memory": 54}
+    monitor.sample(x.now[0])
+    evidence = {
+        "members": {"psirt": True},
+        "reports": {"psirt": {"total": 7, "critical": 5, "high": 1, "medium": 1,
+                              "at": x.now[0] - 480, "stale": True}},
+    }
+    monkeypatch.setattr("nxos.hud.read_edge", lambda *args: evidence)
+    inv = x.pub.extend(parent, x.build(PARENT))
+    report = inv["catclaw"]
+    assert "7 release candidates" in report["reason"]
+    assert report["gauges"] == {"cpu_pct": 12.3, "mem_pct": 54}
+    assert report["status"] == inv["nexusclaw"]["status"] == "yellow"
+    assert report["checks"][0]["id"] == "result-psirt"
+    assert report["checks"][0]["ran_ago_s"] == 480
+    assert inv["nexusclaw"]["assessment"]["review"] == 1
+    assert len(report["checks"]) == len({c["id"] for c in report["checks"]}) == 40
+    peer = x.pub.extend(x.ch, x.build(PEER))
+    assert not peer["catclaw"]["gauges"] and "candidates" not in json.dumps(peer)
+    assert "assessment" not in peer["nexusclaw"]
+    evidence["reports"]["psirt"].update(total=8)
+    changed = x.pub.extend(parent, x.build(PARENT))
+    assert changed["nexusclaw"]["revision"] != inv["nexusclaw"]["revision"]
+    assert changed["nexusclaw"]["local_revision"] == inv["nexusclaw"]["local_revision"]
 
 
 def test_no_clean_or_untrusted_labels_from_incomplete_or_forged_hud(lab):
@@ -353,7 +391,7 @@ def test_no_clean_or_untrusted_labels_from_incomplete_or_forged_hud(lab):
     x.journal.hud["states"]["private"] = "ok"
     x.journal.persist()
     inv = x.pub.extend(parent, x.build(PARENT))
-    assert len(inv["catclaw"]["checks"]) == 6 and "untrusted" not in json.dumps(inv)
+    assert len(inv["catclaw"]["checks"]) == 40 and "untrusted" not in json.dumps(inv)
     x.journal.hud["at"] -= 1
     x.journal.persist()
     inv = x.pub.extend(parent, x.build(PARENT))
