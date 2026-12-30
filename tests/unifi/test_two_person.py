@@ -265,7 +265,7 @@ class TwoPersonTest(ScriptCase):
             self.run_script(verb)
             self.assertIn(f"systemctl {verb} {UNIT}", self.sudo_log())
         self.assertNotIn("--user restart", self.systemctl_log())
-        self.assertIn("rustunifimcp 0.9.1", self.run_script("status"))
+        self.assertIn("rustunifimcp 0.10.1", self.run_script("status"))
         self.run_script("remove")
         self.assertFalse(self.sys_path(f"/etc/systemd/system/{UNIT}").exists())
         self.assertFalse(self.sys_path(SYS_BIN).exists())
