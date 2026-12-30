@@ -41,3 +41,14 @@ def localize(text):
     for old, new in WORDS:
         text = text.replace(old, new)
     return text
+
+
+class Wording:
+    """Registers the shared read tools under names and descriptions that fit EOS."""
+
+    def __init__(self, mcp):
+        self.mcp = mcp
+
+    def tool(self, function):
+        function.__doc__ = localize(function.__doc__ or "")
+        return self.mcp.tool(function, name=function.__name__.replace("nexus_", "fabric_"))

@@ -19,9 +19,11 @@ profile can serve it.
 1. `NETCLAW_EDGE_PLATFORM=eos` selects the profile. IOS XE stays the default and NX-OS is unchanged.
 2. A collector on the EOS host runs a fixed list of `show` commands over the local eAPI socket and publishes one file. The
    application gets that file read-only. It holds no switch credential.
-3. The dashboard, local chat, MCP reads and change ledger are the NX-OS profile's, with EOS wording.
-4. A person signs in over eAPI HTTPS. Only the switch's own answer of privilege 15 makes an approver.
-5. Supported changes: loopback, interface description, VLAN, VLAN-to-VNI, VRF, OSPF cost and IS-IS metric.
+3. Chat can use an optional AI agent in its own container. It has read tools only, answers from reads it makes itself, and is the only
+   container with the AI key. The key is hidden when typed, encrypted on flash and never logged or shown.
+4. The dashboard, local chat, MCP reads and change ledger are the NX-OS profile's, with EOS wording.
+5. A person signs in over eAPI HTTPS. Only the switch's own answer of privilege 15 makes an approver.
+6. Supported changes: loopback, interface description, VLAN, VLAN-to-VNI, VRF, OSPF cost and IS-IS metric.
 
 ## Acceptance criteria
 
@@ -33,9 +35,11 @@ profile can serve it.
   rolled back and the rollback is verified.
 - **A5** No password reaches disk, the ledger or the audit log.
 - **A6** `shutdown` of the EOS daemon stops the container. `no shutdown` starts it again.
+- **A8** The AI key is on flash only encrypted, and appears in no log, sample, process list or prompt.
+- **A9** The agent is offered its read tools and nothing else; any other tool call is refused.
 - **A7** The NX-OS test suite passes unmodified.
 
 ## Out of scope
 
-AI-backed chat on the switch, Risk members, NCFED peering from EOS, MLAG qualification, physical platforms, production change
+Risk members, NCFED peering from EOS, MLAG qualification, physical platforms, production change
 integration and any change outside the list above.

@@ -9,6 +9,8 @@
 - [x] T7 Chat page accepts EOS answers, from source
 - [x] T8 Contract suite `eos_edge`
 - [x] T9 Operator guide
+- [x] T14 AI agent container, read tools only, key hidden and encrypted
+- [ ] T15 Agent answers with a real model
 - [ ] T10 Maintainer agrees scope and spec number
 - [ ] T11 Rebase on spec 9001 and repeat the live checks
 - [ ] T12 Version, changelog and release notes, coordinated with the maintainer

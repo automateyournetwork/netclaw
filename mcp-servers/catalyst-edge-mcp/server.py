@@ -188,7 +188,11 @@ if os.environ.get("NETCLAW_EDGE_PLATFORM") in ("nxos", "eos"):
     # Do not advertise Catalyst configuration, capture or arbitrary show tools on Nexus.
     from nxos.app import register_mcp
     mcp = FastMCP("eos-edge" if os.environ["NETCLAW_EDGE_PLATFORM"] == "eos" else "nexus-edge")
-    register_mcp(mcp, _call)
+    if os.environ["NETCLAW_EDGE_PLATFORM"] == "eos":
+        from eos import Wording
+        register_mcp(Wording(mcp), _call)
+    else:
+        register_mcp(mcp, _call)
 
 if __name__ == "__main__":
     if os.environ.get("NETCLAW_EDGE_MCP_TRANSPORT") == "stdio":     # the Border's agent launches it as a stdio MCP server
