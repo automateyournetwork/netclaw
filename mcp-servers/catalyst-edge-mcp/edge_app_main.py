@@ -1296,6 +1296,8 @@ def public_name(env, tls_dir=None):
         from cryptography import x509
         d = Path(tls_dir or env.get("NETCLAW_TLS_DIR") or Path(env.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw")) / "tls")
         cert = x509.load_pem_x509_certificate((d / "fullchain.pem").read_bytes())
+        if "self-signed fallback" in cert.subject.rfc4514_string():
+            return ""       # nobody chose that name, and DNS may not know it: stay on the address the person typed
         names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
         return names[0].lower() if names else ""
     except Exception:  # noqa: BLE001 - no usable certificate name: never redirect

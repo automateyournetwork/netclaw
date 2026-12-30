@@ -40,6 +40,11 @@ CARDS = {
     "resilience": ("BFD and PIM", "bfd pim"),
     "telemetry": ("Management feeds", ""),
 }
+if os.environ.get("NETCLAW_EDGE_PLATFORM") == "eos":
+    # Same model, fed by the EOS collector and its JSON parser.
+    from eos.collector import COMMANDS
+    from eos.parse import CARDS, parse
+PLATFORM = "eos" if os.environ.get("NETCLAW_EDGE_PLATFORM") == "eos" else "nxos"
 TYPES = {
     "1": "Ethernet auto-discovery",
     "2": "MAC / IP",
@@ -167,6 +172,8 @@ def enrich(t):
             link["protocols"].append(proto.upper())
     t["adjacency"] = list(adjacency.values())
     t["gateways"] = [svis.get(v, {"interface": v, "state": "unknown"}) for v in t.get("anycast", [])]
+    if "received" in t:
+        return t
     types = Counter()
     for peer in t.get("evpn", []):
         types.update(peer.get("types", {}))
@@ -222,6 +229,14 @@ def findings(t, errors, intent):
                     f"Queued updates for {row[identity]}",
                     f"In {row['inq']}, out {row['outq']}. Compare the next sample.",
                 )
+    for row in t.get("spines", []):
+        if row.get("alone"):
+            issue(
+                "underlay",
+                "No OSPF neighbor on " + row["interface"],
+                "This point-to-point link is up and runs OSPF, but no router answers. Check the far end.",
+                "critical",
+            )
     for row in t.get("nve", []):
         if row["paths"] == []:
             issue(
@@ -286,7 +301,7 @@ def findings(t, errors, intent):
     ):
         issue(
             "redundancy",
-            "Check vPC domain " + vpc["domain"],
+            ("Check MLAG domain " if PLATFORM == "eos" else "Check vPC domain ") + vpc["domain"],
             str(vpc["peer"]) + " / " + str(vpc["consistency"]),
         )
     for key, card, ident in (
@@ -349,7 +364,7 @@ def cards(reads, errors, disabled):
 
 def unavailable(reason):
     return dict(
-        platform="nxos",
+        platform=PLATFORM,
         state="unavailable",
         reason=reason,
         age=None,
@@ -398,7 +413,7 @@ class Fabric:
             enrich(tables)
             issues = findings(tables, errors, self.intent)
             self.sample = dict(
-                platform="nxos",
+                platform=PLATFORM,
                 tables=tables,
                 finished=bundle["finished"],
                 started=bundle["started"],

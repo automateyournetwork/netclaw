@@ -247,6 +247,9 @@ def build_routes(rt, sess, gateway_client=None):
         p = static_file(dist, "assets/" + request.path_params["rest"]) if dist else None
         if not p:
             return j({"ok": False, "code": "not_found"}, 404)
+        if p.suffix == ".js" and env.get("NETCLAW_EDGE_PLATFORM") == "eos":
+            from eos import localize
+            return Response(localize(p.read_text()), media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
         return FileResponse(p, media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
 
     async def logo(request):
@@ -379,7 +382,7 @@ def build_routes(rt, sess, gateway_client=None):
                 if local:
                     return j({"response": rt.nexus_turn(snapshot, message, [text_of(m["content"]) for m in user_turns[-4:]]),
                               "activations": {"integrations": [], "skills": [], "devices": []},
-                              "fromGateway": False, "source": "nxos", "confirmed": True, "installationId": installation(s), "gatewayIssue": None,
+                              "fromGateway": False, "source": rt.env.get("NETCLAW_EDGE_PLATFORM", "nxos"), "confirmed": True, "installationId": installation(s), "gatewayIssue": None,
                               "assessmentRefs": [], "assessmentBinding": "unbound",
                               "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())})
                 if str(env.get("NETCLAW_EDGE_CHAT_POSTURE", "1")) != "0":
@@ -460,7 +463,7 @@ def build_routes(rt, sess, gateway_client=None):
             account = sess(request)
             if not account:
                 return j({"error": "Sign in required"},401)
-            return j({"kind": "openclaw", "role": "border", "label": "NexusClaw",
+            return j({"kind": "openclaw", "role": "border", "label": "AristaClaw" if env.get("NETCLAW_EDGE_PLATFORM") == "eos" else "NexusClaw",
                       "installationId": installation(account), "netclaw": {"version": "2.2.7"},
                       "capabilities": {"writes": False, "localFabricLookup": local, "attachments": not local, "modelSelection": False},
                       "readiness": {"ready": local or cfg0.configured, "executionVerified": False}})

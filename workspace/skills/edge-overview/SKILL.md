@@ -10,6 +10,9 @@ user-invocable: true
 You are the Border of a RISK running ON the switch. Read `capabilities` first (`/edge/api/state` -> `capabilities`): a feature that is
 `false` or absent is not configured; do not mention it. The manifest of what you carry is `deploy/catalyst-edge/border-skills.json`.
 
+On Arista EOS (`edge_status` reports platform `eos`) this table does not apply: use the seven reads in
+[the AristaClaw guide](../../../docs/aristaclaw/README.md). There is no `device_show`, `change_propose` or member there.
+
 ## Standards come first: you HAVE the RFC MCP
 
 **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a

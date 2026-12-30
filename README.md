@@ -10,6 +10,8 @@ Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one Ne
 
 **[NexusClaw preview](docs/releases/2.2.7.md)** brings NetClaw Edge to NX-OS. Follow a tenant across VXLAN and EVPN, compare observations from two switches, and review a proposed lab change with the switch login.
 
+**[AristaClaw preview](docs/aristaclaw/README.md)** brings NetClaw Edge to Arista EOS. It runs in containers on the switch, shows live OSPF, EVPN and VXLAN state, and can add a read-only AI agent to chat. Qualified on two virtual switches (vEOS-lab) only. [What was tested](specs/9002-aristaclaw/verification.md)
+
 **NEW in NetClaw 2.2 — CatClaw, an AI agent that lives inside your Catalyst 9300.** CatClaw (the NetClaw **Edge Border**) runs as an IOx app on the switch, reads what the switch sees,
 explains it in plain words and proposes changes that a human approves. Talk to it from the dashboard, VS Code, your phone, or [Slack](docs/EDGE-SLACK.md).
 **[Read the story](https://automateyournetwork.com/netclaw/catclaw/)** · **Start here: [the CatClaw guide](docs/catclaw/README.md)** · [The trailer and 35 short episodes](docs/catclaw/VIDEOS.md) · [The story and the numbers](https://automateyournetwork.github.io/netclaw/catclaw-2-2/) · One-command install: `scripts/catclaw-install.sh` (Cisco DevNet sandbox or your own C9300; the FRR lab router is optional).

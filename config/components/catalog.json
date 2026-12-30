@@ -33585,7 +33585,7 @@
       "title": "edge-overview",
       "description": "Index and router for the NetClaw Edge Border on a Catalyst 9300. Use FIRST on any question about the switch it runs on: it says which skill, tool, dashboard card or RISK member answers protocols, hardware, STP, CDP/LLDP, QoS, NetFlow, packet capture, tokens, NetBox, CVE/PSIRT and Jev decisions, and when to look an RFC up.",
       "path": "workspace/skills/edge-overview/SKILL.md",
-      "sha256": "734c83b7b67fbd3c4e0d1d15a754a0d57a1c69054dc8ce5c98f8d7811c90c1c1",
+      "sha256": "1b5e8b40c919954cb0922ba39951f1af67c30f6b6b9e39e56ddd53cdf8184e35",
       "components": [],
       "servers": [],
       "availability": "external",

@@ -1133,3 +1133,8 @@ router app (`frr_lab`) is the lab neighbour. VS Code, Mobile and Slack are plann
 ### Standards: the RFC rule (Edge Border)
 
 **You HAVE the RFC MCP (`rfc-mcp` / `rfc-lookup`). Whenever you need to check that behaviour, a config or a protocol state conforms to a standard, LOOK THE RFC UP (search/fetch the RFC and quote the section) instead of answering from memory.**
+
+## AristaClaw on Arista EOS
+
+Follow the [on-switch guide](docs/aristaclaw/README.md). Say which switch you read and how old the sample is. The on-switch agent only
+reads: a person with privilege 15 proposes, approves and applies changes in the dashboard. Never ask for the AI key in chat.

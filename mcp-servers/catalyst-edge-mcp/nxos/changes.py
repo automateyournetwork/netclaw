@@ -21,6 +21,7 @@ from policy import APPROVER, PolicyError, require_write
 from . import management
 from .access import endpoint, level_from_switch
 from .collector import COMMANDS
+from .fabric import PLATFORM
 from .parse import parse_one
 from .resources import RESOURCES, digest, observe, plan, refuse, target
 
@@ -92,6 +93,11 @@ class Switch:
 def exact(body, keys):
     if not isinstance(body, dict) or set(body) != set(keys.split()):
         refuse("input", "Unexpected or missing change fields.")
+
+
+if PLATFORM == "eos":
+    from eos.device import Switch
+    from eos.resources import RESOURCES, observe, plan, target
 
 
 class Changes:
