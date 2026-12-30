@@ -56,6 +56,17 @@ def client(monkeypatch, env):
     return SimpleNamespace(**locals())
 
 
+def test_recent_task_does_not_renew_old_provider_observation(client):
+    c = client
+    c.reports["psirt"]["result"]["observed"] = c.clock[0] - 360
+    c.f.run("psirt", c.fabric)
+    status = c.f.view()
+    assert status["reports"]["psirt"]["stale"]
+    assert "current" in mod.member_answer({"federation": status}, "psirt")
+    repeated = c.f.run("psirt", c.fabric)
+    assert repeated["stale"] and repeated["cached"] and len(c.calls) == 1
+
+
 @pytest.mark.parametrize("name", mod.ROLES)
 @pytest.mark.parametrize(
     "revocation", [{"scoped": False}, {"live": False}, {"state": "retired"}, {"member": "wrong"}]

@@ -119,6 +119,15 @@ Use each switch’s member actions for new checks. Opening the HUD does not call
 
 The parent labels older six-check reports as limited. A disconnected channel, expired observation or unavailable Gateway changes the badge to **Stale**. The previous evidence remains readable. A Nexus observation expires after at most 150 seconds. For older Catalyst agents whose report ages past five minutes on an otherwise connected channel, choose **Read latest report**. The HUD asks the previously verified, pinned Catalyst peer for its current inventory. It verifies the peer again and checks the version and timestamp before refreshing the page. This action never runs a switch command or a specialist check.
 
+### Reconcile a green fabric with unresolved findings
+
+1. Check which leaf you opened and when it last reported. The six protocol rows cover observed OSPF, IS-IS, BGP, EVPN, NVE peers and VNIs. The incident counter tracks the fabric monitor's open conditions.
+2. Read **Specialist results** on Overview. Select **PSIRT and CVE** to inspect the release matches and references, or **All results** to include NetBox and the original parser comparisons. In Viz, select **Specialists**. A connected member can have an old warning or no verified assessment.
+3. Compare the switch sample, the specialist observation and the agent heartbeat. For Cisco and NVD, a provider may return a cached result. For NetBox, the number of observed interfaces describes coverage. The timestamp comes from the bound switch sample.
+4. Ask “Are we really green?” in local chat to review all four results on this switch. The answer uses available observations. For new evidence, explicitly run the authorized checks under **Risk members**.
+
+These checks cover the selected NX-OS signals. They do not certify the complete configuration, all access controls or an absence of exploitable issues.
+
 ## Install in a private lab
 
 These steps cover the application kit. The network operator supplies the NX-OS image and license, Docker support, working fabric, approved management services, trust anchors and private network attachment. The kit does not configure forwarding, create switch users, enable features or publish ports.

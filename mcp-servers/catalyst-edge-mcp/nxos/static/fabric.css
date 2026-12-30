@@ -289,6 +289,21 @@ header {
 .metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.review-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--pane);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.review-strip strong {
+  margin-right: auto;
+}
 .card,
 .metric {
   border: 1px solid var(--line);

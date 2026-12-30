@@ -378,11 +378,26 @@ function findings() {
         `<a class="issue" href="/edge#${viewFor[r.card] || 'evidence'}">${chip(r.severity)} ${esc(r.title)}<p>${esc(r.detail)}</p></a>`,
     )
     .join('');
+  const results = sample.specialists || [];
+  const specialists = results
+    .map((r) => {
+      const label = r.status === 'warn' ? 'Review' : r.status === 'ok' ? 'OK' : 'Unknown';
+      const at = Number.isFinite(r.observed_at) ? new Date(r.observed_at * 1000).toLocaleString() : '';
+      const target = ['psirt', 'cve'].includes(r.role) ? 'security' : 'members';
+      return `<a class="issue" href="/edge#${target}">${chip(label, r.status === 'ok' ? 'good' : 'warning')} ${esc(r.name)} ↗<p>${esc(r.detail)}</p>${at ? '<small>Observed ' + esc(at) + '</small>' : ''}</a>`;
+    })
+    .join('');
+  const observations =
+    entries || '<p class="empty">No issues found in the available fabric and feed checks.</p>';
   return panel(
     'issues',
-    entries || '<p class="empty">No exceptions detected in the available observations.</p>',
+    observations +
+      (specialists
+        ? '<div class="issue"><strong>Specialist results</strong><p>Cisco and NVD references can overlap. Review applicability on this device.</p></div>' +
+          specialists
+        : ''),
     false,
-    'Findings · ' + sample.findings.length,
+    'Findings',
     jump('changes', 'History'),
   );
 }
@@ -873,6 +888,13 @@ async function measureReads() {
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-measure-reads]')) measureReads();
 });
+function resultSummary() {
+  const results = sample.specialists || [];
+  const totals = (status) => results.filter((r) => r.status === status).length;
+  return results.length
+    ? `Specialist results · ${totals('warn')} review · ${totals('unknown')} unknown · ${totals('ok')} OK`
+    : 'Specialist results unavailable';
+}
 function handoverText() {
   const active = (sample.federation?.peers || []).filter(
     (p) => p.pinned && p.state === 'federated' && p.channel_state === 'up',
@@ -890,7 +912,8 @@ function handoverText() {
   const risk = sample.federation?.members?.enabled
     ? `${members} scoped members active`
     : 'Member status unavailable';
-  return `NexusClaw · ${when} · ${state}\n${count('critical')} critical findings · ${count('warning')} warnings · ${current} current feeds\n${coverage} · ${risk}\nReview evidence and timestamps on the switch before taking action.`;
+  const checks = resultSummary();
+  return `NexusClaw · ${when} · ${state}\nFabric and feeds · ${count('critical')} critical findings · ${count('warning')} warnings · ${current} current feeds\n${coverage} · ${risk}\n${checks}\nReview evidence and timestamps on the switch before taking action.`;
 }
 function assistant() {
   const usage = sample.chat_usage || {};
@@ -1146,6 +1169,14 @@ function render() {
   );
   $('content').innerHTML =
     (['map', 'overview', 'tenants', 'evpn', 'routing', 'endpoints'].includes(page) ? metrics() : '') +
+    (page === 'overview' && sample.specialists?.length
+      ? '<div class="review-strip"><strong>' +
+        esc(resultSummary()) +
+        '</strong>' +
+        jump('security', 'PSIRT and CVE') +
+        jump('members', 'All results') +
+        '</div>'
+      : '') +
     '<section class="grid">' +
     views[page]() +
     '</section>';
@@ -1717,7 +1748,9 @@ function agents() {
 }
 function checkInfo(row, r) {
   if (!r) return '<p class="empty">No task result yet.</p>';
-  let body = `<div class="agent-foot">${chip(r.state)}<span>NX-OS ${esc(r.version)}</span><span>Sample ${when(r.at)}</span></div>`;
+  const observed = ['cve', 'psirt'].includes(row) ? (r.observed ?? r.at) : r.at;
+  const at = Number.isFinite(observed) ? new Date(observed * 1000).toLocaleString() : 'unknown';
+  let body = `<div class="agent-foot">${chip(r.state)}<span>NX-OS ${esc(r.version)}</span><span>Observed ${esc(at)}</span></div>`;
   if (row === 'pyats') {
     body += table(r.checks, { key: 'Table', edge: 'Edge', genie: 'Genie', state });
     for (const c of r.checks) {
@@ -1780,7 +1813,9 @@ function rolePanel(key) {
     report = f.reports?.[key];
   const ready = member?.scoped && member?.live && member?.state === 'active';
   let body = `<p class="pad">${esc(roleHelp[key])}</p>` + checkError(key);
-  if (report?.stale || report?.failed || (report && !ready))
+  const outcome = sample.specialists?.find((r) => r.role === key);
+  if (outcome) body += '<p class="pad">' + esc(outcome.detail) + '</p>';
+  if (report?.stale || report?.failed || (report && (!ready || (outcome && !outcome.observed_at))))
     body += '<div class="alert">Historical result. Refresh for current evidence.</div>';
   body += checkInfo(key, report?.result);
   if (report)
@@ -1790,7 +1825,7 @@ function rolePanel(key) {
     body,
     false,
     agentNames[key],
-    chip(ready ? 'Live' : member?.state || 'Not enrolled', ready ? 'good' : 'warning') +
+    chip(ready ? 'Connected' : member?.state || 'Not enrolled', ready ? 'good' : 'warning') +
       agentActions(key, ready),
   );
 }

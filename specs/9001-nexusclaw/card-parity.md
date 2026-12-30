@@ -27,7 +27,7 @@ Open the named tab under `/edge` using the fragment in the table. The traffic, m
 | NetBox (`nbcard`) | Live | `#members` · NetBox | Both peers returned no matching inventory entry. The preview has no inventory side effects. |
 | Checks · on-demand tests (`testcard`) | Adapted | `#diagnostics` · Independent checks | Operators can run a parser check or a paired read. The builder runs the lab cases separately. |
 | Last test results (`testlast`) | Adapted | `#agents` · Fabric comparison | Last comparison with observation times. Member results retain their own source and age. |
-| Security posture (`seccard`) | Adapted | `#security` · Control plane policing | Combines the CoPP observation with PSIRT and CVE. No policy was attached in this lab. |
+| Security posture (`seccard`) | Adapted | `#security` · Control plane policing | Early reads showed no attached policy. Later reads confirmed CoPP on both leaves. Release findings need separate review. |
 | CDP neighbours (`ext_cdp`) | Live | `#ports` · CDP and LLDP | CDP and LLDP share the interface table. Discovery alone cannot prove routing. |
 | Control plane and tables (`ext_controlplane`) | Adapted | `#operations` · Control plane policing | Use policy attachment and system evidence. Physical ASIC punt counters require a compatible source. |
 | Diagnostics (`ext_diag`) | Adapted | `#diagnostics` · Evidence clocks · Trace an endpoint | Read collection times, inspect a binding and compare agents. The browser has no generic command box. |
@@ -48,7 +48,7 @@ Open the named tab under `/edge` using the fragment in the table. The traffic, m
 | Queue statistics (hardware) (`ext_qosq`) | Conditional | `#qos` · Hardware queue counters | Four queue classes were reported. The switch supplied no per-queue hardware counters, so drops remain unknown. |
 | Slack (direct to CatClaw) (`ext_slack`) | Gap | `#assistant` · Shift handover | Direct Slack delivery is unavailable. A manually copied, identifier-free summary stays local until the operator shares it. |
 | Spanning tree (`ext_stp`) | Live | `#operations` · Spanning-tree roles | VLAN root and forwarding roles from local spanning tree. |
-| Time and NTP (`ext_time`) | Live | `#operations` · Switch clock and NTP | Shows the actual clock and absence of a confirmed NTP association. |
+| Time and NTP (`ext_time`) | Live | `#operations` · Switch clock and NTP | The first run had no selected peer. A later read showed a selected management time source on both leaves. |
 | LLM usage (tokens, estimated cost) (`ext_tokens`) | Adapted | `#assistant` · Chat usage | Count only successful replies for the current browser session. Local lookup makes no model call. Provider spend and token usage are unavailable. |
 | Trends and what is normal (`ext_trends`) | Adapted | `#operations` · Recent measurements | Switch and interface history with age and counter reset handling. No trained normal range. |
 | VRFs (`ext_vrf`) | Live | `#tenants` · VRFs and SVIs · Distributed gateways · VXLAN segments | Distinguish tenant VRFs, route targets where available, SVIs and VNI membership. |
@@ -95,7 +95,7 @@ Open `/viz` with the same switch session. The mapping uses visible section headi
 | NetFlow (`c-nf`) | Adapted | Observed flow history · NetFlow v9 & IPFIX · flow river | IPFIX and v9 cover different ports. One capture feeds both views. |
 | QoS (`c-qos`) | Adapted | Edge resources and network QoS · Queue scheduling | Hardware queue drops require actual counters. |
 | Box memory (`c-mem`) | Live | Edge resources and network QoS · Switch load | Application and switch memory are kept separate. |
-| Federation (`c-fed`) | Live | Agent federation · Risk member heartbeats | Transport identity and member heartbeats have separate evidence. |
+| Federation (`c-fed`) | Live | Agent federation · Risk members and findings | Transport identity and heartbeats were observed live. The additional per-role findings were checked against saved responses. |
 | Protocol neighbours (`c-proto`) | Live | Protocol neighbors · EVPN & VXLAN segments · Fabric control plane | Routing status and overlay segments. |
 | Hardware (`c-hw`) | Conditional | Chassis & sensors | Virtual platform limits apply. |
 | Tokenomics (`c-tok`) | Adapted | Chat usage | Session reply counts and mode. No provider billing estimate. |

@@ -132,8 +132,14 @@ function remoteReceipt(job) {
     body +
     kv({
       [r.member === 'cve' ? 'NVD records' : 'Release matches']: r.count,
+      'Provider observation': Number.isFinite(r.provider_at)
+        ? new Date(r.provider_at * 1000).toLocaleString()
+        : 'Unknown',
       ...(r.missing == null ? {} : { Missing: r.missing }),
     }) +
+    (r.state === 'no references'
+      ? '<p class="pad">No Cisco references to check. Vulnerability status is unknown.</p>'
+      : '') +
     '<p class="pad">' +
     r.ids.map(esc).join(' · ') +
     '</p><p class="pad">Verify platform, feature and exposure before acting. Compare common IDs across switches before counting findings.</p>'

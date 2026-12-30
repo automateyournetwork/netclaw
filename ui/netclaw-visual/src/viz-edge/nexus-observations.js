@@ -48,6 +48,29 @@ function arc(label, value) {
   box.append(svg, el('b', null, label));
   return box;
 }
+function specialistRows(s) {
+  const names = { netbox: 'NetBox', pyats: 'pyATS', psirt: 'Cisco PSIRT', cve: 'NVD references' };
+  const output = [];
+  for (const [key, name] of Object.entries(names)) {
+    const member = s.risk_status?.find((r) => r.name === key);
+    const result = s.specialists?.find((r) => r.role === key);
+    const connected = member?.scoped && member.live && member.state === 'active';
+    const age = member?.heartbeat_age_s;
+    const heartbeat = connected && Number.isFinite(age) ? ' · ' + fmt(age) + 's ago' : '';
+    const state = connected ? 'Connected' : member ? 'Check member' : 'Unavailable';
+    const status =
+      result?.status === 'warn' ? 'Review' : result?.status === 'ok' && connected ? 'OK' : 'Unknown';
+    const at = Number.isFinite(result?.observed_at)
+      ? new Date(result.observed_at * 1000).toLocaleString()
+      : '';
+    output.push(row(name, state + heartbeat, connected ? '' : 'warn'));
+    output.push(
+      foot(status + ' · ' + (result?.detail || 'No verified result.') + (at ? ' Observed ' + at : '')),
+    );
+  }
+  output.push(foot('Heartbeat age measures connectivity. Cisco and NVD references can overlap.'));
+  return output;
+}
 function operational(s, select) {
   const { layers: l, facts: f, measurement: m } = s;
   const tables = l.tables || {};
@@ -176,17 +199,7 @@ function operational(s, select) {
     ...Object.entries(l.source || {}).map(([k, n]) => row('Source cards · ' + k, n)),
     foot('Use Sources to review the commands and collection errors behind each card.'),
   );
-  const names = { netbox: 'NetBox', pyats: 'pyATS', psirt: 'Cisco PSIRT', cve: 'CVE' };
-  $('risk-activity').replaceChildren(
-    ...(s.risk_status?.length
-      ? s.risk_status.map((r) => {
-          const status = !r.scoped ? 'Check scope' : r.live && r.state === 'active' ? 'Live' : 'Check member';
-          const age = Number.isFinite(r.heartbeat_age_s) ? fmt(r.heartbeat_age_s) + 's ago' : 'Age unavailable';
-          return row(names[r.name] || r.name, status + ' · ' + age);
-        })
-      : [foot(s.risk_status ? 'No enrolled members.' : 'Member state unavailable.')]),
-    foot('Heartbeat age at the last Border read. Run a check to verify a member can answer.'),
-  );
+  $('risk-activity').replaceChildren(...specialistRows(s));
   $('chat-usage').replaceChildren(
     row('Chat', s.chat_mode === 'local' ? 'Local fabric lookup' : 'Configured Gateway'),
     row('Replies this sign-in', fmt(s.chat_usage?.answers)),

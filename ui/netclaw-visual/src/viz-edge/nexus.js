@@ -201,8 +201,14 @@ function render(s) {
     box('Rate samples', m.rate_state),
     box('VTEPs up', facts.nve?.up ?? '—'),
     box('VNIs up', facts.vni?.up ?? '—'),
-    box('Findings', facts.issues),
+    box('Fabric and feed issues', facts.issues),
   );
+  const results = s.specialists || [];
+  const review = results.filter((r) => r.status === 'warn').length;
+  const unknown = results.filter((r) => r.status === 'unknown').length;
+  $('specialist-link').textContent = results.length
+    ? `Specialists · ${review} review · ${unknown} unknown`
+    : 'Specialist results unavailable';
   $('protocols').replaceChildren(
     ...Object.entries({
       ospf: 'OSPF',

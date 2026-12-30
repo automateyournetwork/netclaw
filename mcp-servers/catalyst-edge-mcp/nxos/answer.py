@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 from .fabric import CARDS, PLATFORM
 from .operations import WHY as OP_WHY
@@ -123,6 +124,24 @@ def facts(s):
     return out
 
 
+def specialist_summary(s):
+    """Only classifications generated locally by assessment.local_results."""
+    rows = s.get("specialists")
+    if not rows:
+        return ""
+    lines = ["Specialist results for this switch. A working fabric does not establish security."]
+    for r in rows:
+        at = r["observed_at"]
+        observed = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(at)) if at else "no verified time"
+        lines.append(f"- {r['name']} · {r['status']} · {observed} · {r['detail']}")
+    lines.append(
+        "Cisco and NVD results can overlap. Check model and enabled features before assessing exposure."
+    )
+    if any(r["status"] != "ok" for r in rows):
+        lines.append("Open Risk members to review or refresh individual results.")
+    return "\n".join(lines)
+
+
 def summary(s):
     f = facts(s)
     if s["state"] in ("stale", "unavailable"):
@@ -150,6 +169,8 @@ def summary(s):
         )
     )
     lines += [r["title"] + " — " + r["detail"] for r in s["findings"][:5]]
+    if s.get("specialists"):
+        lines.append(specialist_summary(s))
     return "\n".join(lines)
 
 
@@ -194,6 +215,10 @@ def delegated_answer(directory, q):
                 else "inventory matches"
             )
             output.append(line)
+            if code in ("cve", "psirt"):
+                at = r.get("provider_at")
+                stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(at)) if at else "unknown"
+                output.append(f"  Provider observation · {stamp}. Device applicability unconfirmed.")
             if code == "pyats":
                 output.extend(
                     f"  {row['key']} · Edge {row['edge']} · Genie {row['genie']} · {row['state']}"
@@ -291,6 +316,15 @@ def answer(s, message):
 
     if "delegation" in s:
         return prefix + delegated_answer(s["delegation"], q)
+    if s.get("specialists") and (
+        re.search(
+            r"\b(overall health|security posture|security findings|are we secure|risk summary|vulnerabilit(?:y|ies))\b",
+            q,
+        )
+        or (re.search(r"\bgreen\b", q) and not re.search(r"\b(vrf|tenant|vlan|vni)\b", q))
+        or (re.search(r"\b(psirt|advisories)\b", q) and re.search(r"\b(cves?|nvd)\b", q))
+    ):
+        return summary(s)
     reply = telemetry_answer(s, q) or member_answer(s, q)
     if reply:
         return prefix + reply
@@ -396,6 +430,12 @@ def context(s, message):
         data["errors"] = s["errors"]
         data["disabled"] = s["disabled"]
         data["received"] = s["tables"].get("received")
+        if s.get("specialists"):
+            # Never include raw task replies, member identities, titles or logs.
+            data["specialists"] = s["specialists"]
+            data["scope"] = (
+                "This switch only. Cisco and NVD results can overlap. A heartbeat is connectivity only."
+            )
         chosen = focus(message) or "segments"
         data["topic"] = chosen
         for key in CARDS[chosen][1].split() + EXTRA.get(chosen, []):

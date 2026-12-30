@@ -19,7 +19,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 
 from .answer import WHY, answer, card, context, facts, local_turn, summary
-from .assessment import edge_payload, write_edge
+from .assessment import edge_payload, local_results, write_edge
 from .changes import Changes, exact
 from .delegation import Delegations
 from .directory import TARGETS, TICKET
@@ -82,6 +82,8 @@ def build_nexus(rt, sess, login, logout, token):
         s["runtime"] = dict(container_usage(), uptime_s=max(0, int(time.time() - rt.started)), mode=rt.mode)
         s["chat"] = rt.nexus_chat
         s["federation"] = federation.view()
+        if PLATFORM == "nxos":
+            s["specialists"] = local_results(s, rt.nexus.identity, time.time())
         s["cards"] = [
             dict(c, state=management.verdict(s["feeds"])) if c["id"] == "telemetry" else c
             for c in s["cards"]
@@ -309,8 +311,14 @@ def build_nexus(rt, sess, login, logout, token):
                     traffic=s["traffic"],
                     chat_mode=rt.nexus_chat,
                     chat_usage=chat_usage,
+                    specialists=s.get("specialists", []),
                     risk_status=[
-                        {k: r.get(k) for k in ("name", "state", "live", "scoped", "heartbeat_age_s")}
+                        dict(
+                            {k: r.get(k) for k in ("name", "state", "live", "scoped")},
+                            heartbeat_age_s=r.get("heartbeat_age_s")
+                            if r.get("scoped") and r.get("live") and r.get("state") == "active"
+                            else None,
+                        )
                         for r in members.get("rows", [])
                     ]
                     if members.get("enabled")

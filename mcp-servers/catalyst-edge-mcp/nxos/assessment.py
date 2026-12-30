@@ -215,6 +215,13 @@ def report(name, result):
     return {}
 
 
+def observed_at(result):
+    """Only the two security providers cache by release. NetBox counts ports in observed."""
+    if result.get("member") in ("cve", "psirt"):
+        return result.get("observed", result.get("at"))
+    return result.get("at")
+
+
 def edge_payload(device, version, feeds, federation, now):
     """Only the signed-in Edge workflow obtains evidence. No background checks."""
     out = {
@@ -261,7 +268,7 @@ def edge_payload(device, version, feeds, federation, now):
             or not bounded(result.get("at"), now - 86400, now + 5)
         ):
             continue
-        at = result.get("observed", result.get("at"))
+        at = observed_at(result)
         if not bounded(at, now - 86400, now + 5):
             continue
         brief = report(name, result)
@@ -384,6 +391,32 @@ def assessment(name, row, now):
             "warn" if bad else ("unknown" if stale else "ok")
         ), note + f"{row['agreed']} of {total} parser comparisons agree. {bad} need review."
     return "unknown", "No complete verified assessment."
+
+
+def local_results(snapshot, device, now):
+    """Use the same authorized observations on the leaf and its parent. Never dispatch a check."""
+    tables = snapshot["tables"]
+    version = tables.get("version") or {}
+    reports = {}
+    current = snapshot["state"] in ("current", "partial")
+    if current and tables.get("host") == device and version.get("name") == device:
+        reports = edge_payload(device, version.get("version"), {}, snapshot["federation"], now)["reports"]
+    rows = []
+    for role, name in ROLES.items():
+        evidence = reports.get(role)
+        status, detail = assessment(role, evidence, now)
+        if snapshot["state"] != "current" and status == "ok":
+            status, detail = "unknown", "The switch observation is incomplete."
+        rows.append(
+            {
+                "role": role,
+                "name": name,
+                "status": status,
+                "detail": detail,
+                "observed_at": evidence["at"] if evidence else None,
+            }
+        )
+    return rows
 
 
 def details(system, edge, card, now):

@@ -7,6 +7,7 @@ import re
 import threading
 import time
 
+from .assessment import observed_at
 from .directory import TARGETS, TICKET
 from .guidance import GUIDE
 from .insights import compare
@@ -73,6 +74,12 @@ def recent(at, now, limit=150):
     return type(at) in (float, int) and math.isfinite(at) and -5 <= now - at <= limit
 
 
+def result_recent(receipt, now):
+    # A task can finish now while returning a cached provider observation.
+    result = receipt["result"]
+    return all(recent(at, now) for at in (receipt["at"], result["at"], observed_at(result)))
+
+
 class Federation:
     def __init__(self, env):
         self.enabled = env.get("NETCLAW_NXOS_FEDERATION") == "1"
@@ -128,11 +135,7 @@ class Federation:
             for name, receipt in self.reports.items():
                 if current_member(status, name) != receipt["member"]:
                     continue
-                stale = (
-                    not recent(receipt["result"]["at"], now)
-                    or not recent(receipt["at"], now)
-                    or name in self.error_at
-                )
+                stale = not result_recent(receipt, now) or name in self.error_at
                 checks[name] = dict(receipt, stale=stale, failed=self.error_at.get(name))
             item = self.comparison
             visible = (
@@ -185,7 +188,7 @@ class Federation:
                     and cached["result"]["version"] == version
                     and action not in self.error_at
                 ):
-                    return dict(cached, cached=True)
+                    return dict(cached, cached=True, stale=not result_recent(cached, now))
             if action == "compare":
                 response = request("observe")
                 if response["peer"] != status["target"] or not re.fullmatch(
@@ -219,6 +222,8 @@ class Federation:
                         raise ValueError
                     self.reports[action] = result
                 self.error_at.pop(action, None)
+            if action != "compare":
+                return dict(result, stale=not result_recent(result, time.time()))
             return result
         except Exception:
             with self.lock:
@@ -309,8 +314,10 @@ def member_answer(s, q):
     if match:
         name = {"genie": "pyats", "advisories": "psirt", "nvd": "cve", "cves": "cve"}.get(match[1], match[1])
         saved = f.get("reports", {}).get(name)
-        if not saved or saved.get("stale") or saved.get("failed"):
-            return f"Run the {name} member check in Members for a current, authenticated result."
+        row = next((r for r in s.get("specialists", []) if r["role"] == name), None)
+        if not saved or saved.get("stale") or saved.get("failed") or (row and not row["observed_at"]):
+            prior = row["detail"] + " " if row and row["observed_at"] else ""
+            return prior + f"Run the {name} member check in Members for a current, authenticated result."
         r = saved["result"]
         lines = [saved["member"] + " · " + r["state"] + " · " + r["version"]]
         if name == "netbox":

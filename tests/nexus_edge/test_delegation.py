@@ -17,6 +17,30 @@ TASK = "opaque-task-reference"
 QUESTION = "jev-evidence-review"
 
 
+def test_remote_security_result_preserves_provider_time_and_no_references():
+    t = 200000
+    data = {
+        "member": "cve",
+        "device": "Leaf",
+        "state": "no references",
+        "at": t,
+        "version": "10.6(2)",
+        "observed": t - 600,
+        "records": [],
+        "missing": [],
+    }
+    res = directory.specialist("cve", "Leaf", json.dumps(data), t)
+    assert res["provider_at"] == t - 600 and res["count"] == 0
+    assert res["at"] == t and res["state"] == "no references"
+    for invalid in (None, True, t + 100, t - 86401):
+        data["observed"] = invalid
+        with pytest.raises(ValueError):
+            directory.specialist("cve", "Leaf", json.dumps(data), t)
+    data.update(observed=t, records=[{"id": "CVE-2025-0001"}], count=1)
+    with pytest.raises(ValueError):
+        directory.specialist("cve", "Leaf", json.dumps(data), t)
+
+
 def status():
     return dict(
         available=True,

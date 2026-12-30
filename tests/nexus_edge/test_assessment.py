@@ -247,3 +247,106 @@ def test_missing_or_untrusted_handoff_never_used(tmp_path, monkeypatch):
     f.rename(tmp_path / "saved")
     f.symlink_to(tmp_path / "saved")
     assert a.read_edge(env, RELEASE, NOW) == {}
+
+
+def test_local_coverage_matches_parent_with_different_receipt_and_provider_clocks():
+    f = inputs()
+    f["reports"]["psirt"]["result"]["observed"] = NOW - 7200
+    f["reports"]["cve"]["result"]["observed"] = NOW - 86401
+    f["reports"]["netbox"]["result"]["version"] = "other"
+    f["members"]["rows"][-1]["scoped"] = False
+    s = {
+        "state": "current",
+        "tables": {"host": DEVICE, "version": {"name": DEVICE, "version": RELEASE}},
+        "federation": f,
+    }
+    expected = indexed(payload(f))
+    rows = a.local_results(s, DEVICE, NOW)
+    assert [r["role"] for r in rows] == list(a.ROLES)
+    assert "private" not in json.dumps(rows)
+    for row in rows:
+        check = expected["result-" + row["role"]]
+        assert (row["status"], row["detail"]) == (check["status"], check["evidence"])
+    assert rows[0]["status"] == "warn" and rows[0]["observed_at"] == NOW - 7200
+    assert "Previous result" in rows[0]["detail"]
+    assert all(r["status"] == "unknown" and r["observed_at"] is None for r in rows[1:])
+    for device, state in [(DEVICE, "stale"), ("other", "current")]:
+        assert all(r["status"] == "unknown" for r in a.local_results(dict(s, state=state), device, NOW))
+
+
+def test_netbox_observed_is_an_interface_count_not_a_clock():
+    from nxos.federation import result_recent
+
+    f = inputs()
+    record = f["reports"]["netbox"]
+    record["result"].update(state="matched", count=1, observed=7, documented=7, missing=[])
+    assert result_recent(record, NOW)
+    row = indexed(payload(f))["result-netbox"]
+    assert row["status"] == "ok" and row["observed_at"] == NOW - 1
+    record["result"].update(state="drift", missing=["private"])
+    row = indexed(payload(f))["result-netbox"]
+    assert row["status"] == "warn" and "differ" in row["evidence"]
+
+
+def test_signed_in_overview_viz_and_chat_explain_connected_members_with_findings(env, monkeypatch):
+    import time
+    from copy import deepcopy
+
+    from edge_app_main import build_app
+    from nxos.federation import Federation
+    from runtime import Runtime
+    from starlette.testclient import TestClient
+
+    now = int(time.time())
+    f = inputs()
+    f.update(enabled=True, peers=[])
+    f["members"]["enabled"] = True
+    for r in f["members"]["rows"]:
+        r["heartbeat_age_s"] = 7
+    for receipt in f["reports"].values():
+        receipt["at"] = now
+        receipt["result"].update(at=now - 7200)
+        if receipt["result"]["member"] in ("psirt", "cve"):
+            receipt["result"].update(at=now, observed=now - 7200)
+    monkeypatch.setattr(Federation, "view", lambda self: deepcopy(f))
+    monkeypatch.setattr(Federation, "run", lambda *args: pytest.fail("unexpected task"))
+    rt = Runtime(dict(env, NETCLAW_NXOS_DEVICE=DEVICE))
+    c = TestClient(build_app(rt), base_url="https://leaf.test")
+    sample = rt.nexus.view()
+    sample.update(state="current", age=2, finished=now - 2, findings=[])
+    sample["tables"] = {"host": DEVICE, "version": {"name": DEVICE, "version": RELEASE}}
+    monkeypatch.setattr(rt.nexus, "view", lambda: deepcopy(sample))
+    api, viz = "/edge/api/nexus", "/edge/viz/api/snapshot"
+    assert c.get(api).status_code == c.get(viz).status_code == 401
+    c.cookies.set(rt.nexus_cookie, rt.sessions.create("viewer", 1, "viewer", "client"))
+    snapshot, visual = c.get(api).json(), c.get(viz).json()
+    results = snapshot["specialists"]
+    assert len(results) == 4 and results == visual["specialists"]
+    assert all(x["live"] and x["heartbeat_age_s"] == 7 for x in visual["risk_status"])
+    assert all(x["status"] == "warn" and x["observed_at"] == now - 7200 for x in results)
+    assert "private" not in json.dumps(visual)
+    question = "Are we really green? What about the CVEs and PSIRT?"
+    for text in (
+        rt.nexus_turn(snapshot, question, []),
+        rt.nexus_turn(snapshot, "Overall health?", []),
+        c.get("/edge/api/posture").json()["header"],
+        rt.nexus_context(snapshot, question),
+    ):
+        for piece in (
+            "7 release candidates",
+            "5 Critical",
+            "18 NVD",
+            "No exact",
+            "7 of 9",
+            "Previous result",
+        ):
+            assert piece in text
+        assert "private" not in text
+    reply = rt.nexus_turn(snapshot, question, [])
+    assert "overlap" in reply and "applicability unconfirmed" in reply
+    assert "No commands were sent" in rt.nexus_turn(snapshot, "Apply the PSIRT fix", [])
+    f["members"]["rows"][0].update(live=False, scoped=False)
+    revoked = c.get(viz).json()
+    assert revoked["specialists"][0]["status"] == "unknown"
+    assert revoked["risk_status"][0]["heartbeat_age_s"] is None
+    assert "7 release candidates" not in rt.nexus_turn(c.get(api).json(), question, [])

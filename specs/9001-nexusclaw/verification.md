@@ -156,7 +156,7 @@ On an early live run, the second leaf reported **98% CPU** in a single sample. T
 
 These versions belong to their original channel sessions. After the complete image replacement, the builder compared new versions 17 and 8 with the then-current receipts and revisions again. Version numbers alone cannot establish delivery across a restart. During handover, some polls saw a pending acknowledgement or a prior version in the dashboard cache. Those polls were excluded from delivery confirmation. The old staging label was corrected on the first agent after verifying the actual peer. Only its name and update timestamp changed.
 
-The remaining warnings are real. Both switches had no configured NTP peer and reported no policy attached in `show copp status`. The clocks were roughly 34 to 36 seconds behind the builder. The switches were close enough to compare current observations, but timestamps from independent systems need review. No NTP or control-plane policy was applied. The parent received bounded health metadata via its existing inventory. No notification, address list, raw command output or automatic remediation was sent with the notice.
+During this earlier run both switches had no configured NTP peer and showed no policy attached in `show copp status`. The clocks lagged the builder by roughly 34 to 36 seconds. The parent received bounded health metadata through its existing inventory. Later collector reads verified a selected time peer and attached control-plane policy on both switches. See [parent card scope and freshness](#parent-card-scope-and-freshness) for the separate specialist results.
 
 ### Specialist checks
 

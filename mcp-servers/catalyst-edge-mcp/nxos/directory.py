@@ -148,7 +148,7 @@ def specialist(code, device, text, now):
     valid = {
         "netbox": {"absent", "ambiguous", "matched", "incomplete", "drift"},
         "pyats": {"agrees", "review"},
-        "cve": {"partial", "verified"},
+        "cve": {"partial", "verified", "no references"},
         "psirt": {"none_published", "advisories_found"},
     }
     if obj.get("state") not in valid[code]:
@@ -178,8 +178,18 @@ def specialist(code, device, text, now):
             raise ValueError
         result.update(checks=checks, count=len(checks))
     else:
-        result["count"] = count(obj["count"])
+        if code == "cve" and obj["state"] == "no references":
+            if obj.get("records") != [] or obj.get("missing") != [] or count(obj.get("count", 0)) != 0:
+                raise ValueError
+            result["count"] = 0
+        else:
+            result["count"] = count(obj["count"])
         if code in ("cve", "psirt"):
+            if "observed" in obj:
+                at = obj["observed"]
+                if type(at) not in (int, float) or not -5 <= now - at <= 86400:
+                    raise ValueError
+                result["provider_at"] = at
             items = obj["records" if code == "cve" else "advisories"]
             pattern = r"CVE-\d{4}-\d{4,12}" if code == "cve" else r"cisco-sa-[A-Za-z0-9_-]{2,92}"
             if len(items) > min(result["count"], 100):

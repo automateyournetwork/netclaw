@@ -78,3 +78,67 @@ test('a completed remote comparison still presents each individual check state',
   assert.doesNotMatch(html, /<th>completed/);
   assert.match(view.remoteReceipt({ state: 'withdrawn' }), /withdrawn/);
 });
+
+test('the overview, handover and Viz separate connected members from their results', () => {
+  const source = (file) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
+  const dashboard = source('mcp-servers/catalyst-edge-mcp/nxos/static/fabric.js');
+  const viz = source('ui/netclaw-visual/src/viz-edge/nexus-observations.js');
+  const sample = {
+    state: 'current',
+    findings: [],
+    feeds: {},
+    finished: 200000,
+    specialists: [
+      {
+        role: 'psirt',
+        name: 'Cisco PSIRT',
+        status: 'warn',
+        detail: 'Previous result. 7 release candidates.',
+        observed_at: 190000,
+      },
+      {
+        role: 'cve',
+        name: 'NVD references',
+        status: 'unknown',
+        detail: 'No verified result.',
+        observed_at: null,
+      },
+    ],
+    risk_status: [{ name: 'psirt', scoped: true, live: true, state: 'active', heartbeat_age_s: 7 }],
+  };
+  const view = {
+    sample,
+    panel: (_key, body) => body,
+    chip: (value) => '[' + value + ']',
+    jump: () => '',
+    row: (k, v) => k + ' ' + v,
+    foot: (text) => text,
+    fmt: (x) => x,
+  };
+  vm.runInNewContext(
+    [
+      dashboard.slice(dashboard.indexOf('const esc ='), dashboard.indexOf('const pages =')),
+      dashboard.slice(
+        dashboard.indexOf('const viewFor ='),
+        dashboard.indexOf(';', dashboard.indexOf('const viewFor =')) + 1,
+      ),
+      dashboard.slice(dashboard.indexOf('function findings('), dashboard.indexOf('function sessions(')),
+      dashboard.slice(dashboard.indexOf('function resultSummary('), dashboard.indexOf('function assistant(')),
+      viz.slice(viz.indexOf('function specialistRows('), viz.indexOf('function operational(')),
+    ].join('\n'),
+    view,
+  );
+  for (const text of [view.findings(), view.specialistRows(sample).join(' ')]) {
+    assert.match(text, /7 release candidates/);
+    assert.match(text, /No verified result/);
+    assert.match(text, /overlap/);
+    assert.doesNotMatch(text, /No exceptions detected|undefined|Invalid Date/);
+  }
+  assert.match(view.findings(), /href="\/edge#security"/);
+  assert.match(view.handoverText(), /1 review · 1 unknown/);
+  assert.match(view.specialistRows(sample).join(' '), /7s ago/);
+  sample.specialists[0].detail = '<img onerror=bad>';
+  assert.doesNotMatch(view.findings(), /<img/);
+  delete sample.specialists;
+  assert.match(view.specialistRows(sample).join(' '), /unavailable/i);
+});
