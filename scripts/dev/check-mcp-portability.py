@@ -65,7 +65,7 @@ def classify(value, repo_root):
             return CLASS_EMBEDDED_ARGS
         if value.startswith(HOME_PREFIXES):
             # Inside the repo root is still machine-specific in the config file,
-            # even though normalize-mcp-cwd.py legitimately injects such a path
+            # even though install-mcp-config.py legitimately injects such a path
             # at install time for the installing user's own machine.
             return CLASS_MACHINE_SPECIFIC
         if value.startswith(SYSTEM_PREFIXES):

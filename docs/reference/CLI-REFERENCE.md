@@ -6619,20 +6619,6 @@ L260: parser.add_argument('--address-ref')
 L261: parser.add_argument('--expected-revision', type=int)
 ```
 
-## scripts/normalize-mcp-cwd.py
-
-Static source declarations; lexical flags may include delegated commands. No execution performed.
-
-Flags mentioned: `--config`, `--dry-run`, `--repo`
-
-```text
-L51: argparse.ArgumentParser()
-L52: ap.add_argument("--config", required=True)
-L53: ap.add_argument("--repo", required=True)
-L54: ap.add_argument("--dry-run", action="store_true")
-L20: Usage:
-```
-
 ## scripts/openclaw-to-hermes-mcp.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
