@@ -16,6 +16,7 @@ import time
 
 from .insights import RULES, compare, display
 from .guidance import GUIDE
+from .hud import sample as hud_sample
 
 # Stable classification, customer impact and first read. Keep evidence separate
 # from these instructions, including when displaying peer-reported conditions.
@@ -284,6 +285,7 @@ class Ledger:
         self.follow = False
         self.attempted = {}
         self.last_pair = None
+        self.hud = None
         if self.path and self.path.exists():
             if self.path.is_symlink() or self.path.stat().st_size > 256_000:
                 raise ValueError("Invalid incident record")
@@ -298,6 +300,7 @@ class Ledger:
             self.follow = raw.get("follow", False)
             self.attempted = raw.get("attempted", dict(self.seen))
             self.last_pair = raw["pair"]
+            self.hud = raw.get("hud")
 
     def persist(self):
         if not self.path:
@@ -313,6 +316,7 @@ class Ledger:
             follow=self.follow,
             attempted=self.attempted,
             pair=self.last_pair,
+            hud=self.hud,
         )
         handle, name = tempfile.mkstemp(dir=self.path.parent)
         try:
@@ -324,12 +328,14 @@ class Ledger:
         finally:
             Path(name).unlink(missing_ok=True)
 
-    def transition(self, scope, rows, at, valid=True, hold=()):
+    def transition(self, scope, rows, at, valid=True, hold=(), hud=None):
         """Open on the first defect. Two clean, distinct reads are required to resolve it."""
         with self.lock:
             if not math.isfinite(at) or at <= self.attempted.get(scope, 0):
                 return False
             self.attempted[scope] = at
+            if scope == "local":
+                self.hud = hud
             if valid:
                 self.seen[scope] = at
             changed = False
@@ -360,11 +366,7 @@ class Ledger:
                         changed = True
                     valid = False
                     continue
-                if (
-                    not old
-                    or old["phase"] in ("unknown", "recovering")
-                    or old["severity"] != row["severity"]
-                ):
+                if not old or old["phase"] in ("unknown", "recovering") or old["severity"] != row["severity"]:
                     changed = True
                 first = old["first"] if old else at
                 count = old["count"] + 1 if old else 1
@@ -533,15 +535,18 @@ class Ledger:
         )
 
 
-def read_summary(env, now):
+def read_summary(env, now, *, local_hud=False):
     if env.get("NETCLAW_NXOS_INCIDENTS") != "1":
         return None
     path = Path(env["OPENCLAW_STATE_DIR"]) / "nexus-incidents.json"
     if not path.exists():
         return None
     try:
-        state = Ledger(env["NETCLAW_NXOS_DEVICE"], path).export(now)
+        ledger = Ledger(env["NETCLAW_NXOS_DEVICE"], path)
+        state = ledger.export(now)
         if state["at"] and -5 <= now - state["at"] <= 150:
+            if local_hud:
+                state["hud"] = ledger.hud
             return state
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         pass
@@ -582,7 +587,12 @@ class Monitor:
             if r["scope"] == "local" and r["topic"] in incomplete
         }
         changed = self.ledger.transition(
-            "local", local_conditions(state), at, valid and len(state.get("findings", [])) < 80, hold=hold
+            "local",
+            local_conditions(state),
+            at,
+            valid and len(state.get("findings", [])) < 80,
+            hold=hold,
+            hud=hud_sample(state, self.ledger.device),
         )
         return state, changed
 

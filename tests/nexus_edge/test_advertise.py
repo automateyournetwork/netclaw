@@ -267,3 +267,137 @@ def test_new_sample_renews_before_ahead_receiver_expires(lab):
     assert replacement["at"] > original["at"]
     assert received(replacement, x.now[0] + 15 + 36)
     assert received(original, original["expires"] + 1) is None
+
+
+def _parent_check(lab):
+    from nxos.watch import Monitor
+
+    x = lab
+    cert, _ = certs.create_self_signed(PARENT)
+    parent = SimpleNamespace(**dict(vars(x.ch), cert_pem=cert, peer_identity=PARENT))
+    x.svc.channels[PARENT] = parent
+    pin = dict(x.row, pinned_fp=certs.key_fingerprint(cert))
+    x.svc.manager.get_peer = lambda ident: pin if ident == PARENT else x.row
+    x.env["NETCLAW_NXOS_HUD_ORIGIN"] = "https://lab.example.org:9443"
+    x.now[0] += 25
+    sample = dict(
+        state="current",
+        finished=x.now[0],
+        cards=[
+            dict(id=k, state="observed") for k in ("underlay", "isis", "bgp", "evpn", "tunnels", "segments")
+        ],
+        tables={
+            "host": "Leaf",
+            "version": {"name": "Leaf", "version": "10.6(2)", "model": "private hardware"},
+            **{
+                key: [dict(state=state, peer="private topology")]
+                for key, state in (
+                    ("ospf", "FULL"),
+                    ("isis", "Up"),
+                    ("bgp", "Established"),
+                    ("evpn", "Established"),
+                    ("nve", "Up"),
+                    ("vni", "Up"),
+                )
+            },
+        },
+        findings=[],
+    )
+    monitor = Monitor(None, SimpleNamespace(view=lambda: sample), x.journal)
+    monitor.sample(x.now[0])
+    return parent, sample, monitor
+
+
+def test_named_checks_are_parent_only_and_come_from_the_same_snapshot(lab):
+    x = lab
+    parent, sample, monitor = _parent_check(x)
+    x.now[0] += 6
+    regular = x.pub.extend(x.ch, x.build(PEER))
+    rich = x.pub.extend(parent, x.build(PARENT))
+    assert regular["nexusclaw"] == rich["nexusclaw"] == received(rich["nexusclaw"], x.now[0])
+    assert "hud" not in rich["nexusclaw"]
+    assert regular["catclaw"]["edge_url"] is None and not regular["catclaw"]["device"]
+    assert regular["catclaw"]["checks"] == [] and "Leaf" not in json.dumps(regular)
+    info = rich["catclaw"]
+    assert info["device"] == {"hostname": "Leaf", "release": "10.6(2)"}
+    assert info["name"] == "NexusClaw Leaf"
+    assert info["edge_url"] == "https://lab.example.org:9443/edge/nexus/leaf"
+    assert info["updated_at"] == sample["finished"]
+    assert len(info["checks"]) == 6
+    assert all(c["status"] == "ok" and c["ran_ago_s"] == 6 for c in info["checks"])
+    assert "private" not in json.dumps(rich) and "unpublished" not in json.dumps(rich)
+    x.grant["revoked_at"] = 1
+    assert "catclaw" not in x.pub.extend(parent, x.build(PARENT))
+    x.grant.pop("revoked_at")
+    x.now[0] += 151
+    assert "catclaw" not in x.pub.extend(parent, x.build(PARENT))
+
+
+def test_no_clean_or_untrusted_labels_from_incomplete_or_forged_hud(lab):
+    x = lab
+    parent, sample, monitor = _parent_check(x)
+    x.now[0] += 60
+    sample.update(state="partial", finished=x.now[0], errors={"ospf": "hidden details"})
+    sample["tables"]["bgp"][0]["state"] = "Active"
+    sample["tables"]["version"]["version"] = "secret hostname"
+    sample["tables"]["isis"] = []
+    sample["findings"] = [dict(card="underlay", severity="warning", title="private", detail="private")]
+    monitor.sample(x.now[0])
+    inv = x.pub.extend(parent, x.build(PARENT))
+    actual = {c["id"]: c["status"] for c in inv["catclaw"]["checks"]}
+    assert actual["bgp"] == "critical" and actual["underlay"] == "warn"
+    assert actual["isis"] == "unknown" and "ok" not in actual.values()
+    assert "release" not in inv["catclaw"]["device"]
+    assert all(p not in json.dumps(inv) for p in ("secret", "private", "hidden"))
+    x.journal.hud["states"]["isis"] = ["untrusted"]
+    x.journal.hud["states"]["private"] = "ok"
+    x.journal.persist()
+    inv = x.pub.extend(parent, x.build(PARENT))
+    assert len(inv["catclaw"]["checks"]) == 6 and "untrusted" not in json.dumps(inv)
+    x.journal.hud["at"] -= 1
+    x.journal.persist()
+    inv = x.pub.extend(parent, x.build(PARENT))
+    assert not inv["catclaw"]["device"] and not inv["catclaw"]["edge_url"]
+    assert inv["nexusclaw"]["current"] is False
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        None,
+        "",
+        "http://leaf.example",
+        "https://user:pass@leaf.example",
+        "https://leaf.example/",
+        "https://leaf.example/edge",
+        "https://leaf.example#frag",
+        "https://leaf.example?q=1",
+        "https://leaf.example:0",
+        "https://leaf.example:65536",
+        "https://leaf.example:012",
+        "https://bad..example",
+        "https://a.b\\@foo.example",
+        "https://.example",
+        "https://127.1",
+        "https://0x7f.0.0.1",
+        "https://[::1]",
+        "https://a.example\n",
+    ],
+)
+def test_hud_origin_is_explicit_and_fail_closed(lab, origin):
+    parent, _, _ = _parent_check(lab)
+    lab.env["NETCLAW_NXOS_HUD_ORIGIN"] = origin
+    inv = lab.pub.extend(parent, lab.build(PARENT))
+    assert inv["catclaw"]["edge_url"] is None and not inv["catclaw"]["device"]
+    assert not inv["catclaw"]["checks"] and inv["nexusclaw"]["schema"] == 1
+
+
+def test_hud_rejects_unsafe_aliases_and_mismatched_sample_identity(lab):
+    from nxos.hud import device_path, edge_url, sample
+
+    _, snapshot, _ = _parent_check(lab)
+    assert edge_url("https://Leaf.Example:443", "Leaf_A") == "https://leaf.example/edge/nexus/leaf_a"
+    assert edge_url("https://192.0.2.8", "Leaf") == "https://192.0.2.8/edge/nexus/leaf"
+    assert sample(snapshot, "Other") is None
+    for alias in ("../leaf", "leaf.", ".leaf", "a/leaf", "fabric.js", "icon.svg", "x" * 61):
+        assert device_path(alias) is None

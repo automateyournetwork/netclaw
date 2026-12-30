@@ -16,6 +16,7 @@ import tempfile
 import time
 
 from .watch import TOPICS, RULEBOOK, read_summary
+from .hud import fields as hud_fields
 
 TOOL = "nexus-fabric/observe"
 PHASES = ("observed", "active", "unknown", "recovering")
@@ -232,8 +233,13 @@ class Publisher:
             for r in inventory.get("mcp_servers", ())
         ):
             return inventory
-        card = read_health(self.env, self.clock())
-        if not card:
+        parent = ident == self.targets.get("parent")
+        now = self.clock()
+        try:
+            # Read the two projections from a single atomic ledger generation.
+            sample = read_summary(self.env, now, local_hud=parent)
+            card = projection(sample, now)
+        except (ValueError, KeyError, TypeError, OverflowError):
             return inventory
         compatibility = dict(
             status=card["status"],
@@ -245,6 +251,8 @@ class Publisher:
             device={},
             edge_url=None,
         )
+        if parent:
+            compatibility.update(hud_fields(self.env, card, sample.get("hud"), now))
         result = dict(inventory, nexusclaw=card, catclaw=compatibility)
         self.svc.inventory._assert_no_secrets(result)
         return result

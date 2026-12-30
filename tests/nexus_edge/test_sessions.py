@@ -73,3 +73,25 @@ def test_viz_login_target_is_fixed_and_uses_switch_session(env, monkeypatch):
     assert c.get("/?view=//elsewhere").headers["location"] == "/edge"
     assert c.post("/auth/login?view=https://elsewhere").headers["location"] == "/edge"
     assert c.post("/auth/login?view=viz", headers={"origin": "https://elsewhere"}).status_code == 403
+
+
+def test_only_the_local_hud_alias_routes_to_the_authenticated_dashboard(env, monkeypatch):
+    rt = Runtime(env)
+    c = TestClient(build_app(rt), base_url="https://example.test", follow_redirects=False)
+    alias = "/edge/nexus/leaf-a"
+    response = c.get(alias + "?next=https://elsewhere.example")
+    assert response.status_code == 303 and response.headers["location"] == "/edge"
+    assert response.headers["cache-control"] == "no-store"
+    assert c.get("/edge").headers["location"] == "/"
+    assert c.get("/edge/api/nexus").status_code == 401
+    for path in ("/edge/nexus/leaf-b", "/edge/nexus/.env", alias + "/next"):
+        assert c.get(path).status_code == 404
+    assert c.get("/edge/nexus/fabric.js").status_code == 200
+    monkeypatch.setattr(
+        rt.auth, "login", lambda *args: (rt.sessions.create("viewer", 1, "viewer", "client"), {})
+    )
+    assert c.post("/auth/login", data={"username": "viewer"}).headers["location"] == "/edge"
+    assert c.get(alias, follow_redirects=True).url.path == "/edge"
+    assert c.get("/edge").status_code == 200
+    c.get("/auth/logout")
+    assert c.get(alias, follow_redirects=True).url.path == "/"

@@ -89,6 +89,12 @@ Use **Compare switches** to check recovery. The on-box Border evaluates a fresh,
 
 The lab used 15-second agent heartbeats with a six-missed-heartbeat window. Regular and accelerated comparisons have separate minimum intervals of 900 and 75 seconds and rolling daily budgets of 96 and 24 attempts. Operator reads have their own limits. The paired reader rejects observations older than 150 seconds or more than 90 seconds apart. Short spikes between samples can go unseen. Correct clock drift before relying on cross-system timing.
 
+### Open a leaf from the parent HUD
+
+The default health inventory contains counts and bounded condition summaries. To let an operator open a switch from its parent, set `NETCLAW_NXOS_HUD_ORIGIN=https://leaf-a.example.org:9443` in that switch's private `peer.env`. Use a trusted HTTPS origin reachable from the operator's browser. Omit paths, credentials, query strings and fragments. A second leaf can use a different port. The example leaf opens at `/edge/nexus/leaf-a` and still requires its own switch session.
+
+With this setting, the pinned parent can see the configured switch name, the observed NX-OS release when recognized, and checks for OSPF, IS-IS, IPv4 BGP, EVPN, VXLAN tunnel peers and VXLAN segments. Each uses the same sample as the health report. Unknown means the sample could not establish the state. Open the corresponding local card for the affected endpoints. The six checks omit row text, addresses, counts of individual peers and interface names. Other recipients retain their existing scope.
+
 ## Install in a private lab
 
 These steps cover the application kit. The network operator supplies the NX-OS image and license, Docker support, working fabric, approved management services, trust anchors and private network attachment. The kit does not configure forwarding, create switch users, enable features or publish ports.

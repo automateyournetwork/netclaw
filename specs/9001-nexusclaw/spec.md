@@ -113,6 +113,7 @@ The owner requires live evidence from each installed leaf. A passing test, a vis
 - **FR-18** Allow only an explicitly scoped packet source. Limit traffic, capture duration, size and access. Exclude management, payload content, arbitrary filters, interface selection outside the installation allowlist and raw command input. Keep export local and session protected.
 - **FR-19** Discover the paired leaf's remote specialists and the parent's Jev capabilities through authenticated NCFED. Use existing grants only. A signed-in operator can send an explicit bounded read or advisory request, see its destination and receipt, and retrieve only their own answer. An advice response cannot cause a device change.
 - **FR-20** Recover the private connection without changing trust, privileges or routing. Verify both dashboards, authenticated event delivery, current evidence, four specialists per switch and parent acceptance independently after deployment.
+- **FR-21** Let an operator opt in to a named HTTPS dashboard link, switch name, known release and six local protocol checks for the existing pinned parent. Bind every check to the inventory observation time. Empty or incomplete evidence cannot assert a pass. Keep the leaf-to-leaf projection unchanged. The link leads only to this switch's normal authenticated dashboard. Show different leaf identities, counts, observation freshness and check results in the parent HUD. Verify the published data and the rendered links separately.
 
 ## Assumptions
 

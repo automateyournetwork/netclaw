@@ -73,6 +73,11 @@ Each checked item requires a recorded observation or passing test. Live, fixture
 
 The [December 30 qualification](verification.md) records what ran live and what remains platform-dependent. The [per-card comparison](card-parity.md) names two unavailable workflows. Completing the inventory does not imply exact parity.
 
+## Parent dashboard integration
+
+- [x] T037 Bind topic-level check results and the device link to one local snapshot and the existing pinned parent. Test read revocation, incomplete samples, old evidence, path rejection and session isolation.
+- [ ] T038 Verify the two on-box publications against the parent inventory and open both authenticated device links. Record separate results for the HUD model, browser and deployed Gateway.
+
 ## Dependencies and parallel opportunities
 
 Setup precedes fixtures and eligibility gates. US1 provides evidence for US2 and US3. US2 and US3 converge on the release package. US4 requires fresh live evidence before finalizing claims. T003 and T004 are independent. The US1 parser fixtures can proceed with layout design, US2 delivery denials with ledger tests, US3 change tests with member qualification, and US4 editorial drafting with kit checks. Only one controlled session may address a lab console at once. Run final browser checks against the exact release assets.

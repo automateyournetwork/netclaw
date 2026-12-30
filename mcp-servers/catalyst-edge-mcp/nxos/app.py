@@ -25,6 +25,7 @@ from .directory import TARGETS, TICKET
 from .fabric import CARDS, PLATFORM
 from .federation import ROLES, Federation
 from .ingress import EventIngress
+from .hud import device_path
 from .management import Management
 from .operations import container_usage, visualization
 from .traffic import Traffic, flow_feeds, project
@@ -168,6 +169,10 @@ def build_nexus(rt, sess, login, logout, token):
 
     async def asset(req):
         name = req.path_params["name"]
+        if PLATFORM == "nxos" and "/edge/nexus/" + name == device_path(rt.nexus.identity):
+            # Only the configured switch alias can redirect, and its destination
+            # is the same local dashboard with the usual switch sign-in.
+            return RedirectResponse("/edge", 303, headers=HEADERS)
         if name not in (
             "fabric.css",
             "fabric.js",
