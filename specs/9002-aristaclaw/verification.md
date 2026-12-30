@@ -28,6 +28,8 @@ One OSPF, BFD, iBGP EVPN and VXLAN link between them. The application ran on one
 | Agent, with a stand-in for the model: tools offered | 8: seven reads and `session_status` (A9) |
 | Agent, same: shell, file read and write, web, schedule, change proposal, sub-agent | all 7 refused (A9) |
 | AI key search on the switch, with a made-up key | only in RAM and in the agent's container (A8) |
+| Agent with a real model (`claude-sonnet-5-5`), 10 questions compared with the switch | 9 right; one wrongly said the AI key is kept off the switch. Its instructions now say where the key is |
+| Tool calls behind those answers | the model made its own reads for all 9 questions about the switch or itself; none for the request to show secrets |
 | Anthropic with the made-up key | refused with HTTP 401, as expected |
 | Dashboard and local chat in Chrome | PASS |
 
@@ -36,8 +38,11 @@ sign-in, permission and one create and delete change were repeated. The browser 
 
 ## Not tested
 
-Physical switches, other EOS releases, MLAG, IS-IS in use, scale, production mode, SNMPv3, federation, and answers from a real model.
+Physical switches, other EOS releases, MLAG, IS-IS in use, scale, production mode, SNMPv3, and federation.
 A brief "CPU over 90%" finding appeared a few minutes after the reload and cleared by itself.
 
 Agent image scan: 2 CRITICAL and 52 HIGH in OpenClaw 2026.7.1-2's own packages (the version NetClaw pins), plus the 53 HIGH in Debian. The
 CRITICAL ones are `cross-spawn` (Windows only) and `proxy-addr` (needs a trusted-proxy setting this gateway does not use).
+
+Agent memory: about 300 MB idle. Each new chat adds a helper of about 100 MB that ends a minute or two after its last use. Ten chats in one minute
+reached 986 MB of the 1200 MB limit.
