@@ -11,6 +11,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import signal
 import ssl
 
 from bgp.federation.internal_security import dial_options
@@ -133,28 +134,52 @@ async def run():
         raise ValueError
     env["N2N_BASE_DIR"] = str(rt.base)
     db = FederationManager(base_dir=str(rt.base))
-    agent = Member(
-        local_as=int(env["NETCLAW_LOCAL_AS"]),
-        router_id=env["NETCLAW_ROUTER_ID"],
-        display_name=identity,
-        manager=db,
-    )
-    agent.profile, agent.device, agent.directory = member, device, directory
-    enrollment = agent.risk.protected_enrollment() or {}
-    if (
-        agent.risk.role() != "member"
-        or agent.risk.self_member_id() != identity
-        or not agent.risk.risk_anchor()
-        or enrollment.get("installation_id") != rt.installation
-        or enrollment.get("member_id") != identity
-        or agent.member_scope != {specialty}
-        or agent.protected_enabled
-    ):
-        raise ValueError("Expected one pre-enrolled, scoped member")
-    await agent.start_runtime()
+    try:
+        agent = Member(
+            local_as=int(env["NETCLAW_LOCAL_AS"]),
+            router_id=env["NETCLAW_ROUTER_ID"],
+            display_name=identity,
+            manager=db,
+        )
+        agent.profile, agent.device, agent.directory = member, device, directory
+        enrollment = agent.risk.protected_enrollment() or {}
+        if (
+            agent.risk.role() != "member"
+            or agent.risk.self_member_id() != identity
+            or not agent.risk.risk_anchor()
+            or enrollment.get("installation_id") != rt.installation
+            or enrollment.get("member_id") != identity
+            or agent.member_scope != {specialty}
+            or agent.protected_enabled
+        ):
+            raise ValueError("Expected one pre-enrolled, scoped member")
+        await agent.start_runtime()
+        try:
+            await serve(agent, identity)
+        finally:
+            await agent.stop_runtime()
+    finally:
+        db.close()
+
+
+async def serve(agent, identity):
+    """Python is PID 1 in this role. Docker stop must also interrupt a pending dial."""
+    loop = asyncio.get_running_loop()
+    task = asyncio.current_task()
+    stopping = False
+
+    def stop():
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            task.cancel()
+
+    signals = (signal.SIGTERM, signal.SIGINT)
+    for sig in signals:
+        loop.add_signal_handler(sig, stop)
     delay = 2
     try:
-        while True:
+        while not stopping:
             channel = agent.border_channel
             if channel is None or getattr(channel, "_closed", True):
                 try:
@@ -166,9 +191,18 @@ async def run():
                     print(identity, "disconnected", type(exc).__name__, flush=True)
                     delay = min(60, delay * 2)
             await asyncio.sleep(delay)
+    except asyncio.CancelledError:
+        if not stopping:
+            raise
     finally:
-        await agent.stop_runtime()
-        db.close()
+        stopping = True
+        try:
+            channel = agent.border_channel
+            if channel is not None and not channel._closed:
+                await channel.close()
+        finally:
+            for sig in signals:
+                loop.remove_signal_handler(sig)
 
 
 if __name__ == "__main__":

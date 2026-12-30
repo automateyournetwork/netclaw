@@ -64,3 +64,7 @@ The profile is externally deployed, as is Spec 9000. It does not add an always-o
 ## Complexity tracking
 
 The second image shares one implementation across the border and all four specialist roles. Existing private HTTPS and service dependencies remain explicit. No new application database, long-running test process or separate receiver is introduced.
+
+## Qualification follow-up · member shutdown
+
+Both virtual hosts retained a former member with exit code 137 and no OOM indication. On an isolated copy of the qualified image, the ordinary Docker stop also exceeded its eight-second deadline. Interrupting the same member allowed its Python cleanup to complete. For the existing rolling-upgrade goal, exercise normal stop as a first-class lifecycle path. Interrupt only the connection loop, close the channel and runtime and always release the database. Verify all four roles in a network-isolated namespace, including a failed connection, re-enrollment protection and restart with the same identity. Keep qualification inputs out of the product.
