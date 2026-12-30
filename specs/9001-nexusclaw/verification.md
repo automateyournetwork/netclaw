@@ -31,7 +31,7 @@ The builder inspected both virtual Nexus 9300v switches with NX-OS 10.6(2)F, one
 
 ### Package and replacement
 
-The reviewed application source was `ba70cbcfc212e697b27a5faa29b0b811075ee913`. The two image IDs below identify the actual builds. Rebuilding later can resolve newer base images or dependencies, so inspect the resulting manifest again.
+The first complete deployment used `ba70cbcfc212e697b27a5faa29b0b811075ee913`. The two image IDs below identify that deployment. The member-only update is recorded separately below. Rebuilding later can resolve newer base images or dependencies, so inspect the resulting manifest again.
 
 | Artifact | Result |
 |---|---|
@@ -43,6 +43,22 @@ The reviewed application source was `ba70cbcfc212e697b27a5faa29b0b811075ee913`. 
 | Runtime | An early clean installation exposed non-traversable application directories. Fixed image modes and checked effective layers. The initial upgrade also exposed missing CoPP evidence and a transiently expired remote report with clock skew. The final publisher renews newer observations earlier. It preserves both the source timestamp and the 150-second expiry. |
 
 The virtual switches use a volatile Docker data root. A switch reload, unattended restart, physical hardware and production hardening remain unqualified. Private access still requires the laboratory HTTPS and management transport. The collector and the on-switch programs do not need a hosted model for local answers.
+
+### Specialist stop and restart
+
+An inspection of both retained pyATS containers showed exit code 137 without an out-of-memory flag. On a network-isolated copy of the first deployed image, normal stop forced termination after 8.11 seconds. A control using SIGINT on the same build exited in 0.08 seconds with the expected interrupt code 130. The Python member was PID 1 and had no SIGTERM handler. The fix interrupts both a running dial and a retry wait, closes the member channel and runtime and releases the database. A repeated stop cannot cancel that cleanup.
+
+The corrected member source was `88ef301bf9a081eaabf65f9242e99659bb8c2ed8`. Exactly one of the 358 staged inputs changed between the two application builds, `deploy/catalyst-edge/nexus/member.py`. The new kit passed inspection and all nine builder checksums. Its Edge image `sha256:eb8c8d7766a011e9e684d3f52b892f64bc69e217ac413ca698e26128abcdf2ac` had all 14 filesystem layers identical to the running Edge. Its peer image `sha256:5ba243a5319354b8b93256f8ca46e84548f58e4036d1ee0e3082b0bdad925a98` shared the first 13 layers with the existing peer.
+
+| Environment | Observed result |
+|---|---|
+| Isolated process tests | Seven regression cases passed for connected, connecting, disconnected and unrelated cancellation, including repeated signals. |
+| Isolated image with no Border | Four normal stops returned zero in 0.13–0.15 seconds. All four databases passed integrity checks. |
+| Isolated complete deployment | All four members connected to the Border, stopped normally, reconnected on restart and stopped again. All eight stops returned zero in 0.076–0.136 seconds. All 28 member key, certificate and installation files were unchanged. Existing enrollment could not be overwritten. |
+| First and second leaf in sequence | Verified the four-file member package and trusted manifest per switch. Preflight required 313 MiB. Free Docker space was 582 and 596 MiB respectively. Rolled one role at a time with the old container stopped before copying its state. Used the old worker's tested SIGINT path. Preserved old containers and their original private mounts. |
+| Current installation | All eight specialist containers use the corrected image. The two running dashboards and two running Borders retained their original IDs, processes and images from the first deployment. No new forwarding or management configuration. Both per-switch identity digests matched the baseline. All eight role databases passed read-only integrity checks. All eight roles returned fresh task IDs under the same authorities. Both new parent receipts matched. |
+
+The twelve normal stop measurements were on the isolated builder. The switches exercised role replacement, reconnection and fresh task execution. The builder also stopped all temporary agent copies, including the final isolated fixture. The existing Gateway and the private transport stayed running.
 
 ### Transport and identity
 
@@ -99,12 +115,12 @@ The final build passed three separate sets of checks. These groups have differen
 | Group | Result | What was measured |
 |---|---|---|
 | Network | **100 of 100** | Forty reciprocal observations compared through Itential, plus sixty distinct assertions against direct host, IOS and Nexus output. The parallel run issued 141 reads and probes across five nodes, including supporting observations. |
-| Local answers | **100 of 100** | Fifty questions per live leaf over 289.1 seconds. Forty answers included the paired observation, both values, operational meaning and next check. Sixty identified the local forwarding evidence and limits of that evidence. |
+| Local answers | **100 of 100** | Fifty questions per live leaf over 290.2 seconds. Forty answers included the paired observation, both values, operational meaning and next check. Sixty identified the local forwarding evidence and limits of that evidence. |
 | Isolated fault and uncertainty checks | **100 of 100** | Eighty directional faults and twenty missing, malformed, stale or conflicting evidence cases. Each used a fresh copy. No fault was injected into the live fabric. |
 
 The 60 direct checks covered 12 directional HTTP identity reads, 12 ICMP payload checks, 12 host next-hop decisions, four first hops, four neighbor caches, four host-to-campus pings, four IOS-sourced return pings, two VTEP probes with DF, two IS-IS paths, two selected eBGP paths and two IOS return ECMP checks. A 1,472-byte payload test permitted fragmentation. The 1,550-byte DF checks exercised a chosen path. An installed route does not measure traffic distribution.
 
-The final observations were 38.3 seconds apart. The complete evidence window was 81.9 seconds. An authenticated Gateway request to each distinct identity took 2.29 seconds for the pair. The grader rejected absent sources, mismatched identities and invalid time windows. It checked HTTP identity and actual ICMP responder, then required the relevant paired dependencies to agree. The chat client sent questions without a test identifier, expected answer or probe output. It checked the installation ID, local provenance and required values. For example, an HTTP question had to identify the bindings and segment and acknowledge that no request had been sent. Only the separate HTTP client could confirm the serving identity.
+The original passing run had 38.3 seconds of skew and an 81.9-second window. After the member rollout, the two observations were 23.4 seconds apart in a 79.0-second evidence window. An authenticated Gateway request to each distinct identity took 2.31 seconds for the pair. Two earlier attempts returned 40 aligned checks but the oldest sample was 90.49 and 105.74 seconds old respectively. Both were excluded by the 90-second qualification limit and preserved privately. The grader rejected absent sources, mismatched identities and invalid time windows. It checked HTTP identity and actual ICMP responder, then required the relevant paired dependencies to agree. The chat client sent questions without a test identifier, expected answer or probe output. It checked the installation ID, local provenance and required values. For example, an HTTP question had to identify the bindings and segment and acknowledge that no request had been sent. Only the separate HTTP client could confirm the serving identity.
 
 [The evidence grader](../../tests/nexus_edge/evidence.py) and [ordinary language checks](../../tests/nexus_edge/questions.py) live under tests. The source allowlist and image audits exclude builder data. An authenticated request for the former exercise route returned 404 on each switch. Neither dashboard contained exercise commands, data or links.
 
@@ -114,18 +130,18 @@ IPv6 BGP, LACP, HSRP, VRRP, BFD and PIM were excluded from paired totals. There 
 
 ## Release checks
 
-The standalone Nexus contracts passed in the clean environment prepared by `scripts/dev/run-contract-tests.py --suite nexus_edge --prepare`. The direct Nexus run passed 172 tests. That count is included in the combined run below.
+The standalone Nexus contracts passed in the clean environment prepared by `scripts/dev/run-contract-tests.py --suite nexus_edge --prepare`. The final direct Nexus run passed 179 tests. That count is included in the combined run below.
 
 | Check | Result |
 |---|---|
-| Catalyst and Nexus together | 1,847 passed and seven environment-dependent Catalyst cases skipped. All seven subsequently passed in the environments described below. |
+| Catalyst and Nexus together | 1,860 passed together after the member fix. The single skip requires ncclient to be absent. It passed separately without that library. |
 | Federation | 60 passed across inventory, HUD inventory, authenticated channel baselines, TLS, dead-peer dampening and authorization. |
 | Visualization | 78 JavaScript tests passed. The browser checks above used the installed assets on both switches. |
 | Package | 18 kit checks passed after a documentation addition exercised the file allowlist. The added backend README stays outside the image. All 358 staged input files matched the tested build by content and mode. |
 | Release | Seven preparation tests passed. The release metadata check accepted 2.2.8. Catalog generation, metadata and coverage passed for 131 components and 276 skills. Ruff F and E9 checks passed on the changed Nexus Python paths and shared chat adapter. |
 | Editorial review | The operator guide, project README and release notes link to this evidence. In a private copy of the website the draft was excluded from content generation. A preview with only the copy enabled passed build, link, SEO, schema and Astro checks. Chrome verified the article at 1,510 and 390 CSS pixels. The LinkedIn and short drafts remain outside the product repository. |
 
-The seven follow-up cases covered the form with jsdom, the VS Code profile with the extension build dependencies, the public-chat guard with the memory module on its import path, the lean pyATS 26.11 fake-device run, the missing-client branch in a separate environment without ncclient and two Catalyst checks against the existing locally extended NVD checkout. Those two checks refer to a local integration outside a clean source checkout. The Nexus CVE member uses the separately tested provider and the Cisco references. These reruns do not add duplicate passes to the combined count.
+The original run passed 1,847 tests and skipped seven Catalyst cases. The subsequent runs covered the form with jsdom, the VS Code profile with the extension build dependencies, the public-chat guard with the memory module on its import path, the lean pyATS 26.11 fake-device run, the missing-client branch in a separate environment without ncclient and two Catalyst checks against the existing locally extended NVD checkout. Those two checks refer to a local integration outside a clean source checkout. The Nexus CVE member uses the separately tested provider and the Cisco references. These reruns do not add duplicate passes to the combined count.
 
 The website review used the separate local Network Quest public tree for the website's existing mounted links. The initial preview without that input reported missing game assets. The completed link check found zero unexpected broken internal links. Neither the website nor the social posts were published.
 
@@ -140,3 +156,17 @@ The website review used the separate local Network Quest public tree for the web
 | SC-5 · Feeds and change control | Seven source checks per leaf, earlier restored loopback and current change regression tests | Operator NETCONF and RESTCONF are on demand. The loopback test was limited to one leaf. |
 | SC-6 · Delivery boundary | Source and image inspection, authenticated absence of the old route, shared regression suites and rolling deployment | Physical hardware and a boot cycle remain untested |
 | SC-7 · Documentation | Project README, NexusClaw guide, release notes, article, LinkedIn and short post drafts | Publication is separate from review |
+
+## Pull request checks
+
+[PR #595](https://github.com/automateyournetwork/netclaw/pull/595) targets `main`. The first GitHub run for `1c2954dc` passed 64 of 69 checks, including both Edge suites, release metadata and the declaration checks. The builder compared each of the 15 failed test names with [the merged 2.2.7 PR](https://github.com/automateyournetwork/netclaw/pull/594). All 15 also failed there. The comparison establishes the baseline only. These are still failing checks.
+
+| GitHub job | Existing failure in the first run |
+|---|---|
+| [FastMCP](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090454) | Two temporary checkout cases lacked `scripts/install-source.py`. |
+| [Convergence reads](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090471) | The member fixture expected an Ollama setting. |
+| [Setup installer](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090853) | Four interpreter-selection fixtures found Python 3.14 on the runner. |
+| [Unit](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090918) | Five cases concerned a sandbox device key, registry count, generated environment, PSIRT environment declaration and the memory audit fixture. |
+| [N2N](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090806) | Two HA service fixtures lacked a host login policy. The standalone HA member closure had 232 files against a 200-file budget. |
+
+No unrelated checks were skipped, muted or reclassified to pass this PR. Inspect the [current checks](https://github.com/automateyournetwork/netclaw/pull/595/checks) for the latest head.

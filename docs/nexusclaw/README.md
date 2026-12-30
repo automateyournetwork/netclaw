@@ -260,6 +260,8 @@ The [resource planner](../../mcp-servers/catalyst-edge-mcp/nxos/resources.py) su
 
 ### Upgrade or roll back one leaf
 
+During a maintenance window, check each stopped container's exit code and database integrity before copying state. The first 2.2.8 lab build ran the Python specialist as PID 1 and could time out on Docker's normal stop signal. The corrected member handles both SIGTERM and SIGINT. For the earlier build only, Docker API 1.42 in the lab supported `docker stop --signal SIGINT -t 35 nexus-pyats`. That intentional interrupt returned 130. Use the verified name of the selected role, verify it has stopped and review its state. An unexpected exit or code 137 requires investigation. The updated member returned zero on ordinary stop.
+
 - Capture identity fingerprints, role grants, verified image IDs, service status, configuration hashes, incident receipts, current routing and a host probe. Resolve any pending change. Keep the last trusted version and its private, consistent backups available.
 - Stop the members and Border before replacing the network namespace. Quiesce Edge while taking a consistent copy of its state. Retain the prior containers stopped and preserve `data/`, `peer/`, `members/` and collector settings together. Never run duplicate agents with the same identity.
 - Run preflight, verify the new archives, start the new Edge privately and verify HTTPS before switching the private attachment. Start the Border and members, confirm the same identity pins, then repeat the baseline. Check that the other leaf and parent have current receipts before moving to the second switch.

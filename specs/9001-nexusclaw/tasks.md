@@ -58,8 +58,8 @@ Each checked item requires a recorded observation or passing test. Live, fixture
 ## Phase 7 · Cross-cutting qualification
 
 - [x] T028 Run the affected Python, federation, JS, packaging, browser and regression checks. Record measured limits and CI in `specs/9001-nexusclaw/verification.md`.
-- [ ] T028a Verify clean shutdown of the four machine-only roles on normal Docker stop, during reconnect and with a live Border. Recheck identities, databases and member access after restart.
-- [ ] T029 Reconcile the capability inventory and artifact checklist, verify Git hygiene, commit, push the authorized branch and open a review PR. Preserve the GAIT log and `memory/` notes.
+- [x] T028a Verify clean shutdown of the four machine-only roles on normal Docker stop, during reconnect and with a live Border. Recheck identities, databases and member access after restart.
+- [x] T029 Reconcile the capability inventory and artifact checklist, verify Git hygiene, commit, push the authorized branch and open a review PR. Preserve the GAIT log and `memory/` notes.
 
 ## Dependencies and parallel opportunities
 
