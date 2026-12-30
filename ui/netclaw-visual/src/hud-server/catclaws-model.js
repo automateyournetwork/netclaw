@@ -6,6 +6,7 @@ const STATUSES = new Set(['green', 'yellow', 'red']);
 const CHECK = new Set(['ok', 'warn', 'critical', 'unknown']);
 const text = (v, n = 160) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const bounded = (v, low, high) => num(v) != null && v >= low && v <= high ? v : null;
 
 export function slugify(name) {
   return String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -45,11 +46,20 @@ export function projectCard(peer, now = Date.now()) {
   let name = text(raw.name, 60) || text(peer.identity, 60) || 'catclaw';
   if (nexus && /^nexusclaw$/i.test(name) && text(peer.display_name, 60)) name = text(peer.display_name, 60);
   const g = raw.gauges && typeof raw.gauges === 'object' ? raw.gauges : {};
+  // CatClaw stores each check's age when it compiles the report. Include
+  // time spent in inventory so old checks never look as if they just ran.
+  const checkAge = c => {
+    if (ageS == null) return null;
+    if (nexus) return bounded(c.observed_at, at - 86400, at + 5) == null
+      ? ageS : Math.max(0, Math.round(now / 1000 - c.observed_at));
+    const offset = bounded(c.ran_ago_s, 0, 365 * 86400);
+    return offset == null ? null : Math.round(offset + ageS);
+  };
   return {
     name, identity: text(peer.identity, 80), status: raw.status, reason: text(raw.reason, 320),
     checks: (Array.isArray(raw.checks) ? raw.checks : []).slice(0, 40).filter(c => c && CHECK.has(c.status)).map(c => ({
-      id: text(c.id, 60), status: c.status, headline: text(c.headline, 120), evidence: text(c.evidence), ran_ago_s: nexus ? ageS : num(c.ran_ago_s) })),
-    gauges: { cpu_pct: num(g.cpu_pct), mem_pct: num(g.mem_pct), temp_c: num(g.temp_c) },
+      id: text(c.id, 60), status: c.status, headline: text(c.headline, 120), evidence: text(c.evidence), ran_ago_s: checkAge(c) })),
+    gauges: { cpu_pct: bounded(g.cpu_pct, 0, 100), mem_pct: bounded(g.mem_pct, 0, 100), temp_c: bounded(g.temp_c, -100, 250) },
     updated_at: at, age_s: ageS, stale,
     stale_reason: channelDown ? `channel ${text(channel, 20)}` : expired ? 'Nexus observation expired or invalid'
       : old ? 'last update over 5 minutes ago' : stale ? 'inventory marked stale' : null,

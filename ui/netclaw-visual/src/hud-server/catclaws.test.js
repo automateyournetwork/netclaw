@@ -28,6 +28,7 @@ test('slugify is URL-safe and bounded', () => {
 test('card: colour, reason, checks, gauges and freshness', () => {
   const c = projectCard(peer(), NOW);
   assert.equal(c.status, 'yellow'); assert.equal(c.stale, false); assert.equal(c.age_s, 30);
+  assert.equal(c.checks[0].ran_ago_s, 60);
   assert.equal(c.checks[0].evidence, 'advisory'); assert.deepEqual(c.gauges, { cpu_pct: 4, mem_pct: 40.5, temp_c: 41 });
   assert.equal(c.edge_url, 'https://claw.example.com:8443/edge');
 });
@@ -157,6 +158,11 @@ test('the HTTP adapter carries the Nexus display name, observation age and safe 
   assert.equal(card.device.release, '10.6(2)');
   assert.equal(card.checks[0].ran_ago_s, card.age_s);
   assert.ok(card.age_s >= 30);
+  entry.inventory.inventory.catclaw.gauges = { cpu_pct: 0, mem_pct: 48.2, temp_c: 850 };
+  entry.inventory.inventory.catclaw.checks[0].observed_at = at - 10;
+  const detailed = JSON.parse((await get('/api/catclaws')).body).cards[0];
+  assert.deepEqual(detailed.gauges, { cpu_pct: 0, mem_pct: 48.2, temp_c: null });
+  assert.equal(detailed.checks[0].ran_ago_s, detailed.age_s + 10);
   const forward = await get('/api/cc/local-nexus-a/open?url=https://elsewhere.test');
   assert.deepEqual([forward.status, forward.location], [302, url]);
   entry.inventory.stale = true;

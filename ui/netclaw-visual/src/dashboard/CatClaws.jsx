@@ -16,16 +16,21 @@ export function CatClawCard({ card, focused }) {
       <span className={`cc-light cc-light-${card.status}`} role="status"><i aria-hidden="true"/>{WORD[card.status]}</span>
     </header>
     <p className="cc-reason">{card.reason || 'No reason was reported.'}</p>
-    {card.nexus
-      ? <div className="cc-gauges" aria-label="NexusClaw condition counts">{gauge('Open', card.nexus.open, '')}{gauge('Uncertain', card.nexus.uncertain, '')}{gauge('Observation', card.stale ? 'stale' : card.nexus.current ? 'current' : 'incomplete', '')}</div>
-      : <div className="cc-gauges">{gauge('CPU', card.gauges.cpu_pct, '%')}{gauge('Memory', card.gauges.mem_pct, '%')}{gauge('Temp', card.gauges.temp_c, ' °C')}</div>}
+    {(!card.nexus || Object.values(card.gauges).some(Number.isFinite)) && <div className="cc-gauges" aria-label="Switch resources">
+      {gauge('CPU', card.gauges.cpu_pct, '%')}{gauge('Memory', card.gauges.mem_pct, '%')}
+      {card.nexus && card.gauges.temp_c == null ? gauge('Temp', 'No reading', '') : gauge('Temp', card.gauges.temp_c, ' °C')}
+    </div>}
+    {card.nexus && <div className="cc-gauges" aria-label="NexusClaw condition counts">
+      {gauge('Open', card.nexus.open, '')}{gauge('Uncertain', card.nexus.uncertain, '')}
+      {gauge('Observation', card.stale ? 'stale' : card.nexus.current ? 'current' : 'incomplete', '')}
+    </div>}
     {card.nexus && card.checks.length === 0 && <p className="cc-note"><small>This switch shared condition counts only.</small></p>}
     {card.checks.length > 0 && <details open={card.status !== 'green'}><summary>{card.checks.length} checks</summary>
       <ul className="cc-checks">{card.checks.map(c => <li key={c.id} className={`cc-check cc-check-${c.status}`}>
         <span className="cc-check-state">{CHECK_WORD[c.status]}</span><span><strong>{c.headline}</strong>{c.evidence && <em> — {c.evidence}</em>}{c.ran_ago_s != null && <small> · {ago(c.ran_ago_s)}</small>}</span></li>)}</ul></details>}
     <footer>
       <span className="cc-updated">{card.stale ? <><b>Stale</b> ({card.stale_reason}) · </> : null}Updated {ago(card.age_s)}</span>
-      {href ? <a className="cc-open" href={href} target="_blank" rel="noopener noreferrer">Open this claw ↗<small>{card.nexus ? 'private network' : 'needs VPN'}</small></a>
+      {href ? <a className="cc-open" href={href} target="_blank" rel="noopener noreferrer">Open {card.nexus ? card.name : 'this claw'} ↗<small>{card.nexus ? 'private network' : 'needs VPN'}</small></a>
         : <span className="cc-open cc-open-off" title="This claw did not advertise a link">{card.nexus ? 'No link advertised by this NexusClaw' : 'No link advertised'}</span>}
     </footer>
   </article>;
