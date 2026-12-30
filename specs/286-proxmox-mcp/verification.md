@@ -113,3 +113,7 @@ and is covered offline.
 - HA change sets were not exercised live.
 - Live tests ran only on VM 637 with Hermes. OpenClaw was covered by the offline contracts and registration tests.
 - Platform: Linux x86_64 only (WSL2 included). Upstream has no macOS or arm64 build.
+
+## Labs profile (#596)
+
+The maintainer agreed to add Proxmox to the Labs profile (FR-001). Labs and Full now list it. On a host that cannot run it, every setup front end leaves it out of the profile and names it.

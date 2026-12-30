@@ -18,9 +18,10 @@ class CatalogEntryTest(unittest.TestCase):
         self.assertEqual(ENTRY["installer"]["mode"], "scoped")
         self.assertEqual(ENTRY["installer"]["effects"], ["runtime-home", "download"])
 
-    def test_only_the_full_profile_lists_it(self):
+    def test_only_the_labs_and_full_profiles_list_it(self):
+        # FR-001: the maintainer agreed to add Proxmox to Labs (#596).
         members = [p["id"] for p in CATALOG["profiles"] if "proxmox" in p["components"]]
-        self.assertEqual(members, ["full"])
+        self.assertEqual(members, ["labs", "full"])
 
     def test_effects_adapter_and_plan_route(self):
         effects = json.loads((ROOT / "config" / "components" / "effects.json").read_text())["components"]
