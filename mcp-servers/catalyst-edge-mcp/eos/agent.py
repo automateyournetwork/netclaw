@@ -51,6 +51,8 @@ def config(model, base_url=""):
         entry["baseUrl"] = base_url
     reads = {
         "command": "python3",
+        # Without this, OpenClaw allows 1.5 s to list the tools. On a busy switch that is too short, and the turn runs with no tools.
+        "requestTimeoutMs": 30_000,
         "args": [str(CODE / "server.py")],
         "env": {
             "NETCLAW_EDGE_PLATFORM": "eos",

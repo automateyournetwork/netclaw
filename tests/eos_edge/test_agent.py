@@ -56,3 +56,8 @@ def test_the_key_is_hidden_encrypted_and_never_an_argument():
     assert "stty -echo" in typed and all("printf" in u or u.startswith('[[ "$key"') for u in uses)
     assert all("| crypt -e" in u or "| ip netns" in u or u.startswith("[[") for u in uses)
     assert "anthropic-key" not in script.split("\n  app)\n")[1].split("\n  agent)\n")[0]
+
+
+def test_a_busy_switch_has_time_to_start_the_reads():
+    server = agent.config("anthropic/claude-sonnet-5-5")["mcp"]["servers"]["eos-edge"]
+    assert server["requestTimeoutMs"] >= 20_000
