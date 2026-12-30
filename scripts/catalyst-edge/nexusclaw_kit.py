@@ -123,6 +123,10 @@ def stage(commit, dest, cwd=ROOT):
         fields, name = item.split(b"\t", 1)
         mode, kind, oid = fields.split()
         path = name.decode("utf-8")
+        # The operator guide sits beside the MCP implementation. Keep it out
+        # of the runtime tree and still reject links, extra docs and fixtures.
+        if path == EDGE + "/README.md" and kind == b"blob" and mode == b"100644":
+            continue
         if not allowed(path) or kind != b"blob" or mode not in (b"100755", b"100644"):
             raise ValueError("Unexpected source entry " + path)
         objects.append((path, mode, oid))

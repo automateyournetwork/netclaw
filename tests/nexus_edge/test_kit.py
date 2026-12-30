@@ -54,6 +54,7 @@ def test_reviewed_blobs_only(tmp_path):
         src = repo / name
         src.parent.mkdir(parents=True, exist_ok=True)
         src.write_text("2.2.8" if name == "VERSION" else "approved")
+    (repo / kit.EDGE / "README.md").write_text("Operator guide")
     git("add", ".")
     git("commit", "-qm", "review")
     commit = git("rev-parse", "HEAD").strip().decode()
@@ -63,6 +64,7 @@ def test_reviewed_blobs_only(tmp_path):
     assert kit.stage(commit, dest, repo) == "2.2.8"
     assert not (dest / kit.NEXUS / ".env").exists()
     assert not list(dest.rglob(".git"))
+    assert not (dest / kit.EDGE / "README.md").exists()
     assert (dest / kit.NEXUS).stat().st_mode & 0o005 == 0o005
     with pytest.raises(ValueError):
         kit.stage("HEAD", dest, repo)
