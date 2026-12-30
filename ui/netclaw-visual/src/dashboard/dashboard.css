@@ -157,11 +157,15 @@
 .cc-check{display:grid;grid-template-columns:70px 1fr;gap:10px;font-size:.9rem;overflow-wrap:anywhere}.cc-check em{color:var(--muted);font-style:normal}.cc-check small{color:var(--muted)}
 .cc-check-state{font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em}
 .cc-check-ok .cc-check-state{color:#3ecf8e}.cc-check-warn .cc-check-state{color:#f2b84b}.cc-check-critical .cc-check-state{color:#ff5d5d}.cc-check-unknown .cc-check-state{color:var(--muted)}
-.cc-card footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
+.cc-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px}
+.cc-card summary{cursor:pointer;font-weight:600}.cc-tally{display:block;font-weight:400;color:var(--muted);margin-top:5px;line-height:1.5}
+.cc-note{margin:0;color:var(--muted)}.cc-open{overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
+.cc-read{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.cc-read small{color:var(--muted)}
 .cc-updated{color:var(--muted);font-size:.85rem}.cc-updated b{color:#f2b84b}
 .cc-open{display:inline-flex;flex-direction:column;align-items:center;padding:9px 16px;border-radius:8px;border:1px solid var(--orange);color:var(--orange);text-decoration:none;font-weight:600}
 .cc-open small{font-weight:400;font-size:.7rem;color:var(--muted)}.cc-open:hover,.cc-open:focus-visible{background:var(--orange);color:#101821}.cc-open:hover small,.cc-open:focus-visible small{color:#101821}
 .cc-open-off{border-color:var(--line);color:var(--muted);font-weight:400}
-.cc-stale{opacity:.55;filter:grayscale(.7)}.cc-stale:hover,.cc-stale:focus-within{opacity:.85}
+.cc-stale{--cc:var(--muted)}.cc-stale .cc-light i{box-shadow:none;background:none;border:2px solid currentColor}
+.cc-stale .cc-check-state{color:var(--muted)}
 .cc-focus{outline:2px solid var(--orange);outline-offset:3px}
 @media(max-width:600px){.cc-card{padding:14px}.cc-light{font-size:1.2rem}.cc-check{grid-template-columns:1fr}}

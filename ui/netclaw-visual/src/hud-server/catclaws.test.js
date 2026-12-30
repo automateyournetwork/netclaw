@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
-import { projectCard, projectCatclaws, safeEdgeUrl, slugify, STALE_AFTER_MS } from './catclaws-model.js';
+import { displayedCard, projectCard, projectCatclaws, safeEdgeUrl, slugify, STALE_AFTER_MS } from './catclaws-model.js';
 import { mountCatclaws } from './catclaws.js';
 
 const NOW = 1_800_000_000_000;
@@ -11,6 +11,109 @@ const inv = (over = {}, name = 'Lab Claw') => ({ inventory: { catclaw: {
   checks: [{ id: 'hb:psirt', status: 'warn', headline: 'The psirt check needs attention', evidence: 'advisory', ran_ago_s: 30 }],
   gauges: { cpu_pct: 4, mem_pct: 40.5, temp_c: 41 }, edge_url: 'https://claw.example.com:8443/edge', device: { hostname: 'c9300', release: '26.2' }, ...over } } });
 const peer = (over = {}, id = 'as65010-10.10.20.182', channel = 'up') => ({ identity: id, channel_state: channel, inventory: inv(over) });
+
+test('six passing protocols never imply a healthy Nexus security assessment', () => {
+  const p = peer({ status: 'green', updated_at: NOW / 1000, checks: ['underlay','isis','bgp','evpn','tunnels','segments']
+    .map(id => ({ id, status: 'ok' })) });
+  p.inventory.inventory.nexusclaw = { current: true, open: 0, uncertain: 0, status: 'green',
+    at: NOW / 1000, expires: NOW / 1000 + 150 };
+  const card = projectCard(p, NOW);
+  assert.equal(card.assessed, false);
+  assert.equal(card.status, 'yellow');
+  assert.match(card.reason, /Limited/);
+  const when = new Date(NOW).toISOString();
+  assert.equal(displayedCard(card, when, true, NOW + 149000).stale, false);
+  assert.equal(displayedCard(card, when, true, NOW + 151000).stale, true);
+  assert.equal(displayedCard(card, when, false, NOW + 5000).stale_reason, 'Gateway unavailable');
+  assert.equal(displayedCard(card, when, true, NOW + 12000).checks[0].ran_ago_s, 12);
+  assert.equal(card.checks[0].ran_ago_s, 0);
+  assert.equal(projectCard(peer({ updated_at: NOW / 1000 + 9 }), NOW).stale, true);
+});
+
+test('the Nexus badge requires all checks and can only become more severe than the advertisement', () => {
+  const ids = ('underlay isis bgp evpn tunnels segments cpu memory temperature modules interfaces errors time copp ssh aaa cdp lldp gateway evpn-routes mac arp ' +
+    'feed-cli feed-dme feed-netconf feed-restconf feed-gnmi feed-syslog feed-traps feed-ipfix feed-netflow feed-log ' +
+    'member-psirt result-psirt member-cve result-cve member-netbox result-netbox member-pyats result-pyats').split(' ');
+  const checks = ids.map(id => ({ id, status: 'ok' }));
+  const p = peer({ status: 'green', updated_at: NOW / 1000 - 30, checks });
+  const nx = p.inventory.inventory.nexusclaw = { current: true, open: 0, uncertain: 0,
+    status: 'green', at: NOW / 1000 - 30, expires: NOW / 1000 + 120,
+    assessment: { total: 40, critical: 0, review: 0, unknown: 0 } };
+  assert.equal(projectCard(p, NOW).status, 'green');
+  const psirt = checks.find(c => c.id === 'result-psirt');
+  Object.assign(psirt, { status: 'warn', observed_at: NOW / 1000 - 5 });
+  assert.equal(projectCard(p, NOW).status, 'yellow');
+  nx.assessment.review = 1;
+  const card = projectCard(p, NOW);
+  assert.equal(card.status, 'yellow');
+  assert.equal(card.assessed, true);
+  assert.equal(card.checks.find(c => c.id === 'result-psirt').ran_ago_s, 5);
+  psirt.status = 'critical';
+  assert.equal(projectCard(p, NOW).status, 'red');
+  psirt.status = 'ok';
+  nx.assessment.review = 0;
+  psirt.id = 'member-psirt';
+  assert.equal(projectCard(p, NOW).status, 'yellow');
+});
+
+async function latestApp(t, change = '') {
+  const id = 'as64533-192.0.2.23', posts = [], calls = [];
+  const cert = { identity: id, trust_model: 'pinned', verify_state: 'verified', peer_cred_fp: 'a'.repeat(64),
+    peer_cred_not_after: new Date(Date.now() + 60000).toISOString() };
+  if (change === 'expired') cert.peer_cred_not_after = '2000-01-01T00:00:00Z';
+  if (change === 'unpinned') cert.trust_model = 'legacy';
+  const daemonFetch = async (url, init) => {
+    calls.push(url);
+    const ok = data => ({ ok: true, json: async () => data });
+    if (url.endsWith('/health')) return ok({ peers: [{ identity: id, channel_state: change === 'down' ? 'down' : 'up', state: 'federated' }] });
+    if (url.endsWith('/certs')) return ok({ cert_mode: change === 'disabled' ? 'warn' : 'enforce',
+      peers: [posts.length && change === 'pin' ? { ...cert, peer_cred_fp: 'f'.repeat(64) } : cert] });
+    if (url.endsWith('/inventory')) return ok({ stale: false, inventory: {
+      identity: change === 'mismatch' ? 'foreign' : id, version: posts.length ? 123 : 122,
+      mcp_servers: [{ name: 'catalyst-edge' }], nexusclaw: change === 'nexus' ? {} : null,
+      catclaw: { updated_at: Math.floor(Date.now() / 1000) - ((posts.length && change !== 'old') || change === 'current' ? 10 : 720) },
+    } });
+    if (url.endsWith('/refresh')) {
+      posts.push([url, init.method, init.body]);
+      return ok({ pulled: change !== 'denied', version: change === 'receipt' ? 456 : 123 });
+    }
+    throw Error('Unexpected path');
+  };
+  const app = express();
+  mountCatclaws(app, { daemonFetch, base: 'http://daemon' });
+  const server = http.createServer(app);
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const read = (identity = id, cross = false) => new Promise((resolve, reject) => {
+    const req = http.request(origin + '/api/catclaws/refresh', { method: 'POST', headers: {
+      'Sec-Fetch-Site': cross ? 'cross-site' : 'same-origin', 'X-NetClaw-Report': identity,
+    } }, res => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject); req.end();
+  });
+  return { read, id, calls, posts };
+}
+
+test('the latest report action only pulls one existing, verified Catalyst inventory', async t => {
+  const { read, id, calls, posts } = await latestApp(t);
+  assert.equal(await read(id, true), 400);
+  assert.equal(await read('../invalid'), 400);
+  assert.deepEqual(calls, []);
+  assert.equal(await read(), 200);
+  assert.equal(await read(), 429);
+  assert.deepEqual(posts, [[`http://daemon/n2n/peers/${id}/refresh`, 'POST', '{}']]);
+  const fresh = await latestApp(t, 'current');
+  assert.equal(await fresh.read(), 200);
+  assert.equal(fresh.posts.length, 0);
+});
+
+test('a changed pin, wrong receipt or old report cannot clear stale', async t => {
+  for (const mode of ['expired', 'unpinned', 'down', 'disabled', 'mismatch', 'nexus', 'pin', 'old', 'receipt', 'denied']) {
+    const { read, posts } = await latestApp(t, mode);
+    assert.equal(await read(), 503, mode);
+    assert.equal(posts.length, ['pin', 'old', 'receipt', 'denied'].includes(mode) ? 1 : 0, mode);
+  }
+});
 
 test('safeEdgeUrl requires a canonical HTTPS dashboard URL', () => {
   assert.equal(safeEdgeUrl('https://claw.example.com:8443/edge'), 'https://claw.example.com:8443/edge');
