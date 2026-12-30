@@ -270,6 +270,12 @@ Order notes: T075 and T076 must finish before T050; T038 must finish before T036
 - [ ] T083 Record the operator-initiated reload result in `verification.md` when the operator runs one (SC-002)
 - [ ] T084 Repeat install from scratch after a remove and record the time (SC-001); confirm stalled-feed detection live (SC-004)
 
+## Field fixes (found running the Edge on a Catalyst 8000V)
+
+- [X] T108 Reuse up to three SSH sessions for `show` commands in `mcp-servers/catalyst-edge-mcp/device.py` and `cli_sessions.py`, with tests in `tests/catalyst_edge/test_cli_sessions.py`
+- [X] T109 Give the Border agent's device tools 30 seconds to start in `deploy/catalyst-edge/risk_init.py`, with a test in `tests/catalyst_edge/test_tool_start_timeout.py`
+- [ ] T110 **(DEVICE)** Repeat both checks on a Catalyst 9300; record in `verification.md`
+
 ## Summary
 
-99 tasks: Setup 5, Foundational 7, US1 13, US2 10, US3 10, US4 9, US5 3, US6 5, US7 2, US8 8, US9 7, Polish 10, Remediation 10.
+102 tasks: Setup 5, Foundational 7, US1 13, US2 10, US3 10, US4 9, US5 3, US6 5, US7 2, US8 8, US9 7, Polish 10, Remediation 10, Field fixes 3.

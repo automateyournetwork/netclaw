@@ -2,6 +2,7 @@
 from __future__ import annotations
 import re, time
 from abc import ABC, abstractmethod
+from cli_sessions import POOL
 from policy import check_show, check_diag, is_forbidden, PolicyError
 
 
@@ -49,8 +50,63 @@ def _receive(chan, buf):
     buf.extend(chunk)
 
 
+class _SessionLost(Exception):
+    """A kept session turned out to be unusable. The `show` command is asked again on a new one."""
+
+
+class _ShowSession:
+    """One interactive CLI session that answers `show` commands one after another."""
+    PROMPT = re.compile(r"[\w.\-()/]+#$")
+
+    def __init__(self, client):
+        self.c, self.born, self.prompt = client, time.monotonic(), None
+        self.chan = client.invoke_shell(width=250)
+        self._read(6.0)
+        self.chan.send("terminal length 0\n")
+        last = self._last_line(self._read(3.0))
+        self.prompt = last if self.PROMPT.fullmatch(last) and "(" not in last else None   # never keep a session that is in configuration mode
+
+    @staticmethod
+    def _last_line(text):
+        return (text[-512:].rstrip().splitlines()[-1:] or [""])[0].strip()
+
+    def _at_prompt(self, text):
+        last = self._last_line(text)
+        return last == self.prompt if self.prompt else bool(self.PROMPT.search(last))
+
+    def _read(self, limit):
+        """Read until the CLI prompt is back and the line has been quiet briefly (or `limit` seconds): a fixed sleep cost ~5 s per command."""
+        out, end, quiet = bytearray(), time.time() + limit, time.time()
+        while time.time() < end:
+            if self.chan.recv_ready():
+                _receive(self.chan, out); quiet = time.time(); continue
+            if getattr(self.chan, "closed", False) is True:
+                raise DeviceError("channel_closed", "CLI closed before the response completed.")
+            if out and time.time() - quiet > 0.2 and self._at_prompt(out[-512:].decode(errors="replace")):
+                break
+            time.sleep(0.05)
+        return out.decode(errors="replace")
+
+    def alive(self):
+        return getattr(self.chan, "closed", False) is not True and not self.chan.recv_ready()   # text nobody asked for: do not trust it
+
+    def ask(self, command, limit):
+        """(answer, clean). `clean` says the answer is this command's own and the session is back at its prompt, so it may be kept."""
+        self.chan.send(command + "\n")
+        text = self._read(limit)
+        return text, bool(self.prompt) and self._at_prompt(text) and command[:60] in text
+
+    def close(self):
+        try:
+            self.c.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class SshNetconfTransport(Transport):
     """Real switch: SSH CLI via paramiko, NETCONF via ncclient (candidate datastore, confirmed-commit)."""
+    pool = POOL   # shared by every transport in this process
+
     def __init__(self, host, username, password, ssh_port=22, netconf_port=830, timeout=30):
         self.host, self.user, self.password = host, username, password
         self.ssh_port, self.nc_port, self.timeout = ssh_port, netconf_port, timeout
@@ -71,6 +127,49 @@ class SshNetconfTransport(Transport):
     def run(self, command):
         if is_forbidden(command):
             raise PolicyError("forbidden", "This command is not permitted.")
+        if re.match(r"show\s[^\r\n]*$", command.strip()):
+            return self._run_show(command.strip())
+        return self._run_alone(command)
+
+    def _run_show(self, command):
+        """Reads share a few kept sessions (cli_sessions.py); a kept one that fails is replaced once, which is safe for a `show`."""
+        key = (self.host, self.ssh_port, self.user, self.password)
+        kept = self.pool.take(key)
+        if kept:
+            try:
+                return self._ask(key, kept, command, kept=True)
+            except _SessionLost:
+                pass
+        client = self._ssh()
+        try:
+            session = _ShowSession(client)
+        except BaseException:
+            client.close()
+            raise
+        return self._ask(key, session, command)
+
+    def _ask(self, key, session, command, kept=False):
+        whole, clean = command.startswith("show running-config"), False   # a check against half a configuration proves nothing
+        try:
+            text, clean = session.ask(command, 45.0 if whole else 8.0)
+            if kept and command[:60] not in text:
+                clean = False
+                raise _SessionLost
+            if whole and not re.search(r"[\w.\-()/]+#\s*$", text):
+                raise DeviceError("incomplete", "The running configuration was not read completely.", True)
+            return text
+        except (DeviceError, OSError, EOFError) as exc:
+            if kept and getattr(exc, "code", "channel_closed") == "channel_closed":
+                raise _SessionLost from exc
+            raise
+        finally:
+            if clean:
+                self.pool.give(key, session)
+            else:
+                session.close()
+
+    def _run_alone(self, command):
+        """Anything but a `show` gets a session of its own."""
         c = self._ssh()
         try:
             chan = c.invoke_shell(width=250)
