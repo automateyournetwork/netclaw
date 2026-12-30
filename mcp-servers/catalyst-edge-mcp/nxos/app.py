@@ -59,6 +59,10 @@ def build_nexus(rt, sess, login, logout, token):
     remote = Delegations(federation, rt.audit)
     rt.nexus_ingress = EventIngress(rt)
     rt.nexus_changes = Changes(rt)
+    if PLATFORM == "eos":
+        from eos import localize
+
+        rt.nexus_wording = localize   # chat_app.py must not import device code
 
     def snapshot(operator=False, visual=False):
         s = rt.nexus.view()
@@ -577,12 +581,7 @@ def build_nexus(rt, sess, login, logout, token):
     routes += [Route("/edge/viz/api/snapshot", api)]
     if rt.nexus_ingress.key:
         routes.append(Route("/edge/private/events/{kind}", rt.nexus_ingress.receive, methods=["POST"]))
-    if PLATFORM == "eos":
-        from eos import localize
-
-        routes += chat_app.build_routes(rt, sess, localize_asset=localize)
-    else:
-        routes += chat_app.build_routes(rt, sess)
+    routes += chat_app.build_routes(rt, sess)
     app = Starlette(routes=routes, lifespan=lifespan)
     app.state.runtime = rt
     return app

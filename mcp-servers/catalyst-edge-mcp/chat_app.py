@@ -155,7 +155,7 @@ def _egress(rt):
         return None
 
 
-def build_routes(rt, sess, gateway_client=None, *, localize_asset=None):
+def build_routes(rt, sess, gateway_client=None):
     import vscode_profile                       # the VS Code extension's owner cookie is accepted wherever the Edge cookie is
     nexus = bool(getattr(rt, "nexus", None))
     local = nexus and rt.nexus_chat == "local"
@@ -252,8 +252,9 @@ def build_routes(rt, sess, gateway_client=None, *, localize_asset=None):
         p = static_file(dist, "assets/" + request.path_params["rest"]) if dist else None
         if not p:
             return j({"ok": False, "code": "not_found"}, 404)
-        if p.suffix == ".js" and localize_asset is not None:
-            return Response(localize_asset(p.read_text()), media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
+        reword = getattr(rt, "nexus_wording", None)   # set by the EOS profile
+        if p.suffix == ".js" and reword:
+            return Response(reword(p.read_text()), media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
         return FileResponse(p, media_type=MIME[p.suffix], headers={**SEC, "Cache-Control": "private, max-age=3600"})
 
     async def logo(request):
