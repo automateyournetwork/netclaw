@@ -234,6 +234,29 @@ class Federation:
                 self.pending.discard(action)
 
 
+def peer_incident_summary(journal):
+    """The peer shares incident counts. The parent receives a separate assessment."""
+    remote = journal.get("remote")
+    now = time.time()
+    if (
+        not journal.get("enabled")
+        or not journal.get("available")
+        or not remote
+        or not recent(remote.get("at"), now)
+        or type(remote.get("expires")) not in (int, float)
+        or not now <= remote["expires"] <= remote["at"] + 150
+    ):
+        return "No current peer incident report. Peer security is unverified."
+    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(remote["at"]))
+    parts = ["Peer incident report", stamp, f"{remote['open']} open", f"{remote['uncertain']} uncertain"]
+    if remote["status"] == "red":
+        parts.append("critical")
+    if not remote["current"]:
+        parts.append("incomplete")
+    parts.extend(r["topic"] + " " + r["phase"] for r in remote["conditions"])
+    return " · ".join(parts) + ". This report excludes specialist findings. Check Risk members on the peer."
+
+
 def member_answer(s, q):
     f = s.get("federation", {})
     if re.search(
@@ -249,12 +272,7 @@ def member_answer(s, q):
         for role, receipt in j.get("delivery", {}).items():
             suffix = f" · inventory {receipt['version']}" if receipt["state"] == "acknowledged" else ""
             out.append(f"{role.title()} delivery · {receipt['state']}" + suffix)
-        remote = j.get("remote")
-        if remote:
-            out.append(
-                f"Peer report · {remote['open']} open · {remote['uncertain']} uncertain · "
-                + ", ".join(r["topic"] + " " + r["phase"] for r in remote["conditions"])
-            )
+        out.append(peer_incident_summary(j))
         if pair:
             out.append(
                 ("Historical" if pair["stale"] else "Recent")

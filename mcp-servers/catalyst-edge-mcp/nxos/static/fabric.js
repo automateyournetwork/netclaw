@@ -2181,11 +2181,12 @@ function incidentPanel(compact = false) {
   const receipts = j.delivery || {},
     remote = j.remote,
     active = j.active || [];
+  const now = Date.now() / 1000;
   const receipt = (name, row) =>
     `<div class="delivery"><span>${esc(pretty(name))}</span>${chip(row.state, row.state === 'acknowledged' ? 'good' : 'warning')}<small>${row.state === 'acknowledged' ? 'Inventory ' + esc(row.version) + ' · ' + esc(when(row.at)) : 'No current receipt'}</small></div>`;
   const badge = chip(
     j.available ? active.length + ' open' : 'Unavailable',
-    !j.available || active.length ? 'warning' : 'good',
+    !j.available || active.length ? 'warning' : '',
   );
   let text = j.available
     ? ''
@@ -2196,10 +2197,21 @@ function incidentPanel(compact = false) {
       .map(([k, r]) => receipt(k, r))
       .join('') +
     '</div>';
-  if (remote) {
+  if (
+    j.available &&
+    Number.isFinite(remote?.at) &&
+    Number.isFinite(remote.expires) &&
+    remote.at <= now + 5 &&
+    now <= remote.expires &&
+    remote.expires <= remote.at + 150
+  ) {
     const tags = remote.conditions.map((t) => esc(t.topic) + ' · ' + esc(t.phase)).join(', ');
-    text += `<p class="pad">${chip(remote.status, remote.status === 'green' ? 'good' : remote.status === 'red' ? 'critical' : 'warning')} <strong>${esc(sample.federation.device || 'Peer')} reported ${esc(remote.open)} open</strong> · ${esc(remote.uncertain)} uncertain · ${esc(when(remote.at))}${tags ? ' · ' + tags : ''}</p>`;
-  } else text += '<p class="pad">Waiting for current, verified peer health.</p>';
+    const flag =
+      remote.status === 'red' ? chip('Critical', 'critical') : remote.open ? chip('Review', 'warning') : '';
+    text += `<p class="pad">${flag} <strong>${esc(sample.federation.device || 'Peer')} reported ${esc(remote.open)} open</strong> · ${esc(remote.uncertain)} uncertain · ${esc(when(remote.at))}${remote.current ? '' : ' · ' + chip('Incomplete', 'warning')}${tags ? ' · ' + tags : ''}</p>`;
+  } else text += '<p class="pad">No current peer incident report.</p>';
+  text +=
+    '<p class="pad">Incident watch excludes specialist findings. Check each switch’s Risk members for security and inventory results.</p>';
   const detail = (row) =>
     `<div class="incident"><div>${chip(row.phase, row.phase === 'resolved' ? 'good' : row.severity === 'critical' ? 'critical' : 'warning')} <strong>${esc(row.title)}</strong> · ${esc(row.scope)} · ${esc(when(row.closed || row.last))}${row.stale ? ' · Historical evidence' : ''}${row.corroborated ? ' · Both switches affected' : ''}</div><p>${esc(row.detail)}</p><p>${esc(row.why)}</p><p><b>Next check</b> · ${esc(row.next)}</p></div>`;
   if (active.length)
@@ -2207,7 +2219,7 @@ function incidentPanel(compact = false) {
       .slice(0, compact ? 1 : active.length)
       .map(detail)
       .join('');
-  else if (j.available) text += '<p class="pad">No open conditions in the monitored evidence.</p>';
+  else if (j.available) text += '<p class="pad">No local incidents are open.</p>';
   if (compact)
     text += '<div class="agent-foot">' + jump('agents', 'Review incidents and delivery') + '</div>';
   else {

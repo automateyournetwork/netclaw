@@ -350,3 +350,62 @@ def test_signed_in_overview_viz_and_chat_explain_connected_members_with_findings
     assert revoked["specialists"][0]["status"] == "unknown"
     assert revoked["risk_status"][0]["heartbeat_age_s"] is None
     assert "7 release candidates" not in rt.nexus_turn(c.get(api).json(), question, [])
+
+
+def test_peer_incident_counts_cannot_clear_security_in_chat(monkeypatch):
+    import time
+
+    from nxos.answer import answer
+
+    monkeypatch.setattr(time, "time", lambda: NOW)
+    peer = {
+        "open": 0,
+        "uncertain": 0,
+        "status": "green",
+        "at": NOW - 10,
+        "expires": NOW + 140,
+        "current": True,
+        "conditions": [],
+        "local_revision": "private-revision",
+    }
+    journal = {
+        "enabled": True,
+        "available": True,
+        "device": DEVICE,
+        "remote": peer,
+        "active": [],
+        "history": [],
+    }
+    sample = {
+        "state": "current",
+        "age": 10,
+        "findings": [],
+        "tables": {"host": DEVICE},
+        "specialists": [
+            {
+                "role": "psirt",
+                "name": "Cisco PSIRT",
+                "status": "warn",
+                "detail": "7 release candidates.",
+                "observed_at": NOW - 60,
+            }
+        ],
+        "federation": {"device": "Partner", "incidents": journal},
+    }
+    for question in ("Are both leaves green?", "What did the peer incident watch see?"):
+        result = answer(sample, question)
+        assert "Peer incident report" in result and "0 open" in result and "UTC" in result
+        assert "excludes specialist findings" in result
+        assert "private-revision" not in result and "green" not in result.lower()
+    assert "7 release candidates" in answer(sample, "Are both leaves green?")
+    peer.update(current=False)
+    assert "incomplete" in answer(sample, "peer incidents")
+    peer.update(current=True, status="red", open=2, uncertain=1)
+    result = answer(sample, "peer incidents")
+    assert "critical" in result and "2 open" in result and "1 uncertain" in result
+    for at, expiry in ((NOW - 151, NOW + 10), (NOW + 6, NOW + 150), (NOW - 30, NOW - 1)):
+        peer.update(at=at, expires=expiry)
+        assert "2 open" not in answer(sample, "peer incidents")
+    journal["remote"] = None
+    assert "No current peer incident report" in answer(sample, "Are both leaves green?")
+    assert "No commands were sent" in answer(sample, "Apply a fix for the peer incidents")

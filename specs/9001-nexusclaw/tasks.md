@@ -80,6 +80,7 @@ The [December 30 qualification](verification.md) records what ran live and what 
 - [x] T039 Test 40 parent checks, including healthy heartbeats with unresolved security results, ambiguous inventory, missing sensors, failed reads and aged provider evidence. Reject mismatched identities and unsafe mounts.
 - [x] T039a Exercise the same four specialist outcomes through the signed-in overview, visualization and local questions. Cover provider age, incomplete evidence, revoked roles and disclosure limits in `tests/nexus_edge/`.
 - [x] T039b Share typed results across those surfaces, rebuild Viz and verify that reading a summary cannot start a task. Check the release against the saved observations and distinguish this from a new switch read.
+- [x] T039c Test and explain the scope of the existing incident-only peer report in the switch overview, Agents and local answers. Cover missing and incomplete reports, critical incidents, and a peer with no open incidents alongside local specialist warnings.
 - [ ] T040 Verify the complete assessment on both live switches, each parent receipt, both dashboard links and the Gateway's stale and current rendering. Record uncertainties separately from open incidents.
 
 ## Dependencies and parallel opportunities

@@ -171,6 +171,11 @@ def summary(s):
     lines += [r["title"] + " — " + r["detail"] for r in s["findings"][:5]]
     if s.get("specialists"):
         lines.append(specialist_summary(s))
+        journal = s.get("federation", {}).get("incidents") or {}
+        if journal.get("enabled"):
+            from .federation import peer_incident_summary
+
+            lines.append(peer_incident_summary(journal))
     return "\n".join(lines)
 
 
@@ -434,7 +439,8 @@ def context(s, message):
             # Never include raw task replies, member identities, titles or logs.
             data["specialists"] = s["specialists"]
             data["scope"] = (
-                "This switch only. Cisco and NVD results can overlap. A heartbeat is connectivity only."
+                "This switch only. Cisco and NVD results can overlap. A heartbeat is connectivity only. "
+                "A peer incident count excludes specialist findings and cannot establish peer security."
             )
         chosen = focus(message) or "segments"
         data["topic"] = chosen

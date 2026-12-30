@@ -142,3 +142,50 @@ test('the overview, handover and Viz separate connected members from their resul
   delete sample.specialists;
   assert.match(view.specialistRows(sample).join(' '), /unavailable/i);
 });
+
+test('Incident watch never turns peer incident counts into an overall health badge', () => {
+  const source = readFileSync(
+    new URL('../../mcp-servers/catalyst-edge-mcp/nxos/static/fabric.js', import.meta.url),
+    'utf8',
+  );
+  const now = Date.now() / 1000;
+  const remote = {
+    current: true,
+    status: 'green',
+    at: now - 12,
+    expires: now + 138,
+    open: 0,
+    uncertain: 0,
+    conditions: [],
+  };
+  const incidents = { enabled: true, available: true, active: [], attempts: 0, limit: 5, remote };
+  const view = {
+    sample: { federation: { device: 'Other<Leaf>', incidents } },
+    chip: (value, tone) => '[' + value + '/' + tone + ']',
+    jump: () => '',
+    panel: (_id, body, _wide, _title, badge) => badge + body,
+  };
+  vm.runInNewContext(
+    source.slice(source.indexOf('const esc ='), source.indexOf('const pages =')) +
+      source.slice(source.indexOf('function incidentPanel(')),
+    view,
+  );
+  for (const compact of [false, true]) {
+    const html = view.incidentPanel(compact);
+    assert.match(html, /Other&lt;Leaf&gt;/);
+    assert.match(html, /0 open/);
+    assert.match(html, /excludes specialist findings/);
+    assert.doesNotMatch(html, /green|\/good|Other<Leaf>|undefined/i);
+  }
+  remote.current = false;
+  assert.match(view.incidentPanel(true), /incomplete/i);
+  Object.assign(remote, { status: 'red', current: true, open: 2, uncertain: 1 });
+  assert.match(view.incidentPanel(), /Critical\/critical.*2 open.*1 uncertain/);
+  remote.at = now - 170;
+  assert.doesNotMatch(view.incidentPanel(), /2 open|Other&lt;Leaf/);
+  remote.at = now - 12;
+  incidents.available = false;
+  assert.doesNotMatch(view.incidentPanel(), /2 open|Other&lt;Leaf/);
+  incidents.remote = null;
+  assert.match(view.incidentPanel(), /peer incident report/i);
+});
