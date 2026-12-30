@@ -13,9 +13,11 @@ A preview for lab switches, qualified on vEOS-lab only. [Specification](../../sp
 
 ## Install
 
-1. Build from the repository root:
+1. Build from the repository root. The first line rebuilds the chat page; until the rebuilt files are committed, chat without the AI
+   agent rejects EOS answers:
 
    ```bash
+   (cd ui/netclaw-visual && npm ci --ignore-scripts && npx vite build -c vite.chat-edge.config.js)
    docker build --platform linux/amd64 -t netclaw-edge-eos:latest -f deploy/catalyst-edge/eos/Dockerfile .
    docker save netclaw-edge-eos:latest -o image.tar
    ```

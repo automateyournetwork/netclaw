@@ -11,6 +11,7 @@
 - [x] T9 Operator guide
 - [x] T14 AI agent container, read tools only, key hidden and encrypted
 - [x] T15 Agent answers with a real model
+- [ ] T16 Rebuild and commit `deploy/catalyst-edge/chat-dist` (maintainer): `cd ui/netclaw-visual && npm ci --ignore-scripts && npx vite build -c vite.chat-edge.config.js`
 - [ ] T10 Maintainer agrees scope and spec number
 - [ ] T11 Rebase on spec 9001 and repeat the live checks
 - [ ] T12 Version, changelog and release notes, coordinated with the maintainer
