@@ -8,7 +8,7 @@ Everything else is grouped by purpose:
 |---|---|
 | `migrations/` | One-time upgrades of an existing installation (`migrate-*.py`). Each has an operator guide under `docs/`. The legacy installer still runs `migrate-pyats-http.py`. |
 | `enterprise/` | Enterprise and JEV adoption, compatibility checks, Foundry services, Border hardening and named-audit tools. |
-| `ha-cloud/` | HA Border cloud campaigns: R09 GCP, R10 Azure/GCP, R20a multi-cloud, and their estimators and DNS helpers. The Azure installer menu calls `ha-r10-*`. |
+| `ha-cloud/` | HA Border cloud campaigns: R09 GCP, R10 Azure/GCP, R20a multi-cloud, and their estimators and DNS helpers, plus `ha-cluster.py`, the operator command for an HA Border cluster. The Azure installer menu calls `ha-r10-*`. |
 | `pal/` | The Tavus PAL avatar build and agent preparation. |
 | `integrations/` | The commands an administrator runs to enable, configure, approve or disable one integration: the `*-enable.sh` scripts with their Python helpers, the Proxmox and UniFi approval tools, the DefenseClaw enable, disable and Slack guard scripts, `qualys-admin.sh` and the Twilio and Twitter installers. |
 | `catalyst-edge/` | Catalyst 9300 Edge lab and maintainer tools: the feature and routing labs with their `lab_stages/`, FRR, the owner-only reload test, app signing, the NetBox seed, the CatClaw kit builder, the reference-config generator and the off-box RISK member. |

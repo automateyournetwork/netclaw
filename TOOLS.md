@@ -1749,7 +1749,7 @@ Spec179 uses signed cluster manifests, separate node identities and an explicit
 private profile2/launch-schema3. The `ha-required.json` marker is durable downgrade
 protection. Ordinary installer/setup, plan resume, Risk enrollment and transport
 import refuse marked or ambiguous protected homes before changing their state.
-Private `scripts/ha-cluster.py` status/export/lifecycle/recovery are distinct from
+Private `scripts/ha-cloud/ha-cluster.py` status/export/lifecycle/recovery are distinct from
 standalone `risk` setup; reachability does not establish quorum authority.
 
 The source rehearsal helper is `labs/ha/real_runtime.py`; it requires the matching

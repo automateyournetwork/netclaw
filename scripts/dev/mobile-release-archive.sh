@@ -4,7 +4,7 @@
 # Produces an App Store Connect-ready .ipa from mobile/netclaw-mobile's
 # Runner scheme, once a paid Apple Developer Program account is active.
 #
-# Usage: ./scripts/mobile-release-archive.sh
+# Usage: ./scripts/dev/mobile-release-archive.sh
 #
 # Prerequisites:
 #   - A paid Apple Developer Program membership, with the Runner target's
@@ -19,7 +19,7 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MOBILE_DIR="$REPO_ROOT/mobile/netclaw-mobile"
 EXPORT_OPTIONS="$MOBILE_DIR/ExportOptions.plist"
 ARCHIVE_PATH="${NETCLAW_ARCHIVE_PATH:-$MOBILE_DIR/build/Runner.xcarchive}"

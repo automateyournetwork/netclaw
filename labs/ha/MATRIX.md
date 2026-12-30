@@ -117,7 +117,7 @@ restart qualification false because these controlled services share the fixture
 runner process. The coordinator's separately owned real-runtime process launcher
 must provide that remaining full-process evidence and actual counters.
 
-Use `recovery_lab.py capture/issue` and `scripts/ha-cluster.py restore-install/
+Use `recovery_lab.py capture/issue` and `scripts/ha-cloud/ha-cluster.py restore-install/
 restore-activate` for genuine host-isolated new-generation restore, following
 `specs/179-border-ha-authority/lifecycle-notes.md`. After install and again after
 activation, run the verifier before starting new Border services:
