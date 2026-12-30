@@ -12,7 +12,7 @@ const inv = (over = {}, name = 'Lab Claw') => ({ inventory: { catclaw: {
   gauges: { cpu_pct: 4, mem_pct: 40.5, temp_c: 41 }, edge_url: 'https://claw.example.com:8443/edge', device: { hostname: 'c9300', release: '26.2' }, ...over } } });
 const peer = (over = {}, id = 'as65010-10.10.20.182', channel = 'up') => ({ identity: id, channel_state: channel, inventory: inv(over) });
 
-test('safeEdgeUrl accepts only https host[:port]/edge', () => {
+test('safeEdgeUrl requires a canonical HTTPS dashboard URL', () => {
   assert.equal(safeEdgeUrl('https://claw.example.com:8443/edge'), 'https://claw.example.com:8443/edge');
   for (const bad of ['http://claw.example.com/edge', 'javascript:alert(1)', '//evil.test/edge', 'https://u:p@claw.example.com/edge', 'https://claw.example.com/edge?x=1',
     'https://claw.example.com/edge#x', 'https://claw.example.com/other', 'https://claw.example.com/edge/../x', 'https://[::1]/edge', '', null, 7, 'https://a b/edge'])
@@ -62,7 +62,7 @@ async function withApp(t, peers) {
   const calls = [];
   const daemonFetch = async url => {
     calls.push(url);
-    if (url.endsWith('/n2n/health')) return { ok: true, json: async () => ({ peers: peers.map(p => ({ identity: p.identity, channel_state: p.channel_state })) }) };
+    if (url.endsWith('/n2n/health')) return { ok: true, json: async () => ({ peers: peers.map(p => ({ identity: p.identity, display_name: p.display_name, channel_state: p.channel_state })) }) };
     const id = decodeURIComponent(url.split('/peers/')[1].split('/inventory')[0]);
     const p = peers.find(x => x.identity === id);
     return p.inventory ? { ok: true, json: async () => p.inventory } : { ok: false };
@@ -101,4 +101,67 @@ test('daemon down gives available:false, never a throw', async t => {
   const server = http.createServer(app); await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => { server.closeAllConnections(); server.close(); });
   const body = await new Promise(res => http.get({ host: '127.0.0.1', port: server.address().port, path: '/api/catclaws' }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => res(b)); }));
   assert.equal(JSON.parse(body).available, false);
+});
+
+test('safeEdgeUrl also accepts a NexusClaw page path and nothing wider', () => {
+  assert.equal(safeEdgeUrl('https://nx.example.com:8443/edge/nexus/dc1-leaf'), 'https://nx.example.com:8443/edge/nexus/dc1-leaf');
+  for (const bad of ['https://nx.example.com/edge/nexus/', 'https://nx.example.com/edge/nexus/../x', 'https://nx.example.com/edge/nexus/a/b', 'https://nx.example.com/edge/nexus/<x>', 'https://nx.example.com/edge/other'])
+    assert.equal(safeEdgeUrl(bad), null, bad);
+});
+
+test('a NexusClaw card shows its counts, keeps its link, and two claws with one generic name stay distinct', () => {
+  const nx = (id, name, url) => ({ identity: id, display_name: name, channel_state: 'up', inventory: { inventory: {
+    nexusclaw: { at: NOW / 1000 - 5, expires: NOW / 1000 + 145, current: true, open: 5, uncertain: 5, local_revision: 3 },
+    catclaw: { status: 'yellow', reason: '5 open · 5 uncertain', name: 'NexusClaw', updated_at: NOW / 1000 - 5, checks: [], gauges: {}, device: {}, edge_url: url } } } });
+  const cards = projectCatclaws([nx('as65020-a', 'DC leaf 1', 'https://nx1.example.com/edge/nexus/leaf1'), nx('as65021-b', 'DC leaf 2', null)], NOW);
+  assert.deepEqual(cards.map(c => c.name).sort(), ['DC leaf 1', 'DC leaf 2']);
+  assert.equal(new Set(cards.map(c => c.slug)).size, 2);
+  const c1 = cards.find(c => c.name === 'DC leaf 1');
+  assert.deepEqual(c1.nexus, { open: 5, uncertain: 5, current: true });
+  assert.equal(c1.edge_url, 'https://nx1.example.com/edge/nexus/leaf1');
+  assert.equal(cards.find(c => c.name === 'DC leaf 2').edge_url, null);
+  assert.equal(c1.stale, false);
+});
+
+test('NexusClaw: malformed counts are rejected and an advertised expiry decides staleness', () => {
+  const mk = (nxo, exp, at = NOW / 1000 - 30) => ({ identity: 'n', channel_state: 'up', inventory: { inventory: {
+    nexusclaw: { at, expires: exp, ...nxo }, catclaw: { status: 'green', name: 'NexusClaw', updated_at: at } } } });
+  for (const bad of [{ open: 0, uncertain: 1 }, { open: -1, uncertain: 0 }, { open: 1.5, uncertain: 0 }, { open: '3', uncertain: 0 }, { open: 999, uncertain: 0 }])
+    assert.equal(projectCard(mk({ ...bad, current: true }), NOW).nexus, null);
+  assert.equal(projectCard(mk({ open: 0, uncertain: 0, current: true }, NOW / 1000 + 120), NOW).stale, false);
+  const good = { open: 0, uncertain: 0, current: true };
+  for (const exp of [undefined, null, 'later', NOW / 1000 - 1])
+    assert.equal(projectCard(mk(good, exp), NOW).stale, true);
+  assert.equal(projectCard(mk(good, NOW / 1000 + 120, NOW / 1000 - 151), NOW).stale, true);
+  assert.equal(projectCard(mk(good, NOW / 1000 + 120, NOW / 1000 + 8), NOW).stale, true);
+  assert.equal(projectCard(mk({ ...good, at: NOW / 1000 }, NOW / 1000 + 120), NOW).stale, true);
+  assert.equal(projectCard(peer({ updated_at: NOW / 1000 - 600, expires_at: NOW / 1000 + 120 }), NOW).stale, true);
+});
+
+test('the HTTP adapter carries the Nexus display name, observation age and safe dashboard link', async t => {
+  const at = Date.now() / 1000 - 30;
+  const url = 'https://example.test:9443/edge/nexus/leaf-a';
+  const entry = {
+    identity: 'a', display_name: 'Local Nexus A', channel_state: 'up',
+    inventory: { stale: false, inventory: {
+      nexusclaw: { at, expires: at + 150, current: true, open: 0, uncertain: 0 },
+      catclaw: { status: 'green', updated_at: at, name: 'NexusClaw', edge_url: url,
+        device: { hostname: 'Leaf-A', release: '10.6(2)' },
+        checks: [{ id: 'ospf', headline: 'OSPF adjacencies', status: 'ok', ran_ago_s: 0 }] }
+    } }
+  };
+  const { get } = await withApp(t, [entry]);
+  const [card] = JSON.parse((await get('/api/catclaws')).body).cards;
+  assert.equal(card.name, entry.display_name);
+  assert.equal(card.stale, false);
+  assert.equal(card.device.release, '10.6(2)');
+  assert.equal(card.checks[0].ran_ago_s, card.age_s);
+  assert.ok(card.age_s >= 30);
+  const forward = await get('/api/cc/local-nexus-a/open?url=https://elsewhere.test');
+  assert.deepEqual([forward.status, forward.location], [302, url]);
+  entry.inventory.stale = true;
+  assert.equal(JSON.parse((await get('/api/catclaws')).body).cards[0].stale, true);
+  for (const suffix of ['fabric.js', 'icon.svg', '..', 'name?x=y', 'name#frag', 'name/', 'a%2fb', 'a..b']) {
+    assert.equal(safeEdgeUrl('https://example.test/edge/nexus/' + suffix), null);
+  }
 });

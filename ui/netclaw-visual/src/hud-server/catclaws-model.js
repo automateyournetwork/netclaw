@@ -11,14 +11,17 @@ export function slugify(name) {
   return String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 }
 
-// The only URL shape the Edge advertises: https://<host>[:port]/edge — no credentials, query or fragment. Anything else is null.
+// The only URL shapes a claw may advertise: https://<host>[:port]/edge (a CatClaw) or /edge/nexus/<name> (a NexusClaw) — no credentials,
+// query or fragment. Anything else is null.
 export function safeEdgeUrl(value) {
   if (typeof value !== 'string' || value.length > 300) return null;
   let u;
   try { u = new URL(value); } catch { return null; }
-  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.pathname !== '/edge') return null;
-  if (!/^[a-z0-9.-]{1,253}$/i.test(u.hostname) || /^\[/.test(u.host)) return null;
-  return u.href === value || u.href === value + '/' ? `https://${u.host}/edge` : null;
+  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.href !== value) return null;
+  if (u.hostname.length > 253 || u.port === '0' || !u.hostname.split('.').every(s => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))) return null;
+  if (u.pathname === '/edge') return u.href;
+  const alias = /^\/edge\/nexus\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})$/.exec(u.pathname)?.[1];
+  return alias && !alias.includes('..') && !/(?:\.|\.(?:css|js|svg))$/i.test(alias) ? u.href : null;
 }
 
 export function projectCard(peer, now = Date.now()) {
@@ -29,17 +32,28 @@ export function projectCard(peer, now = Date.now()) {
   const updatedMs = at == null ? null : at * 1000;
   const ageS = updatedMs == null ? null : Math.max(0, Math.round((now - updatedMs) / 1000));
   const channelDown = channel !== null && channel !== 'up';
+  // Check the signed Nexus projection against the compatibility card's time.
+  // A peer cannot extend its own 150-second observation window.
+  const nx = peer?.inventory?.inventory?.nexusclaw;
+  const nexus = nx && typeof nx.current === 'boolean' && Number.isInteger(nx.open) && Number.isInteger(nx.uncertain)
+    && nx.open <= 256 && nx.uncertain >= 0 && nx.uncertain <= nx.open
+    ? { open: nx.open, uncertain: nx.uncertain, current: nx.current } : null;
+  const expired = nx != null && (!nexus || at == null || nx.at !== at || num(nx.expires) == null
+    || nx.expires <= at || now < (at - 5) * 1000 || now > Math.min(at + 150, nx.expires) * 1000);
   const old = ageS == null || ageS * 1000 > STALE_AFTER_MS;
-  const name = text(raw.name, 60) || text(peer.identity, 60) || 'catclaw';
+  const stale = channelDown || expired || old || peer.inventory.stale === true;
+  let name = text(raw.name, 60) || text(peer.identity, 60) || 'catclaw';
+  if (nexus && /^nexusclaw$/i.test(name) && text(peer.display_name, 60)) name = text(peer.display_name, 60);
   const g = raw.gauges && typeof raw.gauges === 'object' ? raw.gauges : {};
   return {
     name, identity: text(peer.identity, 80), status: raw.status, reason: text(raw.reason, 320),
     checks: (Array.isArray(raw.checks) ? raw.checks : []).slice(0, 40).filter(c => c && CHECK.has(c.status)).map(c => ({
-      id: text(c.id, 60), status: c.status, headline: text(c.headline, 120), evidence: text(c.evidence), ran_ago_s: num(c.ran_ago_s) })),
+      id: text(c.id, 60), status: c.status, headline: text(c.headline, 120), evidence: text(c.evidence), ran_ago_s: nexus ? ageS : num(c.ran_ago_s) })),
     gauges: { cpu_pct: num(g.cpu_pct), mem_pct: num(g.mem_pct), temp_c: num(g.temp_c) },
-    updated_at: at, age_s: ageS, stale: channelDown || old,
-    stale_reason: channelDown ? `channel ${text(channel, 20)}` : old ? 'last update over 5 minutes ago' : null,
-    channel_state: channel, edge_url: safeEdgeUrl(raw.edge_url),
+    updated_at: at, age_s: ageS, stale,
+    stale_reason: channelDown ? `channel ${text(channel, 20)}` : expired ? 'Nexus observation expired or invalid'
+      : old ? 'last update over 5 minutes ago' : stale ? 'inventory marked stale' : null,
+    channel_state: channel, edge_url: safeEdgeUrl(raw.edge_url), nexus,
     device: { hostname: text(raw.device?.hostname, 60), release: text(raw.device?.release, 40) },
   };
 }

@@ -15,7 +15,7 @@ export async function fetchCatclaws({ daemonFetch, base, now = Date.now() }) {
         const r = await daemonFetch(`${base}/n2n/peers/${encodeURIComponent(p.identity)}/inventory`, { signal: AbortSignal.timeout(3000) });
         if (r.ok) inventory = await r.json();
       } catch { /* a peer without a readable inventory simply has no card */ }
-      return { identity: p.identity, channel_state: p.channel_state, inventory };
+      return { identity: p.identity, display_name: p.display_name, channel_state: p.channel_state, inventory };
     }));
     return { available: true, cards: projectCatclaws(peers, now), generatedAt: new Date(now).toISOString() };
   } catch {
