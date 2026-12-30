@@ -244,6 +244,14 @@ Chrome rendered the saved responses at 390 and 1440 pixels with network traffic 
 
 Local results included 281 Nexus, 61 EOS, 1,689 Catalyst, 4 renderer, 78 Viz and 857 HUD tests passing in their respective runs. Catalyst skipped six tests and HUD skipped one. Both web builds and the release, catalog and registration checks passed. The Viz rebuild used the repository lockfile, including Three.js 0.188.0. Git whitespace checks passed on authored files. The generated dependency chunk retains whitespace in the library's shader source.
 
+### Incident status in the paired view
+
+The earlier peer report described open incidents with a colour. On both switches the indicator could turn green while the specialist results were unavailable. A renderer test and a chat test reproduced that ambiguity. Build `5d342291` displays a peer count, observation time, coverage and any critical condition in Overview and Agents. The local answer separates that report from the four specialist results. The existing peer inventory, task grants and refresh schedule are unchanged.
+
+The builder checked four retained responses at 390 and 1440 pixels in isolated Chrome. All 16 Incident watch panels showed the peer count and its scope. Eight additional panels showed the original specialist results in Overview and Viz. The focused accessibility and browser checks passed. Expired, missing, incomplete and critical peer reports have separate tests. Both release images passed the isolated handoff again. The four 40-check outcomes in the table above were unchanged.
+
+The updated tests passed 282 Nexus, 5 renderer, 61 EOS and 1,689 Catalyst cases. Catalyst recorded the same six skips and four warnings. All 100 recorded question checks passed, including 60 answers with explicit limits. The 100 separate offline fault cases were detected. This exercise used the original observations and made no new forwarding measurements.
+
 ## Acceptance map
 
 | Spec 9001 criterion | Evidence | Remaining limit |

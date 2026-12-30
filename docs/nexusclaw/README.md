@@ -124,7 +124,8 @@ The parent labels older six-check reports as limited. A disconnected channel, ex
 1. Check which leaf you opened and when it last reported. The six protocol rows cover observed OSPF, IS-IS, BGP, EVPN, NVE peers and VNIs. The incident counter tracks the fabric monitor's open conditions.
 2. Read **Specialist results** on Overview. Select **PSIRT and CVE** to inspect the release matches and references, or **All results** to include NetBox and the original parser comparisons. In Viz, select **Specialists**. A connected member can have an old warning or no verified assessment.
 3. Compare the switch sample, the specialist observation and the agent heartbeat. For Cisco and NVD, a provider may return a cached result. For NetBox, the number of observed interfaces describes coverage. The timestamp comes from the bound switch sample.
-4. Ask “Are we really green?” in local chat to review all four results on this switch. The answer uses available observations. For new evidence, explicitly run the authorized checks under **Risk members**.
+4. Ask “Are we really green?” in local chat to review all four results on this switch. For new evidence, explicitly run the authorized checks under **Risk members**.
+5. Use **Incident watch** on Overview or Agents to read the other switch’s incident count and observation time. An acknowledgement confirms delivery. A peer can report zero open incidents while its security findings still need review. For the other switch’s results, open its own **Risk members** or use an authorized read in **Remote members**.
 
 These checks cover the selected NX-OS signals. They do not certify the complete configuration, all access controls or an absence of exploitable issues.
 
