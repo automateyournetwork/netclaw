@@ -1754,6 +1754,14 @@ class FederationService:
                 age = round(max(0.0, time.time() - float(hb)), 1)
         except (ValueError, TypeError, KeyError):
             age = None
+        # Agent members send empty iN2N frames. They do not use the phone's
+        # stored health record. Only report an age for the current trusted
+        # channel and keep the existing live and routing decisions independent.
+        ch = self.member_channels.get(mid)
+        stamp = getattr(ch, "last_member_heartbeat_monotonic", None)
+        if (isinstance(stamp, (int, float)) and ch.member_id == mid
+                and ch.is_border_side and ch.trusted and not ch._closed):
+            age = round(max(0.0, time.monotonic() - stamp), 1)
         # A down on-demand (or service-owned) local member is still routable: a
         # route starts it. Without this a caller reads `live: false` as "cannot
         # delegate" (spec 167 live run). Same rule as health_report's will_cold_start.

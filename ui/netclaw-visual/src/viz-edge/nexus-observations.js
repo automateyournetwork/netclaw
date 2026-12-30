@@ -181,11 +181,11 @@ function operational(s, select) {
     ...(s.risk_status?.length
       ? s.risk_status.map((r) => {
           const status = !r.scoped ? 'Check scope' : r.live && r.state === 'active' ? 'Live' : 'Check member';
-          const age = Number.isFinite(r.heartbeat_age_s) ? fmt(r.heartbeat_age_s) + 's ago' : 'No receipt';
+          const age = Number.isFinite(r.heartbeat_age_s) ? fmt(r.heartbeat_age_s) + 's ago' : 'Age unavailable';
           return row(names[r.name] || r.name, status + ' · ' + age);
         })
       : [foot(s.risk_status ? 'No enrolled members.' : 'Member state unavailable.')]),
-    foot('Heartbeat age comes from the local Border. Run a check to verify a member can answer.'),
+    foot('Heartbeat age at the last Border read. Run a check to verify a member can answer.'),
   );
   $('chat-usage').replaceChildren(
     row('Chat', s.chat_mode === 'local' ? 'Local fabric lookup' : 'Configured Gateway'),
@@ -233,11 +233,11 @@ export function nexusObservations() {
         : reason;
       renderTalkers($('talkers'), v, reason);
       renderDonut($('mix'), portItems(v), {
-        title: 'Sampled bytes by destination service',
+        title: 'IP bytes',
         empty: 'No service data in the current window.',
       });
       renderDonut($('markings'), dscpItems(v), {
-        title: 'Sampled bytes by DSCP',
+        title: 'DSCP',
         empty: 'No marking data in the current window.',
       });
       const windows = v.history || [];
