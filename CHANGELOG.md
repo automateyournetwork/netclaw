@@ -2,6 +2,12 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.2.8] - 2026-12-29
+
+NexusClaw runs a NetClaw Edge Border and four scoped specialists on each NX-OS leaf. Operators can arrange 31 evidence cards, follow an endpoint through its VRF, and compare a peer's observation with the local view. The existing parent receives bounded health summaries. Each agent tracks uncertainty and waits for distinct clean samples before resolving an incident. The kit includes image inspection, preflight checks and separate non-root roles. Qualification exercises stay in the builder's test suite.
+
+[Spec 9001](specs/9001-nexusclaw/spec.md) · [NexusClaw guide](docs/nexusclaw/README.md) · [Release notes](docs/releases/2.2.8.md) · [Qualification and limits](specs/9001-nexusclaw/verification.md)
+
 ## [2.2.7] - 2026-12-29
 
 NexusClaw adds an opt-in NX-OS profile to NetClaw Edge. Inspect a VXLAN EVPN fabric, ask local questions, compare signed peer observations and review bounded lab changes. [Spec 9000](specs/9000-edge-border-c9300/spec.md) · [Release notes](docs/releases/2.2.7.md)

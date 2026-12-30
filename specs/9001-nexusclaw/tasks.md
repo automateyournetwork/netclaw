@@ -42,22 +42,22 @@ Each checked item requires a recorded observation or passing test. Live, fixture
 
 - [x] T019 [US3] Verify specialist contracts, invalidation and interpretations in `nxos/federation.py`, `deploy/catalyst-edge/nexus/` and `tests/nexus_edge/`.
 - [x] T020 [P] [US3] Re-run bounded change, policy and denial checks in `tests/nexus_edge/test_nx_changes.py`. Verify the permitted loopback result against the existing pre-change and restored state.
-- [ ] T021 [US3] Verify both sets of members, trust, feed receipts, on-demand reads and access boundaries in `specs/9001-nexusclaw/verification.md`.
+- [x] T021 [US3] Verify both sets of members, trust, feed receipts, on-demand reads and access boundaries in `specs/9001-nexusclaw/verification.md`.
 
 ## Phase 6 · US4 · Reproducible installation and proof
 
 **Goal** Assemble, deploy, inspect and document the release. **Independent check** Verify the clean package and both lab instances against external observations.
 
 - [x] T022 [US4] Align `VERSION`, runtime version, browser assets, catalog, skill and environment references for 2.2.8. Validate catalog and registrations.
-- [ ] T023 [US4] Implement a pinned-source kit, manifest, permission and preflight checks in `scripts/catalyst-edge/` and `deploy/catalyst-edge/nexus/`. Verify both image contents.
-- [ ] T024 [US4] Update the two approved on-switch software installations one at a time. Record rollback, sessions, parent receipts, peers and fabric health in `specs/9001-nexusclaw/verification.md`.
-- [ ] T025 [US4] Run the 100 network checks, 100 ordinary question assessments and 100 offline fault checks with builder-only tooling under `tests/nexus_edge/` and private captures. Preserve failures.
-- [ ] T026 [US4] Update `README.md`, `docs/nexusclaw/README.md`, `docs/releases/2.2.8.md`, `CHANGELOG.md` and the MCP guide.
-- [ ] T027 [P] [US4] Prepare and validate the article and LinkedIn and short posts under `modern_website/content/`. Keep them in draft.
+- [x] T023 [US4] Implement a pinned-source kit, manifest, permission and preflight checks in `scripts/catalyst-edge/` and `deploy/catalyst-edge/nexus/`. Verify both image contents.
+- [x] T024 [US4] Update the two approved on-switch software installations one at a time. Record rollback, sessions, parent receipts, peers and fabric health in `specs/9001-nexusclaw/verification.md`.
+- [x] T025 [US4] Run the 100 network checks, 100 ordinary question assessments and 100 offline fault checks with builder-only tooling under `tests/nexus_edge/` and private captures. Preserve failures.
+- [x] T026 [US4] Update `README.md`, `docs/nexusclaw/README.md`, `docs/releases/2.2.8.md`, `CHANGELOG.md` and the MCP guide.
+- [x] T027 [P] [US4] Prepare and validate the article and LinkedIn and short posts under `modern_website/content/`. Keep them in draft.
 
 ## Phase 7 · Cross-cutting qualification
 
-- [ ] T028 Run the affected Python, federation, JS, packaging, browser and regression checks. Record measured limits and CI in `specs/9001-nexusclaw/verification.md`.
+- [x] T028 Run the affected Python, federation, JS, packaging, browser and regression checks. Record measured limits and CI in `specs/9001-nexusclaw/verification.md`.
 - [ ] T029 Reconcile the capability inventory and artifact checklist, verify Git hygiene, commit, push the authorized branch and open a review PR. Preserve the GAIT log and `memory/` notes.
 
 ## Dependencies and parallel opportunities

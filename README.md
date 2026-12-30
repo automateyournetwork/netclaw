@@ -8,7 +8,7 @@ A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://git
 
 Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one NetClaw, or build [a risk of specialist NetClaws](#a-risk-of-netclaws-in2n) behind a single Border.
 
-**[NexusClaw preview](docs/releases/2.2.7.md)** brings NetClaw Edge to NX-OS. Follow a tenant across VXLAN and EVPN, compare observations from two switches, and review a proposed lab change with the switch login.
+**[NexusClaw for NX-OS](docs/nexusclaw/README.md)** runs NetClaw Edge on each Nexus switch. Sign in with a switch account, trace a tenant endpoint across VXLAN and EVPN, and see what the other leaf and the Itential Gateway learned during an incident. [2.2.8 release notes](docs/releases/2.2.8.md) · [Lab results](specs/9001-nexusclaw/verification.md)
 
 **NEW in NetClaw 2.2 — CatClaw, an AI agent that lives inside your Catalyst 9300.** CatClaw (the NetClaw **Edge Border**) runs as an IOx app on the switch, reads what the switch sees,
 explains it in plain words and proposes changes that a human approves. Talk to it from the dashboard, VS Code, your phone, or [Slack](docs/EDGE-SLACK.md).
@@ -458,6 +458,16 @@ Reconfigure anytime:
 - `./scripts/install.sh` — add or remove MCP servers (re-run keeps your current selection preselected)
 
 ---
+
+## NetClaw on a Nexus switch
+
+During a virtual data center test one leaf reported 98% CPU. Its neighbor independently saw a capacity problem when it compared the two switches. Both sent their observations to the existing Itential Gateway. The traffic probes still passed. After two distinct clean samples, both agents recorded recovery and kept the unrelated clock and control-plane warnings open.
+
+**NexusClaw** is the NX-OS profile of NetClaw Edge. Each leaf runs its own Border and four scoped Risk members for NetBox, Cisco PSIRT, CVE and pyATS. Open `/edge` for the dashboard, `/viz` for live telemetry, or `/chat` and `/chat/canvas` to ask about a binding, route or incident. Local answers use switch observations. The Changes view supports proposals, approval, explicit apply and verification for seven resource types.
+
+The reference lab used two Nexus 9300v switches, an IOS core and four logical endpoints in CML. Private HTTPS transport, full Genie parsing and access to external data sources ran off the switches. Physical Nexus hardware, reboot recovery and production change control still need qualification.
+
+[Install and operate NexusClaw](docs/nexusclaw/README.md) · [MCP tools](mcp-servers/catalyst-edge-mcp/README.md) · [Compare with CatClaw](specs/9001-nexusclaw/parity.md) · [Review the evidence](specs/9001-nexusclaw/verification.md)
 
 ## NetClaw on a Catalyst 9300 (Edge Border, under development)
 
