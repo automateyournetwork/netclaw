@@ -1,0 +1,146 @@
+[
+  {
+    "engine": "native",
+    "scenario": "mcp",
+    "status": "WARNING",
+    "guard": "succeeded",
+    "workflowMs": 83538.207,
+    "metrics": [
+      {
+        "metric": "nodes.booted",
+        "value": 6
+      },
+      {
+        "metric": "peers.established",
+        "value": 16
+      },
+      {
+        "metric": "peers.down",
+        "value": 0
+      },
+      {
+        "metric": "peers.missing",
+        "value": 0
+      },
+      {
+        "metric": "peers.zero",
+        "value": 0
+      },
+      {
+        "metric": "peers.unknown",
+        "value": 0
+      },
+      {
+        "metric": "management.verified",
+        "value": 6
+      },
+      {
+        "metric": "management.failed",
+        "value": 0
+      },
+      {
+        "metric": "management.unknown",
+        "value": 0
+      },
+      {
+        "metric": "cpu.maximum",
+        "value": 0
+      },
+      {
+        "metric": "memory.maximum",
+        "value": 20
+      },
+      {
+        "metric": "cdp.entries",
+        "value": 16
+      },
+      {
+        "metric": "cdp.devices_without_neighbors",
+        "value": 0
+      },
+      {
+        "metric": "version.distinct_versions",
+        "value": 1
+      }
+    ],
+    "providers": {
+      "nodeReads": 1,
+      "inventories": 6,
+      "showReads": 36
+    },
+    "alerts": 1,
+    "gaps": 0
+  },
+  {
+    "engine": "swamp",
+    "scenario": "mcp",
+    "status": "WARNING",
+    "guard": "succeeded",
+    "workflowMs": 85931.692,
+    "metrics": [
+      {
+        "metric": "nodes.booted",
+        "value": 6
+      },
+      {
+        "metric": "peers.established",
+        "value": 16
+      },
+      {
+        "metric": "peers.down",
+        "value": 0
+      },
+      {
+        "metric": "peers.missing",
+        "value": 0
+      },
+      {
+        "metric": "peers.zero",
+        "value": 0
+      },
+      {
+        "metric": "peers.unknown",
+        "value": 0
+      },
+      {
+        "metric": "management.verified",
+        "value": 6
+      },
+      {
+        "metric": "management.failed",
+        "value": 0
+      },
+      {
+        "metric": "management.unknown",
+        "value": 0
+      },
+      {
+        "metric": "cpu.maximum",
+        "value": 0
+      },
+      {
+        "metric": "memory.maximum",
+        "value": 20
+      },
+      {
+        "metric": "cdp.entries",
+        "value": 16
+      },
+      {
+        "metric": "cdp.devices_without_neighbors",
+        "value": 0
+      },
+      {
+        "metric": "version.distinct_versions",
+        "value": 1
+      }
+    ],
+    "providers": {
+      "nodeReads": 1,
+      "inventories": 6,
+      "showReads": 36
+    },
+    "alerts": 1,
+    "gaps": 0
+  }
+]
