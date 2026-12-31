@@ -2,6 +2,10 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.2.9] - 2026-12-31
+
+Public name: NetClaw 2.3. CatClaw gains a read-only endpoint explorer: MAC, ARP and IPv6 neighbour tables joined into one bounded view, with trace, move and duplicate-IP detection. The Border now re-advertises its health to federated peers every 90 seconds, so a parent HUD no longer shows a stale CatClaw card. The Edge build check no longer trips on `secret(...)` function calls. [Spec 9002](specs/9002-catclaw-endpoint-explorer/HANDOFF.md) · [Release notes](docs/releases/2.2.9.md)
+
 ## [2.2.8] - 2026-12-29
 
 Installs the rustunifimcp 0.10.1 and rust-proxmoxmcp 1.2.1 security releases. Spec [305-unifi-mcp](specs/305-unifi-mcp/spec.md). See [release notes](docs/releases/2.2.8.md).
