@@ -252,6 +252,20 @@ The builder checked four retained responses at 390 and 1440 pixels in isolated C
 
 The updated tests passed 282 Nexus, 5 renderer, 61 EOS and 1,689 Catalyst cases. Catalyst recorded the same six skips and four warnings. All 100 recorded question checks passed, including 60 answers with explicit limits. The 100 separate offline fault cases were detected. This exercise used the original observations and made no new forwarding measurements.
 
+### Advisory age and CISA coverage · December 31 UTC
+
+Build `5c0d79e7` corrects two misleading signals. The provider previously timestamped a Cisco disk cache hit with the time of the new request. The browser also displayed a green verification badge for a successful NVD lookup. The corrected views label the lookup, show its age and preserve the need for a separate applicability review.
+
+I checked the measured NX-OS release directly against Cisco and NVD, then compared its references with the [CISA catalog](https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json) and [official mirror](https://github.com/cisagov/kev-data). The two December 30 catalogs were byte-identical. They contained 1,882 entries. Zero of the 18 Cisco references appeared in that edition. Cisco returned the same seven candidates. The product lists did not explicitly identify the virtual 9300v. Neither the catalog comparison nor the product names settle applicability.
+
+The packaged provider ran in a separate process against the original cache. Both isolated Linux images preserved an observation over seven minutes old. The Cisco and NVD results remained warnings. The CISA summary included only the date, 18 checked and zero listed. Re-evaluation past the retention limit returned unknown. The source archive contained 13 matching provider files. All 373 staged inputs, the two images and the 59-file incremental application bundle passed inspection.
+
+The Nexus suite passed 318 tests. Six renderer tests and 61 EOS tests passed. The four archived reports retained the counts in the table above. All 100 question checks and the separate offline fault checks passed again. The new release and catalog checks passed with the documented legacy exceptions.
+
+The Catalyst regression suite passed 1,690 cases with five skips and four warnings. Each skipped case passed separately. Two static checks read a private copy of the installed, locally modified NVD source. The other three ran with a real pyATS environment and fixture device, the memory module on its import path, and a separate environment without the optional NETCONF client, respectively. These checks add no live switch evidence.
+
+These provider runs used public release data only. They did not publish heartbeats or renew either switch report. The last live Nexus inventory on the Gateway still carried six checks per leaf. T040 remains open for the full switch-to-Gateway observation, including the updated provider and both authenticated device links.
+
 ## Acceptance map
 
 | Spec 9001 criterion | Evidence | Remaining limit |
