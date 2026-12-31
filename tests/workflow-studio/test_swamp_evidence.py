@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "mcp-servers/protocol-mcp")]
-from workflow_studio import studio, swamp_evidence as evidence
+from workflow_studio import registry, state_mcp, studio, subnet_provider, swamp_evidence as evidence
 from workflow_studio.bgp import Refused
 
 
@@ -46,6 +46,118 @@ def sample(home, engine="native", scenario="healthy", cached=None):
     trace.write_text("".join(json.dumps(dict(timestamp=at, type=t, payload=p)) + "\n" for t, p in events))
     runpy.run_path(str(ROOT / "scripts/workflow-usage.py"))["reconcile"](home, rid, trace)
     return rid
+
+
+def operation_case(*, state="compare", ready=True, local=False):
+    """Detached synthetic report with private labels unrelated to the operation roles."""
+    tokens = ["private-a:subnet-calculator.summary=192.0.2.0/24",
+              "private-b:subnet-calculator.summary=::/0"]
+    values = {"private-a": dict(kind="subnet", cidr="192.0.2.0/24", address_count="256"),
+              "private-b": dict(kind="subnet", cidr="::/0", address_count=str(2**128))}
+    markers, skipped = [], []
+
+    def calls(provider, *tools):
+        markers.extend(dict(provider=provider, tool=tool, calls=1, ms=1, command="private-command")
+                       for tool in tools)
+
+    calls("subnet-calc-mcp", "subnet_calculator", "subnet_calculator_v6")
+    scope = None
+    baseline = None
+    samples = {}
+    if not local:
+        scope = dict(routers=["private-r1", "private-r2"])
+        tokens += ["private-cap:cml-admin.capacity", "private-lab:cml-lab-lifecycle.status",
+                   "private-wire:cml-topology-builder.links", "private-router:pyats-health-check.cpu:private-lab",
+                   f"private-key:pyats-state-compare.{state}=private-reference:private-lab"]
+        values["private-cap"] = dict(kind="capacity", eligible=True, healthy=True)
+        samples["private-cap"] = dict(free_mib=8128, cpu_percent=23, load1=1.25)
+        values["private-lab"] = dict(kind="status", routers=2, booted=2 if ready else 0,
+                                     state="STARTED" if ready else "STOPPED")
+        values["private-wire"] = dict(kind="links", fabric=1, management=2, total=3)
+        calls("cml-mcp", "get_cml_status", "get_cml_statistics", "get_nodes_for_cml_lab",
+              "get_cml_labs", "get_nodes_for_cml_lab", "get_all_links_for_lab")
+        baseline = "f"*64 if state == "compare" else None
+        if ready:
+            values["private-router"] = dict(kind="cpu", devices=2, maximum=13)
+            calls("pyats-mcp", "pyats_list_devices", "pyats_run_show_command", "pyats_run_show_command",
+                  "pyats_list_devices", "pyats_state_" + state, "pyats_state_" + state)
+            if state == "compare":
+                values["private-key"] = dict(kind="comparison", devices=2, changed=0, unknown=0, errors=0,
+                                             changes=0, truncated=False, digest="a"*64)
+            else:
+                values["private-key"] = dict(kind="snapshot", devices=2, digest="a"*64)
+        else:
+            skipped = ["private-router", "private-key"]
+    tokens.append("private-end:studio.report:" + ",".join(t.split(":")[0] for t in tokens))
+    with patch.object(registry, "_pin", return_value="b"*64), \
+            patch.object(subnet_provider, "binding", return_value="c"*64), \
+            patch.object(state_mcp, "pin", return_value=baseline):
+        plan = registry.compile_plan(tokens, None, scope)
+    spec = dict(name="private-workflow", version=1, graph=plan, scope=scope, tokens=tokens)
+    result = registry.summarize(values, skipped)
+    steps = [dict(step=key, state="succeeded", ms=1) for key in [*values, "private-end"]]
+    steps += [dict(step=key, state="skipped") for key in skipped]
+    report = dict(schema="composition-v3", scenario="ops", engine="native", name=spec["name"],
+                  version=1, definition=studio.digest(spec), steps=steps, status=result["status"],
+                  result=result, samples=samples, providers=markers, elapsed_ms=20, baseline=baseline, observed={})
+    return report, spec
+
+
+class OperationProjectionTests(unittest.TestCase):
+    def test_private_aggregates_and_timing_independent_result(self):
+        report, spec = operation_case()
+        row = evidence._project(report, spec, 1, None)
+        for secret in ("private-", "192.0.2.0", "::/0", str(2**128), "a"*64, "f"*64, "free_mib", "8128"):
+            self.assertNotIn(secret, json.dumps(row))
+        self.assertTrue(row["hasBaseline"])
+        self.assertIsNone(row["observedDigest"])
+        self.assertEqual(row["guard"], "succeeded")
+        self.assertEqual(row["providers"], dict(ipv4Calculations=1, ipv6Calculations=1, nodeReads=2,
+                         healthReads=1, statisticsReads=1, labReads=1, linkReads=1, inventories=2,
+                         showReads=2, snapshots=0, comparisons=2))
+        self.assertIn(dict(metric="cpu.maximum", value=13), row["metrics"])
+        self.assertIn(dict(metric="links.total", value=3), row["metrics"])
+        self.assertIn(dict(metric="comparison.devices", value=2), row["metrics"])
+        report["samples"]["private-cap"]["free_mib"] += 3
+        report["engine"] = "swamp"
+        report["steps"][0]["ms"] = 50
+        self.assertEqual(row["resultDigest"], evidence._project(report, spec, 2, None)["resultDigest"])
+        report["result"]["values"]["private-key"]["digest"] = "d"*64
+        self.assertNotEqual(row["resultDigest"], evidence._project(report, spec, 2, None)["resultDigest"])
+
+    def test_ready_guard_and_baseline(self):
+        report, spec = operation_case(ready=False)
+        row = evidence._project(report, spec, 1, None)
+        self.assertEqual((row["guard"], row["status"], row["gaps"]), ("skipped", "INCOMPLETE", 2))
+        self.assertEqual(row["providers"]["inventories"], 0)
+        self.assertTrue(row["hasBaseline"])
+        self.assertIsNone(row["steps"][-1]["ms"])
+        report["steps"][-1].update(state="succeeded", ms=2)
+        with self.assertRaises(Refused):
+            evidence._project(report, spec, 1, None)
+        for kwargs in (dict(state="snapshot"), dict(local=True)):
+            report, spec = operation_case(**kwargs)
+            row = evidence._project(report, spec, 1, None)
+            self.assertFalse(row["hasBaseline"])
+            self.assertEqual(row["providers"]["snapshots"], 0 if kwargs.get("local") else 2)
+            report["baseline"] = "f"*64
+            with self.assertRaises(Refused):
+                evidence._project(report, spec, 1, None)
+
+    def test_malformed_operation_evidence(self):
+        for mutate in (lambda r: r.update(baseline=None), lambda r: r.update(baseline="0"*64),
+                       lambda r: r.update(schema="composition-v2"), lambda r: r.update(scenario="mcp"),
+                       lambda r: r["result"]["values"]["private-key"].update(errors=True),
+                       lambda r: r["result"]["values"]["private-router"].update(kind="peers"),
+                       lambda r: r["result"]["values"]["private-wire"].update(fabric=99),
+                       lambda r: r["providers"].pop(), lambda r: r["providers"][0].update(calls=True),
+                       lambda r: r["providers"][0].update(tool="subnet_calculator_v6"),
+                       lambda r: r["providers"][0].update(provider="pyats-mcp"),
+                       lambda r: r["steps"][0].update(step="private-end")):
+            report, spec = operation_case()
+            mutate(report)
+            with self.assertRaises(Refused):
+                evidence._project(report, spec, 1, None)
 
 
 class EvidenceTests(unittest.TestCase):
@@ -285,6 +397,27 @@ def live():
         check.assertEqual(lookup("benchmark", pairs=[[1, 2]])["pairCount"], 1)
         for i in range(3, 24, 2):
             refuse([[1, 2], [i, i+1]])
+        repo = home / "operations"
+        repo.mkdir(mode=0o700)
+        cli("repo", "init", ".", "--tool", "none")
+        controls = []
+        for options in (dict(local=True), {}, dict(ready=False), {}, {}, {}):
+            report, spec = operation_case(**options)
+            for engine in ("native", "swamp"):
+                report["engine"] = engine
+                controls.append(evidence._project(report, spec, len(controls)+1, rows[0]["usage"]))
+        controls[7]["hasBaseline"] = False
+        controls[9]["providers"]["comparisons"] = 0
+        controls[11]["guard"] = "absent"
+        with patch.object(evidence, "snapshot", return_value=controls):
+            evidence.stage(repo, home, "private-case", 1)
+        cli("behavior", "create", "@calcuttin/netclaw-evidence", "review")
+        check.assertEqual(lookup("benchmark", pairs=[[1, 2]])["scenario"], "ops")
+        check.assertEqual(lookup("benchmark", pairs=[[3, 4]])["pairCount"], 1)
+        check.assertIsNotNone(lookup("compare", left=4, right=3)["swampMinusNative"])
+        check.assertIsNone(lookup("compare", left=5, right=6)["swampMinusNative"])
+        for i in range(5, 12, 2):
+            refuse([[i, i+1]])
         print("Swamp evidence contracts passed on eight fixture runs and detached synthetic controls.")
 
 

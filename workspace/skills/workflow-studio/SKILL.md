@@ -1,6 +1,6 @@
 ---
 name: workflow-studio
-description: "Compose and run versioned synthetic or read-only CML workflows in chat with native or Swamp orchestration. Also save Daily BGP Health reports for approved IOS XE labs."
+description: "Compose, save and run private subnet, CML and pyATS BGP snapshot or comparison workflows in chat using native or Swamp orchestration. Also supports versioned synthetic workflows and Daily BGP Health reports."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -12,6 +12,25 @@ metadata:
 Use for saved reports, including “make this my daily BGP check”, “save that workflow” and “rerun my morning report”. Single local operator only. Start or resume the normal GAIT session first. Use the workspace root as the working directory. Never use this pilot to fulfill named, delegated, protected or production requests.
 
 ## Composer · synthetic by default
+
+### Reviewed operations
+
+Use `draft-ops` for an explicit subnet, CML capacity, lab status, link count or pyATS BGP state request. Use the user's canonical IPv4 or IPv6 network and prefix. Use `local` for calculator-only reports. For lab work require the approved aliases in order, a read-only MCP scope and explicit intent. Only registered operations in `compose coverage` may execute. Never pass arbitrary commands, skill text, credentials, paths or controller IDs.
+
+Start with one draft. Show the effect of every step, the graph hash and the Review value. Wait for the operator to approve saving. Substitute the exact Review value for REVIEW. A run needs explicit authorization and the literal source `ops`. Use the requested engine for the whole version. Collect output from the original process until it exits. On an uncertain result inspect history and receipts before doing anything else.
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-ops prefix new native local net:subnet-calculator.summary=192.0.2.0/24 r:studio.report:net
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-ops baseline new native R1,R2 power:cml-lab-lifecycle.status before:pyats-state-compare.snapshot=morning:power r:studio.report:power,before
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose save baseline REVIEW
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose run baseline v1 native ops
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-ops morning-check new native R1,R2 net:subnet-calculator.summary=192.0.2.0/24 room:cml-admin.capacity power:cml-lab-lifecycle.status links:cml-topology-builder.links delta:pyats-state-compare.compare=morning:power r:studio.report:net,room,power,links,delta
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose save morning-check REVIEW
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose run morning-check v1 native ops
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose rerun morning-check v1 swamp ops
+```
+
+Each router read requires one preceding status dependency. Include every selected step in the final private report. A stopped lab skips guarded reads and leaves gaps. Never start, stop, reconfigure or deliver from this skill. Snapshots write private, immutable BGP state on the operator host. Use a fresh reference for each capture. Compare only against an existing reference for the identical scope. Report any gaps, changes and truncation explicitly. Copy run and GAIT identifiers exactly.
 
 ### CML MCP with direct pyATS SSH
 

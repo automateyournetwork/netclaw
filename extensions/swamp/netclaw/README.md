@@ -8,6 +8,8 @@ The runner initializes a fresh private repository, checks the SHA-256 pin in `sc
 
 The dispatch behavior's `execute` method accepts a v4 UUID in `runRef` and a validated step label. It contacts a temporary socket inside an owner-only directory specific to that run. The broker checks the run, step, dependencies, guard and single-use claim. The same dispatcher runs each authorized operation for both engines. The returned resource contains a run reference, step name and exception flag. Swamp uses the report flag for the final guard. A guarded skip must be confirmed in history. The workflow cannot be rerun from stored YAML alone after the broker closes. Use a fresh Studio run.
 
+For [reviewed operations](../../../docs/WORKFLOW-OPERATIONS.md), the status response adds a boolean `ready`. Swamp evaluates the guard before every dependent device job. The dispatcher independently enforces the same check. A skipped read produces a visible gap in the private Studio report. Raw CIDRs, baseline paths and router credentials stay out of the dispatch payload. Use non-sensitive step IDs since they appear in Swamp history.
+
 ## Choose router checks in chat
 
 > Draft a read-only MCP workflow for my approved routers. Check CML readiness, IPv4 BGP, the management interface, CPU, memory, software versions and CDP neighbors. Flag CPU or memory above 80%. Keep the report private, explain alerts only and use Swamp. Show me the draft before saving.

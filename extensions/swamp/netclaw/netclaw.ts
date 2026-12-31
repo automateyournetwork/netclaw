@@ -6,7 +6,10 @@ const request = z.object({
   step: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
 }).strict();
 
-const response = request.extend({ exception: z.boolean() });
+const response = request.extend({
+  exception: z.boolean(),
+  ready: z.boolean().optional(),
+});
 
 async function dispatch(input: z.infer<typeof request>) {
   const socket = await Deno.connect({
@@ -41,11 +44,11 @@ async function dispatch(input: z.infer<typeof request>) {
 
 export const behavior = {
   type: "@calcuttin/netclaw",
-  version: "2026.12.31.1",
+  version: "2026.12.31.4",
   globalArguments: z.object({}),
   resources: {
     result: {
-      description: "Run-local dispatch acknowledgement and exception flag",
+      description: "Run-local acknowledgement and branch flags",
       schema: response,
       lifetime: "infinite" as const,
       garbageCollection: 1,

@@ -3,7 +3,7 @@ import { z } from "npm:zod@4";
 
 // deno-fmt-ignore
 const embedded = "NETCLAW_CATALOG_SNAPSHOT";
-const source = z.enum(["fixture", "cml", "mcp"]);
+const source = z.enum(["fixture", "cml", "mcp", "ops"]);
 const key = z.string().regex(/^[a-z0-9][a-z0-9-]{0,95}$/);
 const provider = z.string().regex(/^[a-z0-9][a-zA-Z0-9_-]{0,95}$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -13,6 +13,10 @@ const operation = z.object({
   output: key,
   provider,
   tools: z.array(provider),
+  argument: z.enum(["none", "cidr", "reference"]).optional(),
+  dependency: z.enum(["none", "status"]).optional(),
+  effect: z.enum(["compute", "private-snapshot", "read"]).optional(),
+  version: z.literal(1).optional(),
 }).strict();
 const skill = z.object({
   id: key,
@@ -34,6 +38,7 @@ const stats = z.object({
   fixture: count,
   cml: count,
   mcp: count,
+  ops: count,
 }).strict();
 const result = z.object({
   digest,
@@ -73,8 +78,15 @@ const selector = z.string().regex(
 );
 const request = z.object({
   source,
-  operations: z.array(selector).min(1).max(14),
+  operations: z.array(selector).min(1).max(15),
   threshold: threshold.optional(),
+  params: z.array(
+    z.object({
+      at: z.number().int().min(1).max(15),
+      cidr: z.string().max(49).optional(),
+      reference: z.string().max(32).optional(),
+    }).strict(),
+  ).min(1).max(15).optional(),
 }).strict();
 const proposal = z.object({
   digest,
@@ -93,7 +105,20 @@ function inventory() {
   return snapshot.parse(JSON.parse(embedded));
 }
 
-function requiredReads(profile: z.infer<typeof source>, kinds: Set<string>) {
+function requiredReads(
+  profile: z.infer<typeof source>,
+  kinds: Set<string>,
+  selected: z.infer<typeof operation>[] = [],
+) {
+  if (profile === "ops") {
+    if (!selected.length) return ["one registered operation"];
+    if (
+      selected.some((op) => op.dependency === "status") && !kinds.has("status")
+    ) {
+      return ["status"];
+    }
+    return [];
+  }
   return profile === "fixture"
     ? (kinds.size ? [] : ["any fixture read"])
     : ["nodes", "peers"].filter((kind) => !kinds.has(kind));
@@ -118,7 +143,7 @@ function compare(skills: string[]) {
     });
     const kinds = new Set(operations.map((op) => op.output));
     kinds.delete("advice");
-    const missingReads = requiredReads(source, kinds);
+    const missingReads = requiredReads(source, kinds, operations);
     return {
       source,
       compatible: !unboundSkills.length && !missingReads.length,
@@ -135,8 +160,147 @@ function compare(skills: string[]) {
   });
 }
 
+// Reject host bits instead of silently widening a requested scope. Studio
+// independently normalizes the CIDR with ipaddress at publication.
+function network(value: string) {
+  if (!/^[a-fA-F0-9:.]{2,45}\/(?:0|[1-9][0-9]{0,2})$/.test(value)) return false;
+  const [ip, length] = value.split("/");
+  const prefix = Number(length);
+  const bytes = (address: string) =>
+    address.split(".").map((part) =>
+      /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255
+        ? Number(part)
+        : NaN
+    );
+  let words: number[];
+  const bits = ip.includes(":") ? 16 : 8;
+  if (bits === 8) {
+    words = bytes(ip);
+    if (words.length !== 4 || !words.every(Number.isInteger)) return false;
+  } else {
+    let address = ip;
+    if (ip.includes(".")) {
+      const last = ip.lastIndexOf(":") + 1;
+      const octets = bytes(ip.slice(last));
+      if (octets.length !== 4 || !octets.every(Number.isInteger)) return false;
+      address = ip.slice(0, last) +
+        (octets[0] * 256 + octets[1]).toString(16) + ":" +
+        (octets[2] * 256 + octets[3]).toString(16);
+    }
+    const halves = address.split("::");
+    if (halves.length > 2) return false;
+    const left = halves[0] ? halves[0].split(":") : [];
+    const right = halves[1] ? halves[1].split(":") : [];
+    const pad = 8 - left.length - right.length;
+    if (halves.length === 1 ? pad !== 0 : pad < 1) return false;
+    const parts = [...left, ...Array(pad).fill("0"), ...right];
+    if (!parts.every((s) => /^[0-9a-fA-F]{1,4}$/.test(s))) return false;
+    words = parts.map((s) => parseInt(s, 16));
+    if (words.slice(0, 5).every((n) => n === 0) && words[5] === 65535) {
+      return false;
+    }
+  }
+  return prefix <= bits * words.length && words.every((n, i) => {
+    const host = Math.max(0, Math.min(bits, (i + 1) * bits - prefix));
+    return n % (2 ** host) === 0;
+  });
+}
+
+function operationsPlan(
+  input: z.infer<typeof request>,
+  data: z.infer<typeof snapshot>,
+) {
+  const blockers: string[] = [];
+  const tokens: string[] = [];
+  const labels: string[] = [];
+  const selected = new Set<string>();
+  const params = input.params ?? [];
+  if (input.threshold !== undefined) {
+    blockers.push("This source has no threshold.");
+  }
+  if (
+    new Set(params.map((p) => p.at)).size !== params.length ||
+    params.some((p) => p.at > input.operations.length)
+  ) {
+    blockers.push("Use one parameter record per selected position.");
+  }
+  let status = "";
+  let nets = 0;
+  for (const [i, id] of input.operations.entries()) {
+    const prefix = "Selection " + (i + 1) + " ";
+    const row = data.skills.find((s) => s.id === id.split(".")[0]);
+    const op = row?.operations.find((o) =>
+      o.source === "ops" && o.operation === id
+    );
+    if (!op?.argument || !op.dependency || !op.effect || op.version !== 1) {
+      blockers.push(prefix + "needs an exact registered operation.");
+      continue;
+    }
+    if (selected.has(id) && op.argument !== "cidr") {
+      blockers.push(prefix + "duplicates an operation.");
+    }
+    selected.add(id);
+    const param = params.find((p) => p.at === i + 1);
+    let arg = "";
+    let label = op.output;
+    if (op.argument === "cidr") {
+      if (
+        !param?.cidr || param.reference !== undefined || !network(param.cidr)
+      ) {
+        blockers.push(prefix + "needs a network CIDR without host bits.");
+      } else {
+        arg = "=" + param.cidr;
+      }
+      label = ++nets === 1 ? "net" : "net" + nets;
+    } else if (op.argument === "reference") {
+      if (
+        !param?.reference || param.cidr !== undefined ||
+        !/^[a-z][a-z0-9-]{0,31}$/.test(param.reference)
+      ) {
+        blockers.push(prefix + "needs a valid private snapshot name.");
+      } else {
+        arg = "=" + param.reference;
+      }
+      if (op.output === "comparison") label = "delta";
+    } else if (param) {
+      blockers.push(prefix + "does not take a parameter.");
+    }
+    if (op.dependency === "status" && !status) {
+      blockers.push(prefix + "requires an earlier cml-lab-lifecycle.status.");
+    }
+    if (op.output === "status") label = status = "power";
+    if (labels.includes(label) || label === "r") {
+      blockers.push("Repeated step ID.");
+    }
+    labels.push(label);
+    tokens.push(
+      label + ":" + id + arg + (op.dependency === "status" ? ":" + status : ""),
+    );
+  }
+  if (
+    selected.has("pyats-state-compare.snapshot") &&
+    selected.has("pyats-state-compare.compare")
+  ) {
+    blockers.push("Capture and compare in separate workflows.");
+  }
+  tokens.push("r:studio.report:" + labels.join(","));
+  return proposal.parse({
+    digest: data.digest,
+    source: input.source,
+    scope: "Offline proposal only. Review every step and binding in Studio.",
+    compatible: !blockers.length,
+    threshold: null,
+    blockers,
+    tokens: blockers.length ? [] : tokens,
+  });
+}
+
 function plan(input: z.infer<typeof request>) {
   const data = inventory();
+  if (input.source === "ops") return operationsPlan(input, data);
+  if (input.params || input.operations.length > 14) {
+    throw new Error("This source allows up to 14 operations and no params");
+  }
   const blockers: string[] = [];
   const reads = new Map<string, string>();
   let advice = false;
@@ -257,6 +421,7 @@ function answer(
       fixture: countSource("fixture"),
       cml: countSource("cml"),
       mcp: countSource("mcp"),
+      ops: countSource("ops"),
     },
     pages: method === "coverage" ? 0 : pages,
     page: method === "coverage" ? 0 : page,
@@ -282,7 +447,7 @@ async function save(
 
 export const behavior = {
   type: "@calcuttin/netclaw-catalog",
-  version: "2026.12.31.2",
+  version: "2026.12.31.4",
   globalArguments: z.object({}),
   resources: {
     catalog: {
@@ -328,7 +493,8 @@ export const behavior = {
       },
     },
     compare: {
-      description: "Check selected skills across fixture, CML and MCP sources",
+      description:
+        "Check selected skills across fixture, CML, MCP and ops sources",
       arguments: selection,
       execute(args: unknown, context: Record<string, unknown>) {
         const result = compare(selection.parse(args).skills);

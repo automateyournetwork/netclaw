@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@calcuttin/netclaw"
-version: "2026.12.31.3"
+version: "2026.12.31.4"
 description: "Discover skills, dispatch approved NetClaw steps and review private evidence locally."
 behaviors:
   - netclaw.ts

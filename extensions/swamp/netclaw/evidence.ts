@@ -20,7 +20,16 @@ const summary = z.object({
   index,
   version: count,
   engine: z.enum(["native", "swamp"]),
-  scenario: z.enum(["healthy", "down", "busy", "missing", "gap", "cml", "mcp"]),
+  scenario: z.enum([
+    "healthy",
+    "down",
+    "busy",
+    "missing",
+    "gap",
+    "cml",
+    "mcp",
+    "ops",
+  ]),
   status: z.enum(["HEALTHY", "WARNING", "INCOMPLETE", "CRITICAL"]),
   workflowMs: ms,
   hasBaseline: z.boolean(),
@@ -38,6 +47,12 @@ const step = z.object({
     "memory",
     "cdp",
     "version",
+    "subnet",
+    "status",
+    "capacity",
+    "links",
+    "snapshot",
+    "comparison",
     "assess",
     "report",
     "advice",
@@ -61,6 +76,17 @@ const observation = z.object({
     "cdp.entries",
     "cdp.devices_without_neighbors",
     "version.distinct_versions",
+    "status.routers",
+    "status.booted",
+    "links.fabric",
+    "links.management",
+    "links.total",
+    "snapshot.devices",
+    "comparison.devices",
+    "comparison.changed",
+    "comparison.unknown",
+    "comparison.errors",
+    "comparison.changes",
   ]),
   value: count.nullable(),
 }).strict();
@@ -72,8 +98,16 @@ const detail = summary.extend({
     nodeReads: count,
     inventories: count,
     showReads: count,
+    healthReads: count.optional(),
+    statisticsReads: count.optional(),
+    labReads: count.optional(),
+    linkReads: count.optional(),
+    snapshots: count.optional(),
+    comparisons: count.optional(),
+    ipv4Calculations: count.optional(),
+    ipv6Calculations: count.optional(),
   }).strict(),
-  metrics: z.array(observation).max(14),
+  metrics: z.array(observation).max(24),
   steps: z.array(step).min(1).max(16),
 });
 const history = z.object({
@@ -142,7 +176,47 @@ type Row = z.infer<typeof detail>;
 function lookup(rows: Row[], index: number) {
   const row = rows[index - 1];
   if (row?.index !== index) throw new Error("Unknown snapshot index");
+  if (row.scenario === "ops") checkOperations(row);
   return row;
+}
+
+// The saved definition commits to the baseline digest for a comparison.
+// A BGP show call is independent of a snapshot or state comparison.
+function checkOperations(row: Row) {
+  const p = row.providers;
+  const roles = row.steps.map((s) => s.role);
+  const show = ["peers", "management", "cpu", "memory", "cdp", "version"];
+  const guarded = [...show, "nodes", "snapshot", "comparison"];
+  const devices = row.steps.filter((s) => guarded.includes(s.role));
+  const state = devices[0]?.state ?? "absent";
+  const ok = row.steps.filter((s) => s.state === "succeeded");
+  const calls = (...names: string[]) =>
+    ok.filter((s) => names.includes(s.role)).length;
+  const routers =
+    row.metrics.find((m) => m.metric === "status.routers")?.value ?? 0;
+  if (
+    row.steps.length < 2 || calls("report") !== 1 ||
+    calls("advice", "assess") ||
+    row.guard !== state || devices.some((s) => s.state !== state) ||
+    row.steps.some((s) => s.state === "skipped" && !guarded.includes(s.role)) ||
+    (state === "skipped" && !row.gaps) ||
+    (devices.length > 0 &&
+      (calls("status") !== 1 || routers < 1 || routers > 6)) ||
+    row.hasBaseline !== roles.includes("comparison") ||
+    Boolean(row.observedDigest) !== Boolean(calls("peers")) ||
+    p.nodeReads !== calls("status", "links", "nodes") ||
+    p.healthReads !== calls("capacity") ||
+    p.statisticsReads !== calls("capacity") ||
+    p.labReads !== calls("status") || p.linkReads !== calls("links") ||
+    p.inventories !== calls(...show, "snapshot", "comparison") ||
+    p.showReads !== routers * calls(...show) ||
+    p.snapshots !== routers * calls("snapshot") ||
+    p.comparisons !== routers * calls("comparison") ||
+    p.ipv4Calculations === undefined || p.ipv6Calculations === undefined ||
+    p.ipv4Calculations + p.ipv6Calculations !== calls("subnet")
+  ) {
+    throw new Error("Inconsistent operation evidence at index " + row.index);
+  }
 }
 
 function brief(row: Row) {
@@ -158,8 +232,11 @@ function compare(a: Row, b: Row) {
   const sameGuard = n.guard === s.guard;
   const complete = !n.gaps && !s.gaps && n.status !== "INCOMPLETE" &&
     s.status !== "INCOMPLETE";
+  const sameInputs = n.scenario !== "ops" ||
+    (n.observedDigest === s.observedDigest &&
+      JSON.stringify(n.providers) === JSON.stringify(s.providers));
   const match = sameVersion && sameScenario && sameResult && sameGuard &&
-    complete;
+    complete && sameInputs;
   const left = n.usage;
   const right = s.usage;
   const usage = left && right
@@ -248,7 +325,8 @@ function aggregate(rows: Row[], pairs: number[][]) {
       const counts = Object.values(row.providers);
       if (
         JSON.stringify(row.providers) !== JSON.stringify(first.providers) ||
-        (row.scenario === "mcp" ? counts.includes(0) : counts.some(Boolean))
+        (row.scenario !== "ops" &&
+          (row.scenario === "mcp" ? counts.includes(0) : counts.some(Boolean)))
       ) {
         throw new Error("Inconsistent provider calls at index " + row.index);
       }
@@ -311,7 +389,7 @@ const retention = { lifetime: "infinite" as const, garbageCollection: 1 };
 
 export const behavior = {
   type: "@calcuttin/netclaw-evidence",
-  version: "2026.12.31.3",
+  version: "2026.12.31.4",
   globalArguments: z.object({}),
   resources: {
     history: {

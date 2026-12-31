@@ -100,7 +100,7 @@ def run(spec, directory, db, operation):
 
 
 def render(report):
-    if report.get("schema") == "composition-v2":
+    if report.get("schema") in ("composition-v2", "composition-v3"):
         from .composer import render as render_composition
         return render_composition(report)
     counts = report["counts"]
@@ -248,7 +248,8 @@ def execute(home, text, *, chat=False):
             if composing:
                 from . import composer
                 verb, name, draft = composer.parse(text)
-                audit["schema"] = "composition-v2"
+                explicit_ops = verb == "draft-ops" or (verb in ("run", "rerun") and draft[2:] == ["ops"])
+                audit["schema"] = "composition-v3" if explicit_ops else "composition-v2"
             else:
                 verb, name, draft = parse(text)
             audit.update(action=verb, workflow=digest(name) if name else None)

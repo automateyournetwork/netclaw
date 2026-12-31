@@ -1,4 +1,5 @@
 """Offline contracts. Direct --swamp mode also exercises a fresh local Swamp repo."""
+from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from workflow_studio import graph, swamp_catalog
+from workflow_studio import controller, graph, registry, state_mcp, subnet_provider, swamp_catalog
 
 
 class CatalogTests(unittest.TestCase):
@@ -27,8 +28,27 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(bool(row["blocker"]), not row["operations"])
             for op in row["operations"]:
                 self.assertEqual(op["operation"].split(".")[0], row["id"])
-                if op["source"] != "mcp" or op["operation"] == graph.ADVICE:
+                if op["source"] not in ("mcp", "ops") or op["operation"] == graph.ADVICE:
                     self.assertEqual(op["tools"], [])
+
+    def test_public_contract_projection(self):
+        with patch.object(state_mcp, "pin", side_effect=AssertionError("private baseline")), \
+                patch.object(subnet_provider, "binding", side_effect=AssertionError("local binding")), \
+                patch.object(controller, "verify", side_effect=AssertionError("installed runtime")):
+            records = {op["operation"]: op for row in swamp_catalog.snapshot()
+                       for op in row["operations"] if op["source"] == "ops"}
+        self.assertEqual(records.keys(), registry.OPERATIONS.keys())
+        for key, rule in registry.OPERATIONS.items():
+            item = records[key]
+            self.assertEqual(item, dict(operation=key, source="ops", tools=item["tools"], **asdict(rule)))
+        for key, names in controller.TOOLS.items():
+            self.assertEqual(records[key]["tools"], list(names))
+        self.assertEqual(records[registry.SUBNET]["tools"], list(subnet_provider.TOOLS.values()))
+        self.assertEqual(records[registry.CAPTURE]["tools"], ["pyats_list_devices", "pyats_state_snapshot"])
+        self.assertEqual(records[registry.COMPARE]["tools"], ["pyats_list_devices", "pyats_state_compare"])
+        with patch.dict(controller.TOOLS, {"unreviewed.read": ("unexpected",)}):
+            with self.assertRaisesRegex(ValueError, "tool mapping"):
+                swamp_catalog.snapshot()
 
     def test_only_reviewed_tools(self):
         routes = {op["operation"]: op for row in swamp_catalog.snapshot()
@@ -127,6 +147,11 @@ def live():
         check.assertEqual(counts["external"], sum(r["availability"] == "external" for r in rows))
         expected = [r for r in rows if any(op["source"] == "mcp" for op in r["operations"])]
         check.assertEqual(lookup("search", source="mcp")["skills"], expected[:10])
+        registered = [r for r in rows if any(op["source"] == "ops" for op in r["operations"])]
+        check.assertEqual(counts["ops"], len(registered))
+        check.assertEqual(lookup("search", source="ops")["skills"], registered[:10])
+        check.assertEqual(lookup("search", term="get_all_links_for_lab")["skills"][0]["id"],
+                          "cml-topology-builder")
         check.assertEqual(lookup("search", page=2)["skills"], rows[10:20])
         expected_show = {row["id"] for row in rows if any(
             "pyats_run_show_command" in op["tools"] for op in row["operations"])}
@@ -152,13 +177,22 @@ def live():
                           {"cml-node-operations.booted", "pyats-routing.bgp", "pyats-network.management"})
         route = compare("pyats-routing")
         check.assertTrue(route["fixture"]["compatible"])
+        check.assertEqual(route["ops"]["missingReads"], ["status"])
+        check.assertTrue(compare("cml-lab-lifecycle", "pyats-state-compare")["ops"]["compatible"])
+        check.assertTrue(compare("subnet-calculator")["ops"]["compatible"])
         for source in ("mcp", "cml"):
             check.assertFalse(route[source]["compatible"])
             check.assertEqual(route[source]["missingReads"], ["nodes"])
         blocked = compare("pyats-troubleshoot", "slack-report-delivery")
-        for entry in blocked.values():
+        check.assertEqual(set(blocked), {"fixture", "cml", "mcp", "ops"})
+        for source, entry in blocked.items():
             check.assertFalse(entry["compatible"])
-            check.assertEqual(entry["unboundSkills"], ["slack-report-delivery"])
+            # Only v2 supports the local advice step. Neither requested skill
+            # contributes a registered operation to a v3 graph.
+            expected = ["pyats-troubleshoot", "slack-report-delivery"] if source == "ops" else ["slack-report-delivery"]
+            check.assertEqual(entry["unboundSkills"], expected)
+            check.assertEqual([op["operation"] for op in entry["operations"]],
+                              [] if source == "ops" else [graph.ADVICE])
             check.assertTrue(entry["missingReads"])
 
         def compiled(source, reads, *, advice=False, threshold=None):
@@ -190,6 +224,64 @@ def live():
                 "pyats-health-check.version", "pyats-topology.cdp"]
         check.assertEqual(compiled("mcp", full, advice=True, threshold=100)["threshold"], 100)
 
+        def operations(ids, params=None):
+            options = {} if params is None else dict(params=params)
+            result = lookup("plan", source="ops", operations=ids, **options)
+            check.assertTrue(result["compatible"], result["blockers"])
+            check.assertIsNone(result["threshold"])
+            check.assertEqual(result["digest"], overview["digest"])
+            tokens = result["tokens"]
+            # Exercise the actual registry compiler without accessing any private
+            # device data, calculator host or snapshot files.
+            scope = {"routers": ["offline"]} if set(ids) - {registry.SUBNET} else None
+            with patch.object(subnet_provider, "binding", return_value="a"*64), \
+                    patch.object(state_mcp, "pin", return_value="b"*64):
+                graph_data = registry.compile_plan(tokens, repo, scope)
+            steps = graph_data["steps"]
+            check.assertEqual([s["op"] for s in steps], ids + [graph.REPORT])
+            check.assertEqual(steps[-1]["after"], [s["id"] for s in steps[:-1]])
+            for step in steps[:-1]:
+                if registry.OPERATIONS[step["op"]].dependency == "status":
+                    check.assertEqual(step["when"], "ready")
+                    check.assertEqual(step["after"], ["power"])
+                else:
+                    check.assertEqual(step["after"], [])
+            return tokens
+
+        net, power = registry.SUBNET, registry.STATUS
+        capture, delta = registry.CAPTURE, registry.COMPARE
+        addr = dict(at=1, cidr="192.0.2.0/24")
+        ref = dict(at=3, reference="bref")
+        check.assertEqual(operations([net, power, delta], [addr, ref]), [
+            "net:subnet-calculator.summary=192.0.2.0/24", "power:cml-lab-lifecycle.status",
+            "delta:pyats-state-compare.compare=bref:power", "r:studio.report:net,power,delta"])
+        operations([power, registry.CAPACITY, registry.LINKS, *full])
+        operations([power, capture], [dict(at=2, reference="capture-1")])
+        operations([registry.CAPACITY])
+        operations([net] * 15, [dict(at=i, cidr=f"2001:db8:{i}::/48") for i in range(1, 16)])
+        for ids, options in (
+            ([delta], dict(params=[dict(at=1, reference="first")])),
+            ([peers, power], {}),
+            ([power, power], {}),
+            ([power, graph.ADVICE], {}),
+            ([power, capture, delta], dict(params=[dict(at=2, reference="first"), ref])),
+            ([power, capture], {}),
+            ([power, delta], dict(params=[dict(at=2, reference="../bad")])),
+            ([net], dict(params=[dict(at=1, reference="wrong")])),
+            ([net], dict(params=[addr, addr])),
+            ([net], dict(params=[dict(addr, at=2)])),
+            ([power], dict(params=[addr])),
+            ([power, cpu], dict(threshold=80)),
+            ([net], {}),
+            *[([net], dict(params=[dict(at=1, cidr=value)])) for value in
+              ["192.0.2.1/24", "192.0.2.256/32", "::ffff:192.0.2.1/128", "2001:db8::1/64", "::/129"]],
+        ):
+            blocked = lookup("plan", source="ops", operations=ids, **options)
+            check.assertFalse(blocked["compatible"])
+            check.assertTrue(blocked["blockers"])
+            check.assertEqual(blocked["tokens"], [])
+            check.assertNotIn("../bad", json.dumps(blocked))
+
         for source, ops, options in (
             ("mcp", full + ["slack-report-delivery"], {}),
             ("mcp", [nodes, peers, "pyats-health-check"], {}),
@@ -213,6 +305,9 @@ def live():
         for source, ops, extra in (
             ("fixture", [], []),
             ("mcp", [nodes] * 15, []),
+            ("ops", [net] * 16, []),
+            ("fixture", [cpu], ["--input", 'params:json=[{"at":1,"reference":"wrong"}]']),
+            ("ops", [net], ["--input", 'params:json=[{"at":1,"command":"unreviewed"}]']),
             ("other", [peers], []),
             ("fixture", [cpu + ":extra"], []),
             ("fixture", [cpu], ["--input", "threshold=-1"]),

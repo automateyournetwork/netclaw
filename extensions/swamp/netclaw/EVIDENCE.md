@@ -39,10 +39,10 @@ Look for the following fields.
 | Field | Interpretation |
 | --- | --- |
 | `metrics` | Available aggregate observations, including node readiness, established peers, unknown or missing observations and verified management interfaces |
-| `providers` | Counts of CML MCP node listings, pyATS inventory calls and pyATS show calls recorded by the dispatcher. The direct CML and fixture paths have no MCP calls. |
-| `guard` | The optional advice step succeeded, was skipped for lack of alerts, or was absent from the graph. Gaps alone do not trigger advice. |
+| `providers` | Counts of CML MCP node listings, pyATS inventory calls and pyATS show calls recorded by the dispatcher, plus operation-specific counts on `ops`. The direct CML and fixture paths have no MCP calls. |
+| `guard` | On `ops`, readiness controls device steps. Other scenarios track the optional advice step, which only runs for alerts. |
 | `steps` | Ordered step roles and durations. A skipped step has no duration. Custom labels remain private. |
-| `hasBaseline` | A prior complete snapshot was selected. Without a baseline, live missing peers cannot be inferred from the first read. |
+| `hasBaseline` | On `ops`, the definition pins a private state comparison. On `mcp` and `cml`, a prior complete BGP report was selected. |
 | `observedDigest` | Digest of the normalized BGP observations, including peer states and prefix counts. A fixture or an empty observation set yields `null`. The export omits the underlying names and addresses. |
 | `workflowMs` | Wall time inside the workflow, including orchestration. Step times exclude part of that overhead. |
 | `usage` | Reconciled Codex calls, cached and uncached inputs, output and total. Reasoning is a subset of output. `turnMs` is the Codex turn duration when available, distinct from gateway duration and workflow time. |
@@ -61,6 +61,21 @@ Each requested [metric operation](README.md#choose-router-checks-in-chat) adds a
 
 Check `scenario` before interpreting CPU and memory. These keys also appear in synthetic fixtures. On `mcp`, the saved assessment compares each maximum with the shared threshold. Equality does not trigger an alert. CDP counts and version diversity are informational. When comparing two live runs, a change in any of these aggregates can change the normalized result digest even if both verdicts are healthy.
 
+### Review an operations workflow
+
+For a saved operations workflow, use the same export command with its name and version. Look for `scenario=ops` in history. The exporter checks the step roles against the saved operation contracts, checks the recorded provider calls against the selected operations and router count, and displays aggregate metrics by role. The report keeps custom labels, subnet addresses and snapshot references private.
+
+| Step role | What the evidence shows |
+| --- | --- |
+| `subnet` | One `ipv4Calculations` or `ipv6Calculations` call per calculation. Exact address counts, including large IPv6 ranges, remain in the private result covered by `resultDigest`. |
+| `capacity` | One `healthReads` and one `statisticsReads` call. The health and eligibility verdicts affect result matching. Free memory, CPU and load samples stay in the original evaluated report and can vary between matched runs. |
+| `status` and `links` | The selected and booted router counts, plus fabric, management and total link counts when requested. Each role uses one node listing and one lab or link listing. |
+| `snapshot` and `comparison` | Device counts, plus changed and unknown devices, change counts and error counts for comparisons. Each operation uses one inventory call and one state call per device. A capture creates a private baseline. Only a comparison consumes it. |
+
+The readiness guard succeeds when the lab is started and every selected router is booted. If a device step is skipped, the report records a gap and cannot contribute to a benchmark. A workflow without guarded steps shows `guard=absent`. A subnet-only workflow can therefore produce a complete matched pair with no lab, baseline or BGP observations.
+
+For repeated state checks, capture once and save a separate comparison workflow referencing that snapshot. Run the **same comparison version** with each engine. The saved definition binds the baseline digest and the export verifies that pin on each run. Only an explicit BGP peer check requires a populated `observedDigest`. The comparison verdict and evidence digest are already part of the normalized result.
+
 ## Compare one pair
 
 Choose one native run and one Swamp run from the same selection. Confirm the scenario, baseline availability and evidence completeness in history. Input order does not matter.
@@ -70,7 +85,7 @@ swamp behavior run review compare --input left=1 --input right=2
 swamp data query 'behaviorName == "review" && name == "compare" && isLatest' --single --select content --json
 ```
 
-The comparison includes both summaries and checks definition and version, scenario, normalized result digest and guard outcome. If any check differs or either result has gaps, `swampMinusNative` is `null`. Otherwise each signed difference is Swamp minus native. A positive time means the Swamp run took longer. Missing usage on either side suppresses token differences. The method never estimates cost or declares a winner. Equal aggregate reports do not prove identical live network inputs, cache conditions or baselines.
+The comparison includes both summaries and checks definition and version, scenario, normalized result digest and guard outcome. On `ops`, provider counts and BGP observation digests must also match. If any check differs or either result has gaps, `swampMinusNative` is `null`. Otherwise each signed difference is Swamp minus native. A positive time means the Swamp run took longer. Missing usage on either side suppresses token differences. The method never estimates cost or declares a winner. Equal aggregate reports do not prove identical live network inputs, cache conditions or baselines.
 
 Read the matching resource only after its method succeeds. A failed invocation can leave a previous result visible.
 
@@ -87,7 +102,7 @@ swamp behavior run review benchmark --input 'pairs:json=[[2,3],[4,5]]' &&
 
 - Select 1 to 50 pairs of distinct indexes, in strictly increasing chronological order. Either engine may run first. You can leave out a warmup or a failed attempt, but record every exclusion and its reason in the trial ledger. The behavior never infers pairs from adjacency.
 - The full selection must use one definition, version, scenario and provider call mix. Each pair must contain one run per engine with matching report and BGP digests, verdict, guard and step outcomes. The step check compares roles and states independently of read order or timing.
-- Both runs need reconciled usage and complete evidence. Live CML and MCP runs also need prior baselines and nonempty BGP observations. Different baseline IDs are normal for successive live reads. Equality of the current observations does not establish equality of the baseline contents.
+- Both runs need reconciled usage and complete evidence. The `cml` and `mcp` scenarios also need prior baselines and nonempty BGP observations. Different baseline IDs are normal for successive live reads. Equality of the current observations does not establish equality of the baseline contents. For `ops`, apply the operation-specific baseline and BGP checks above.
 - A missing counter, unknown index or any other failed check rejects the **entire selection** before writing a new benchmark resource. An older resource may still be visible. Inspect individual runs with `result` or `compare` before submitting another selection.
 
 The `benchmark` resource echoes `pairs`, `pairCount`, `scenario`, `version`, `nativeFirst` and `swampFirst`. The `native` and `swamp` objects sum `calls`, `cached`, `uncached`, `output`, `total` and `workflowMs`. The `swampMinusNative` object gives signed differences of these totals. A negative value means the selected Swamp runs consumed fewer units. Cached input counts once, and reasoning is already part of output. Only the workflow timer is summed. No chat duration or price is estimated. Review execution order, cache conditions and the complete ledger before interpreting a difference.

@@ -15,7 +15,7 @@ from .bgp import Refused
 from .graph import require
 
 EXT = graph.ROOT / "extensions/swamp/netclaw/netclaw.ts"
-EXT_SHA256 = "79a997e1e9096c642a7d39856176ddf557cfbae483d8aa94ac1e9ab834958b3a"
+EXT_SHA256 = "196df4a37028c5fa53564e2dcba2558e1bbf89068035dcabf20255f00e387a31"
 MODEL = "netclaw-step"
 
 
@@ -26,10 +26,11 @@ def compile_workflow(nodes, rid):
         step = dict(name=key, task=dict(type="behavior", behavior=MODEL, methodName="execute",
                     inputs=dict(runRef="${{ inputs.runRef }}", step=key)))
         if "when" in node:
-            # A truthy Swamp guard skips this step. The report is a required predecessor.
+            # A truthy Swamp guard skips this step. Only reviewed flags are exposed.
             source = node["after"][0]
+            flag = "ready" if node["when"] == "ready" else "exception"
             step["guard"] = ('${{ !data.latest("netclaw-step", "step-' + source +
-                             '").attributes.exception }}')
+                             '").attributes.' + flag + ' }}')
         jobs.append(dict(name=key, steps=[step], dependsOn=[
             dict(job=x, condition=dict(type="succeeded")) for x in node["after"]]))
     return dict(id=rid, name="netclaw-" + rid, version=1, concurrency=1,
@@ -44,11 +45,20 @@ def send_step(conn, dispatcher, rid):
     require(isinstance(item, dict) and set(item) == {"step", "runRef"}
             and item["runRef"] == rid and isinstance(item["step"], str), "Invalid dispatch.")
     result = dispatcher.step(item["step"])
-    conn.sendall((json.dumps(dict(item, exception=result)) + "\n").encode())
+    reply = dict(item, exception=result)
+    if dispatcher.scenario == "ops":
+        from . import registry
+        if dispatcher.nodes[item["step"]]["op"] == registry.STATUS:
+            reply["ready"] = registry.ready(dispatcher.outputs[item["step"]])
+    conn.sendall((json.dumps(reply) + "\n").encode())
 
 
 def run_budget(dispatcher):
     """Allow for serial provider batches, each bounded separately in mcp_lab."""
+    if dispatcher.scenario == "ops":
+        from . import registry
+        return 60 + sum(225 if node["op"] in (registry.CAPTURE, registry.COMPARE) else 80
+                        for node in dispatcher.nodes.values())
     if dispatcher.scenario != "mcp":
         return 90
     reads = sum(node["op"] in graph.MCP_LIVE for node in dispatcher.nodes.values())

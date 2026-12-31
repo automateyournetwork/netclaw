@@ -1,6 +1,6 @@
 # Build a workflow in chat
 
-Workflow Studio has two modes. The [fixed Daily BGP Health recipe](WORKFLOW-STUDIO.md) supports approved lab reads and optional Swamp assertions. The new composer defaults to **synthetic evidence** and has an explicit read-only Cisco Modeling Labs source. Choose native NetClaw or Swamp to schedule the whole graph. Both use the same operations. Neither path configures devices, delivers messages or creates a schedule.
+Workflow Studio has two modes. The [fixed Daily BGP Health recipe](WORKFLOW-STUDIO.md) supports approved lab reads and optional Swamp assertions. The composer defaults to **synthetic evidence**. Select a CML console, the [MCP profile](WORKFLOW-MCP.md) or [reviewed operations](WORKFLOW-OPERATIONS.md) explicitly. Choose native NetClaw or Swamp for the whole graph. Both use the same operations. Neither path configures devices, delivers messages or creates a schedule.
 
 Use a single-operator Linux installation with Git, Python 3.10+, the matching checkout and deployed [workflow-studio skill](../workspace/skills/workflow-studio/SKILL.md). Chat requires the normal GAIT workspace and session. The agent needs the checkout path and permission to call the runner. A direct command records Git workflow events but does not replace chat session logging.
 

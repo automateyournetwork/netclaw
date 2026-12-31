@@ -38,12 +38,13 @@ def catalog():
 
 
 def search(query="", page=1):
+    from . import registry
     matches = []
     for key, item in sorted(catalog().items()):
         if query not in " ".join([key, item["description"], *item["servers"],
                                   *item["components"]]).lower():
             continue
-        routes = [op for op in [*{**READS, **MCP_LIVE}, ADVICE] if op.startswith(key + ".")]
+        routes = [op for op in [*{**READS, **registry.OPERATIONS}, ADVICE] if op.startswith(key + ".")]
         matches.append(f"{key} · {item['availability']} · " +
                        (", ".join(routes) if routes else "draft only"))
     return (f"{len(matches)} matches · page {page} · source-specific operations\n" +

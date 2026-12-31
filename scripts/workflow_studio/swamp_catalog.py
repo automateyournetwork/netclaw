@@ -1,5 +1,6 @@
 """Build the read-only Swamp discovery behavior from a verified NetClaw checkout."""
 import argparse
+from dataclasses import asdict
 import hashlib
 import json
 import os
@@ -10,7 +11,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from workflow_studio import graph
+from workflow_studio import controller, graph, mcp_lab, registry, state_mcp, subnet_provider
 
 TEMPLATE = graph.ROOT / "extensions/swamp/netclaw/catalog.ts"
 PLACEHOLDER = '"NETCLAW_CATALOG_SNAPSHOT"'
@@ -49,6 +50,29 @@ def _bindings():
                 provider = "fixture" if source == "fixture" else "cml-api"
             by_skill.setdefault(skill, []).append(dict(
                 operation=operation, source=source, output=output, provider=provider, tools=tools))
+    # Only these public operation contracts enter the offline behavior. Never
+    # resolve device scopes, local snapshots or calculator runtimes here.
+    tools = {
+        **MCP_TOOLS,
+        **controller.TOOLS,
+        registry.CAPTURE: (mcp_lab.LIST, state_mcp.SNAPSHOT),
+        registry.COMPARE: (mcp_lab.LIST, state_mcp.COMPARE),
+        registry.SUBNET: tuple(subnet_provider.TOOLS.values()),
+    }
+    if tools.keys() != registry.OPERATIONS.keys():
+        raise ValueError("Review the tool mapping for the operation registry.")
+    for operation, rule in sorted(registry.OPERATIONS.items()):
+        skill, _, method = operation.partition(".")
+        if (not re.fullmatch(ID, method) or not re.fullmatch(ID, rule.output)
+                or not re.fullmatch(PROVIDER, rule.provider) or rule.argument not in {"none", "cidr", "reference"}
+                or rule.dependency not in {"none", "status"} or rule.effect not in {"compute", "private-snapshot", "read"}
+                or rule.version != 1):
+            raise ValueError("Review the operation contract before projecting it.")
+        names = list(tools[operation])
+        if not names or len(names) != len(_names(names)):
+            raise ValueError("Invalid operation tool list.")
+        by_skill.setdefault(skill, []).append(dict(
+            operation=operation, source="ops", tools=names, **asdict(rule)))
     return by_skill
 
 

@@ -1,6 +1,9 @@
 """Stage a bounded, detached projection of verified Composer runs for private review."""
 import argparse
+from collections import Counter
 from contextlib import closing
+from dataclasses import asdict
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -13,7 +16,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path[:0] = [str(SCRIPTS), str(SCRIPTS.parent / "mcp-servers/protocol-mcp")]
 
-from workflow_studio import graph, studio, usage
+from workflow_studio import controller, graph, mcp_lab, registry, state_mcp, studio, subnet_provider, usage
 from workflow_studio.bgp import Refused
 from workflow_studio.graph import require
 
@@ -22,9 +25,20 @@ MARKER = '"NETCLAW_EVIDENCE_SNAPSHOT"'
 ROLES = {**graph.READS, **graph.MCP_LIVE, graph.ASSESS: "assess",
          graph.REPORT: "report", graph.ADVICE: "advice"}
 COLLECTORS = {
-    ("cml-mcp", "get_nodes_for_cml_lab"): "nodeReads",
-    ("pyats-mcp", "pyats_list_devices"): "inventories",
-    ("pyats-mcp", "pyats_run_show_command"): "showReads",
+    ("cml-mcp", mcp_lab.NODES): "nodeReads",
+    ("pyats-mcp", mcp_lab.LIST): "inventories",
+    ("pyats-mcp", mcp_lab.SHOW): "showReads",
+}
+OP_COLLECTORS = {
+    **COLLECTORS,
+    ("cml-mcp", controller.HEALTH): "healthReads",
+    ("cml-mcp", controller.STATS): "statisticsReads",
+    ("cml-mcp", controller.LABS): "labReads",
+    ("cml-mcp", controller.LINKS): "linkReads",
+    ("pyats-mcp", state_mcp.SNAPSHOT): "snapshots",
+    ("pyats-mcp", state_mcp.COMPARE): "comparisons",
+    (subnet_provider.PROVIDER, subnet_provider.TOOLS[4]): "ipv4Calculations",
+    (subnet_provider.PROVIDER, subnet_provider.TOOLS[6]): "ipv6Calculations",
 }
 METRICS = {
     "nodes": ("booted",),
@@ -34,6 +48,13 @@ METRICS = {
     "memory": ("maximum",),
     "cdp": ("entries", "devices_without_neighbors"),
     "version": ("distinct_versions",),
+}
+OP_METRICS = {
+    **METRICS,
+    "status": ("routers", "booted"),
+    "links": ("fabric", "management", "total"),
+    "snapshot": ("devices",),
+    "comparison": ("devices", "changed", "unknown", "errors", "changes"),
 }
 
 
@@ -67,45 +88,138 @@ def _usage(db, home, rid, evaluation):
                 turnMs=None if duration is None else _number(duration, elapsed=True))
 
 
-def _steps(report, spec):
-    expected = {s["id"]: ROLES[s["op"]] for s in spec["graph"]["steps"]}
+def _steps(report, expected, skipped):
     require(1 <= len(expected) == len(report["steps"]) <= 16, "Unexpected step count.")
-    guard = "absent"
+    guard = "skipped" if skipped else "absent"
     steps = []
     for item in report["steps"]:
-        role = expected.pop(item["step"])
+        label = item["step"]
+        require(label in expected, "Unexpected or duplicate step.")
+        role = expected.pop(label)
         state = item["state"]
-        skipped = role == "advice" and not report["result"]["alerts"]
-        require(state == ("skipped" if skipped else "succeeded"), "Invalid guard evidence.")
-        if role == "advice":
+        require(state == ("skipped" if label in skipped else "succeeded"), "Invalid guard evidence.")
+        if role == "advice" or (report["scenario"] == "ops" and role in GUARDED):
             guard = state
-        steps.append(dict(role=role, state=state, ms=None if skipped else _number(item["ms"], elapsed=True)))
+        steps.append(dict(role=role, state=state,
+                          ms=None if label in skipped else _number(item["ms"], elapsed=True)))
     return steps, guard
+
+
+GUARDED = {rule.output for rule in registry.OPERATIONS.values() if rule.dependency == "status"}
+
+
+def _operations(report, spec):
+    """Reconstruct the reviewed roles and call budget without opening any provider."""
+    plan, result = spec["graph"], report["result"]
+    nodes, values = plan["steps"], result["values"]
+    require(plan["schema"] == registry.SCHEMA and 2 <= len(nodes) <= 16
+            and nodes[-1]["op"] == graph.REPORT, "Invalid operation plan.")
+    roles, skipped, outputs, expected = {}, set(), {}, Counter()
+    routers = (spec.get("scope") or {}).get("routers", [])
+    size = len(routers)
+    baseline = None
+    for node in nodes[:-1]:
+        op, label = node["op"], node["id"]
+        rule = registry.OPERATIONS.get(op)
+        require(rule and node["contract"] == asdict(rule) and label not in roles
+                and (op == registry.SUBNET or (1 <= size <= 6 and rule.output not in roles.values())),
+                "Unexpected operation contract.")
+        roles[label] = kind = rule.output
+        if op == registry.COMPARE:
+            baseline = plan["inputs"][label]
+            require(isinstance(baseline, str) and re.fullmatch("[0-9a-f]{64}", baseline),
+                    "Invalid comparison pin.")
+        if kind in GUARDED:
+            require(node.get("when") == "ready" and len(node["after"]) == 1
+                    and roles.get(node["after"][0]) == "status", "Invalid readiness guard.")
+            if not registry.ready(outputs["status"]):
+                skipped.add(label)
+                continue
+        else:
+            require(not node["after"] and "when" not in node, "Unexpected operation guard.")
+        value = values.get(label)
+        require(isinstance(value, dict) and value.get("kind") == kind, "Invalid operation output.")
+        outputs[kind] = value
+        if op == registry.SUBNET:
+            network = ipaddress.ip_network(node["argument"])
+            require(value.get("cidr") == str(network) and value.get("address_count") == str(network.num_addresses),
+                    "Invalid subnet evidence.")
+            tools = (subnet_provider.TOOLS[network.version],)
+        elif op in controller.TOOLS:
+            tools = controller.TOOLS[op]
+            if op == registry.STATUS:
+                require(value["state"] in controller.STATES and value["routers"] == size
+                        and _number(value["booted"]) <= size, "Invalid lab status.")
+            elif op == registry.CAPACITY:
+                require(set(value) == {"kind", "eligible", "healthy"}
+                        and all(type(value[k]) is bool for k in ("eligible", "healthy")),
+                        "Invalid capacity verdict.")
+            else:
+                require(value["total"] == _number(value["fabric"]) + _number(value["management"]),
+                        "Invalid link totals.")
+        elif kind == "nodes":
+            tools = (mcp_lab.NODES,)
+        else:
+            tool = {registry.CAPTURE: state_mcp.SNAPSHOT, registry.COMPARE: state_mcp.COMPARE}.get(op, mcp_lab.SHOW)
+            tools = (mcp_lab.LIST,) + (tool,) * size
+            if op in (registry.CAPTURE, registry.COMPARE):
+                require(value["devices"] == size and re.fullmatch("[0-9a-f]{64}", value["digest"]),
+                        "Invalid snapshot evidence.")
+        expected.update((rule.provider, tool) for tool in tools)
+    terminal = nodes[-1]
+    order = terminal["after"]
+    require(set(order) == set(roles) and len(order) == len(roles) and terminal["id"] not in roles
+            and set(values) == set(roles) - skipped and report["baseline"] == baseline
+            and set(report["observed"]) == (set(routers) if "peers" in outputs else set()),
+            "Invalid operation binding or baseline.")
+    require(result == registry.summarize({k: values[k] for k in order if k not in skipped},
+                                         [k for k in order if k in skipped]), "Inconsistent operation verdict.")
+    roles[terminal["id"]] = "report"
+    return roles, skipped, outputs, expected
 
 
 def _project(report, spec, index, counts):
     result = report["result"]
     status = result["status"]
-    require(report["schema"] == "composition-v2" and report["definition"] == studio.digest(spec)
+    ops = report["schema"] == "composition-v3" and report["scenario"] == "ops"
+    legacy = report["schema"] == "composition-v2" and report["scenario"] in (*graph.SCENARIOS, "cml", "mcp")
+    require((ops or legacy) and ops == (spec["graph"].get("schema") == registry.SCHEMA)
+            and report["definition"] == studio.digest(spec)
             and report["name"] == spec["name"] and report["version"] == spec["version"]
-            and report["engine"] in graph.ENGINES and report["scenario"] in (*graph.SCENARIOS, "cml", "mcp")
+            and report["engine"] in graph.ENGINES
             and status == report["status"] and status in ("HEALTHY", "WARNING", "INCOMPLETE", "CRITICAL"),
             "Invalid Composer run binding.")
-    steps, guard = _steps(report, spec)
-    calls = dict.fromkeys(COLLECTORS.values(), 0)
+    observed = report["observed"]
+    require(isinstance(observed, dict), "Invalid normalized observations.")
+    if ops:
+        roles, skipped, outputs, expected = _operations(report, spec)
+    else:
+        roles = {s["id"]: ROLES[s["op"]] for s in spec["graph"]["steps"]}
+        skipped = {k for k, role in roles.items() if role == "advice" and not result["alerts"]}
+        outputs = result["values"]
+    steps, guard = _steps(report, roles, skipped)
+    collectors = OP_COLLECTORS if ops else COLLECTORS
+    calls = dict.fromkeys(collectors.values(), 0)
     for item in report.get("providers", []):
-        key = COLLECTORS[(item["provider"], item["tool"])]
-        calls[key] += _number(item["calls"])
+        pair = item["provider"], item["tool"]
+        require(pair in collectors, "Unknown provider call.")
+        key = collectors[pair]
+        calls[key] = _number(calls[key] + _number(item["calls"]))
+        if ops:
+            require(item["calls"] == 1 and expected[pair] > 0, "Unexpected operation call.")
+            expected[pair] -= 1
+    if ops:
+        require(not any(expected.values()), "Missing operation calls.")
     metrics = []
-    for kind, fields in METRICS.items():
-        values = result["values"].get(kind, {})
+    for kind, fields in (OP_METRICS if ops else METRICS).items():
+        values = outputs.get(kind, {})
         for field in fields:
+            if ops and kind in outputs:
+                require(field in values and values[field] is not None, "Missing operation metric.")
             if field in values:
                 val = values[field]
                 metrics.append(dict(metric=kind + "." + field, value=None if val is None else _number(val)))
     # No caller-defined labels, timestamps, identifiers, provider logs, commands or free text.
-    observed = report["observed"]
-    require(isinstance(observed, dict), "Invalid normalized observations.")
     return dict(index=index, version=spec["version"], definition=studio.digest(spec),
                 observedDigest=studio.digest(observed) if observed else None,
                 resultDigest=studio.digest(result), engine=report["engine"], scenario=report["scenario"],

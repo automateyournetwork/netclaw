@@ -2281,6 +2281,12 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ## Workflow Studio pilot
 
+[Build a private workflow from five additional skills](docs/WORKFLOW-OPERATIONS.md).
+Calculate an IPv4 or IPv6 subnet without a router, check CML capacity, lab status
+and link counts, or compare live BGP state with a private pyATS snapshot.
+Run the same saved version through native NetClaw or Swamp.
+See the [Phase 2D validation record](specs/320-workflow-operations/verification.md).
+
 **New on this branch** · [Compose a multi-skill workflow in chat](docs/WORKFLOW-COMPOSER.md).
 Explore the catalog, review a version and run the whole graph using native NetClaw
 or the local `@calcuttin/netclaw` Swamp extension. Start with synthetic evidence or
