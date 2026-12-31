@@ -1,6 +1,7 @@
 """Audit an exported Phase 2D ledger and summarize matched gateway turns offline."""
 from collections import Counter
 import csv
+from decimal import Decimal
 import json
 import math
 from pathlib import Path
@@ -51,6 +52,25 @@ def read(folder):
                     and int(row["total"]) == sum(int(row[k]) for k in ("cached_input", "uncached_input", "output"))
                     and int(row["reasoning"]) <= int(row["output"]), "Invalid counter or duration")
         pairs.append({r["engine"]: r for r in rows})
+    with (folder / "chat-accuracy.csv").open(newline="") as source:
+        messages = list(csv.DictReader(source))
+    require(len(messages) == len(selected), "Missing transcription checks")
+    for message, row in zip(messages, selected):
+        require(all(message[k] == row[k] for k in ("pair", "order", "attempt", "engine"))
+                and message["verbatim"] == row["reply_exact"]
+                and message["receipt_line"] == row["gait_line_exact"], "Transcript audit mismatch")
+    swamp = json.loads((folder / "swamp-benchmark.json").read_text(), parse_float=Decimal)
+    indexes = [idx for idx, r in enumerate(attempts, 1) if r["matched"] == "True"]
+    require(swamp["pairs"] == [indexes[i:i+2] for i in range(0, len(indexes), 2)]
+            and swamp["scenario"] == "ops" and swamp["pairCount"] == 20
+            and swamp["nativeFirst"] == swamp["swampFirst"] == 10, "Swamp pair selection mismatch")
+    for key, column in (("cached", "cached_input"), ("uncached", "uncached_input"), ("output", "output"),
+                        ("calls", "calls"), ("total", "total"), ("workflowMs", "workflow_ms")):
+        for engine in ENGINES:
+            total = sum(Decimal(pair[engine][column]) for pair in pairs)
+            require(total == swamp[engine][key], "Swamp aggregate mismatch")
+        require(swamp["swampMinusNative"][key] == swamp["swamp"][key] - swamp["native"][key],
+                "Swamp difference mismatch")
     return attempts, pairs
 
 

@@ -74,4 +74,10 @@ A running lab requires STARTED and all selected routers BOOTED. Studio independe
 
 Keep the library, GAIT history and `workflow-studio/bgp-snapshots` private. The snapshot contains learned device data. The report exposes aggregate comparison counts and digests. If a process stops after writing a snapshot, check history and its original receipt. Comparison requires a verified capture with the exact digest. A file without a committed receipt cannot be reused. Preserve it for investigation and capture with a new reference. Do not relaunch a command to recover missing chat output. Collect the existing session or inspect its receipt.
 
-See the [validation record](../specs/320-workflow-operations/verification.md) for coverage and limitations.
+For exact identifiers, retrieve the original verified receipt directly from the trusted checkout. Long digests were often transcribed incorrectly in chat during the [six-router validation](../specs/320-workflow-operations/verification.md).
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" compose receipt fabric-review
+```
+
+Append the original run UUID to select a specific earlier receipt. Check the evaluation line against the workspace GAIT record. Keep device and snapshot data in the private runtime.
