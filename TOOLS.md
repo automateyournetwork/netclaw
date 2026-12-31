@@ -1,5 +1,12 @@
 # TOOLS.md — Local Infrastructure Notes
 
+## Workflow Studio pilot
+
+The [operator guide](docs/WORKFLOW-STUDIO.md) covers the local chat runner,
+managed pyATS inventory and IPv4 BGP reads, private per-installation state,
+GAIT references and optional Swamp assertions. The native demo needs Python
+and Git. No timer, device authorization or external service is enabled by default.
+
 ## Protected Foundry pilot
 
 The [operator guide](docs/FOUNDRY-QUALIFICATION.md) covers reproducible Linux amd64 inputs, temporary credential mounts, verified TLS and per-user grants. A protected IOS XE binding needs an independently trusted host key and the exact CLI hostname. Keep a failed step with an unknown outcome in the audit record.

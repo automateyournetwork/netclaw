@@ -33749,6 +33749,30 @@
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-edge-aetest/SKILL.md"
       }
+    },
+    {
+      "id": "workflow-studio",
+      "title": "workflow-studio",
+      "description": "Create, preview, save, list and rerun Daily BGP Health workflows in chat. Compare IPv4 BGP neighbors against the previous complete report using synthetic data or explicitly approved IOS XE lab routers. Optional Swamp policy checks.",
+      "path": "workspace/skills/workflow-studio/SKILL.md",
+      "sha256": "01466facdd7c778ac7f72158b794f291982da0489621f91d52227572cb66757d",
+      "components": [],
+      "servers": [],
+      "availability": "supported",
+      "reason": "Single-operator pilot. The synthetic workflow uses Python and Git. Chat requires an active GAIT session. Lab reads use allowlisted pyATS or pinned CML nodes. Swamp requires separate operator setup.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/workflow-studio/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/workflow-studio/SKILL.md"
+      }
     }
   ],
   "profiles": [
