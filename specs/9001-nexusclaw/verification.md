@@ -266,6 +266,23 @@ The Catalyst regression suite passed 1,690 cases with five skips and four warnin
 
 These provider runs used public release data only. They did not publish heartbeats or renew either switch report. The last live Nexus inventory on the Gateway still carried six checks per leaf. T040 remains open for the full switch-to-Gateway observation, including the updated provider and both authenticated device links.
 
+### Independent pyATS health checks · December 31 UTC
+
+Build `e9cac29f` ran seven AEtest sections against the same nine saved NX-OS command responses used by Genie. These are historical observations. The provider did not log in to a switch or execute new commands. The health verdict covers observed OSPF, IS-IS, EVPN, NVE and VNI states, plus CPU and memory usage at or below 90%.
+
+| Saved sample | Observed CPU | Passed | Failed | Unknown |
+|---|---:|---:|---:|---:|
+| First leaf | 7.26% | 7 | 0 | 0 |
+| Second leaf | 21.70% | 7 | 0 | 0 |
+| Second leaf during a separate high CPU interval | 96.45% | 6 | 1 (CPU) | 0 |
+| Control with the resource output withheld | — | 5 | 0 | 2 |
+
+All three complete samples retained seven of nine parser matches. The native Genie parse missed two labelled MAC/IP rows and one forward-enabled SVI. Reformatting those fields for a diagnostic reparse explained the differences. The two warnings remained visible even when all seven health sections passed. The CPU failure remained visible despite equal parser coverage.
+
+The packaged provider and member communicated over an isolated mutual TLS connection. A NetBox identity received HTTP 403 when it requested a pyATS check. The local and remote views, answers and parent summaries agreed on the outcomes. Chrome checked five sets of results at 390 and 1440 pixels, including Cisco and NVD warnings. A separate keyboard check on both leaves' saved dashboards preserved focus and scroll position across refresh. The focused accessibility and layout checks passed.
+
+The updated suites passed 345 Nexus, seven renderer, 61 EOS and 1,690 Catalyst cases. Catalyst retained five skips and four warnings. The 100 saved question checks and 100 separate offline faults passed. The package contained 373 verified inputs, including the 13 provider files. Both Linux images and the 59-file application update passed inspection. T040 still requires current reports from both leaves and a matching Gateway inventory.
+
 ## Acceptance map
 
 | Spec 9001 criterion | Evidence | Remaining limit |
