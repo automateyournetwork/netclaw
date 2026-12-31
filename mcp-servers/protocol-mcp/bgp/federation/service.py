@@ -160,6 +160,11 @@ class FederationService:
         self.transport_observations = {}  # registry ID -> bounded local observation
         self._supervisor_task = None
         self._member_reconcile_task = None
+        self._readvertise_task = None
+        try:   # how often the inventory (health card, posture) is re-pushed to each federated peer; 0 turns it off
+            self._readvertise_s = max(0, int(os.environ.get('NETCLAW_ADVERTISE_REFRESH_S', '90')))
+        except ValueError:
+            self._readvertise_s = 90
         self._reconcile_once = set()
         self._member_reconcile_s = _env_int("N2N_MEMBER_TASK_RECONCILE_S", 60)
         self._backoff_min = _env_int("N2N_RECONNECT_BACKOFF_MIN_S", 5)
@@ -1219,6 +1224,30 @@ class FederationService:
             logger.info("N2N reconnect supervisor started")
         if self._member_reconcile_task is None and self._member_reconcile_s > 0:
             self._member_reconcile_task = asyncio.create_task(self._member_reconcile_loop())
+        if self._readvertise_task is None and self._readvertise_s > 0:
+            self._readvertise_task = asyncio.create_task(self._readvertise_loop())
+
+    async def _readvertise_loop(self):
+        """Re-push our inventory to every federated peer with a live channel. Before this, the inventory (and the CatClaw health
+        card inside it) was pushed only at connect, so a peer's copy kept its first timestamp and went stale while the Border was fine."""
+        while True:
+            await asyncio.sleep(self._readvertise_s)
+            try:
+                # A Nexus parent publisher (nxos.advertise.Publisher) already refreshes its own targets on its
+                # own timer; skip them here so they are not sent duplicate inventory.
+                covered = set((getattr(getattr(self, '_nexus_watch', None), 'targets', None) or {}).values())
+                for ident, ch in list(self.channels.items()):
+                    try:
+                        if ident not in covered and self.manager.is_federated(ident):
+                            await self._advertise_to(ch)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        logger.debug("re-advertise to %s failed", ident, exc_info=True)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("inventory re-advertise pass failed")
 
     async def _reconnect_supervisor(self):
         """For each federated peer with no live channel, re-dial with bounded

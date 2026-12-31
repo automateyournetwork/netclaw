@@ -193,3 +193,23 @@ class Runtime:
         return {"ok": True, "version": VERSION, "mode": self.mode, "uptime_s": int(time.time() - self.started),
                 "feeds": {k: v["status"] for k, v in self.feeds.status().items()},
                 "egress": ("off" if getattr(self, "tunnel", None) is None else ("up" if self.tunnel.up else "down"))}
+
+    def endpoint_local(self, message):
+        """Answer an endpoint question (spec 9003 T13) from the switch's own tables. The question and the answer stay on the box: no model, no federation, no log.
+        Returns None when the message is not an endpoint question or the explorer cannot answer, so the agent handles it as before."""
+        try:
+            import endpoints as _E
+            if not _E.is_endpoint_question(message):
+                return None
+            import ext_endpoints as _X
+            a = _X.ask_view(self, message)
+            if not a.get("available") or a.get("intent") == "unknown":
+                return None
+            lines = [a["text"]]
+            if a.get("evidence"):
+                lines += ["", "Evidence:"] + ["- " + str(x) for x in a["evidence"][:20]]
+            if a.get("limits"):
+                lines += ["", "Limits:"] + ["- " + str(x) for x in a["limits"][:4]]
+            return "\n".join(lines)
+        except Exception:   # noqa: BLE001
+            return None
