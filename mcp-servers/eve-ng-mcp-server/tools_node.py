@@ -146,6 +146,7 @@ def eve_get_node(lab_path: str, node: str) -> str:
         data = handle_eve_response(c.get(f"/api/labs{normalize_lab_path(lab_path)}/nodes/{node_id}", no_cache=True))
         if isinstance(data, dict):
             data = correct_local_node_status(c, lab_path, node_id, data)
+            data = {k: v for k, v in data.items() if "password" not in k.lower()}
         return success_response(data)
     except EVEError as e:
         return error_response(e)
@@ -153,7 +154,7 @@ def eve_get_node(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
 @with_gait_logging("eve_create_node")
 def eve_create_node(
     lab_path: str,
@@ -239,7 +240,7 @@ def eve_create_node(
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_delete_node")
 def eve_delete_node(lab_path: str, node: str) -> str:
     """
@@ -261,7 +262,7 @@ def eve_delete_node(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
 @with_gait_logging("eve_start_node")
 def eve_start_node(lab_path: str, node: str) -> str:
     """
@@ -295,7 +296,7 @@ def eve_start_node(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_stop_node")
 def eve_stop_node(lab_path: str, node: str) -> str:
     """
@@ -324,7 +325,7 @@ def eve_stop_node(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
 @with_gait_logging("eve_start_lab")
 def eve_start_lab(lab_path: str) -> str:
     """
@@ -366,7 +367,7 @@ def eve_start_lab(lab_path: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_stop_lab")
 def eve_stop_lab(lab_path: str) -> str:
     """
@@ -404,7 +405,7 @@ def eve_stop_lab(lab_path: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_wipe_node")
 def eve_wipe_node(lab_path: str, node: str) -> str:
     """

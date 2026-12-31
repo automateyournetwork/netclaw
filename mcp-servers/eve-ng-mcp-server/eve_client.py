@@ -52,10 +52,29 @@ EVE_HTML5             = int(os.getenv("EVE_HTML5", "-1"))
 EVE_CACHE_TTL         = int(os.getenv("EVE_CACHE_TTL", "30"))
 EVE_CACHE_MAX_ENTRIES = int(os.getenv("EVE_CACHE_MAX_ENTRIES", "256"))
 EVE_MAX_PAGE_SIZE     = int(os.getenv("EVE_MAX_PAGE_SIZE", "200"))
+# Anything other than an explicit "off" value turns read-only mode on, so a typo is safe.
+EVE_READ_ONLY         = os.getenv("EVE_READ_ONLY", "").strip().lower() not in ("", "false", "0", "no")
 
 # =============================================================================
 # EVE-NG HTTP Client
 # =============================================================================
+
+_LAB_READ_RE = re.compile(r"(/(nodes|networks)(/\d+)?|/nodes/\d+/interfaces|/topology|/configs)?")
+
+
+def is_read_request(method: str, path: str, body: Any = None) -> bool:
+    """True only for requests known to change nothing. EVE uses GET for start/stop/wipe."""
+    if method == "GET" and (path in ("/api/status", "/api/auth", "/api/list/templates/")
+                            or path.startswith("/api/folders/")):
+        return True
+    lab, dot_unl, rest = path.partition(".unl")
+    if not dot_unl or not lab.startswith("/api/labs/"):
+        return False
+    if method == "GET":
+        return _LAB_READ_RE.fullmatch(rest) is not None
+    # Pro's read of a config set; a config write is a PUT.
+    return method == "POST" and rest == "/configs" and isinstance(body, dict) and set(body) == {"cfsid"}
+
 
 # The cache holds the decoded body, so headers that describe the wire encoding
 # must not be replayed with it: httpx would try to decompress it again.
@@ -142,9 +161,11 @@ class EVEClient:
 
     def request(self, method: str, path: str, **kwargs) -> httpx.Response:
         """Authenticated request with one auto-retry on session errors."""
+        method = method.upper()
+        if EVE_READ_ONLY and not is_read_request(method, path, kwargs.get("json")):
+            raise EVEError("EVE_READ_ONLY", "Refused: this server runs in read-only mode", 403)
         self._ensure_auth()
         url = f"{self.base_url}{path}"
-        method = method.upper()
         no_cache = bool(kwargs.pop("no_cache", False))
         # EVE-NG uses GET for several mutating node lifecycle endpoints.
         # Never serve/cache those as read-only calls, otherwise verification can
@@ -337,13 +358,25 @@ def with_gait_logging(operation: str):
 # Path and ID Helpers
 # =============================================================================
 
+def _checked_path(path: str) -> str:
+    """Add the leading slash and refuse characters that could redirect the API call.
+
+    EVE starts, stops and wipes nodes with GET, so "x.unl/nodes/1/wipe?" passed
+    to a read tool would otherwise run that action.
+    """
+    path = path.strip()
+    if re.search(r"[?#%\\\x00-\x1f]", path) or ".." in path.split("/"):
+        raise EVEError("EVE_VALIDATION", f"Invalid path: {path!r}", 400)
+    return path if path.startswith("/") else "/" + path
+
+
 def normalize_lab_path(path: str) -> str:
     """Ensure lab path has leading slash and .unl extension."""
-    path = path.strip()
-    if not path.startswith("/"):
-        path = "/" + path
+    path = _checked_path(path)
     if not path.endswith(".unl"):
         path += ".unl"
+    if ".unl/" in path:
+        raise EVEError("EVE_VALIDATION", f"Invalid lab path: {path!r}", 400)
     return path
 
 
@@ -355,10 +388,7 @@ def split_lab_path(path: str) -> tuple[str, str]:
 
 
 def normalize_folder_path(path: str) -> str:
-    path = path.strip()
-    if not path.startswith("/"):
-        path = "/" + path
-    return path
+    return _checked_path(path)
 
 
 def collect_labs(client: EVEClient, folder: str = "/") -> list:

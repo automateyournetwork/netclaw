@@ -40,6 +40,7 @@ cp .env.example .env
 | `EVE_USER` | Yes | - | EVE-NG username |
 | `EVE_PASSWORD` | Yes | - | EVE-NG password |
 | `EVE_VERIFY_SSL` | No | `true` | Verify TLS certificate (set `false` for self-signed) |
+| `EVE_READ_ONLY` | No | `false` | Offer only the 13 read tools and refuse every other API call (see below) |
 | `EVE_SESSION_TTL` | No | `1800` | Session cookie TTL in seconds (30 min default) |
 | `EVE_HTML5` | No | `-1` | Login html5 flag (`-1` = auto, `0` = Java, `1` = HTML5) |
 | `EVE_CONSOLE_HOST` | No | `127.0.0.1` | Host for telnet console connections — set to EVE host IP when running MCP server off-host |
@@ -48,6 +49,12 @@ cp .env.example .env
 | `EVE_CACHE_TTL` | No | `30` | GET response cache TTL in seconds |
 | `EVE_CACHE_MAX_ENTRIES` | No | `256` | Maximum cached GET responses before oldest eviction |
 | `EVE_MAX_PAGE_SIZE` | No | `200` | Upper bound for `page_size` on paginated tools |
+
+### Read-only mode
+
+Set `EVE_READ_ONLY=true` when an agent only needs to look at labs. The server then offers 13 of its 39 tools: no lab, node, network or config changes, no console commands, and no tools that return config text, since stored configs hold credentials. The API client also refuses any request that isn't a known read, before it reaches EVE-NG.
+
+This matters most where EVE-NG offers only the Administrator role, so the login itself can't be limited. The credentials still have full access, so protect them accordingly.
 
 ### Auth Notes
 

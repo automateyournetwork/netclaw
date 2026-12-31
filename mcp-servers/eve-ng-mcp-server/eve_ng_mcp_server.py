@@ -35,6 +35,20 @@ import tools_network              # noqa: F401, E402 — Network/Topo (8)
 import tools_console_exec         # noqa: F401, E402 — Console Exec (6)
 import tools_config               # noqa: F401, E402 — Config Mgmt (7)
 
+from eve_client import EVE_READ_ONLY  # noqa: E402
+
+# Offered in read-only mode. The tools that return config text are left out
+# because stored configs hold credentials.
+READ_ONLY_TOOLS = {
+    "eve_status", "eve_auth", "eve_list_images", "eve_list_node_types",
+    "eve_list_labs", "eve_get_lab", "eve_get_topology", "eve_list_networks",
+    "eve_list_nodes", "eve_get_node", "eve_list_node_interfaces",
+    "eve_discover_node", "eve_list_config_summaries",
+}
+
+if EVE_READ_ONLY:
+    mcp.enable(names=READ_ONLY_TOOLS, components={"tool"}, only=True)
+
 if __name__ == "__main__":
     log = logging.getLogger("eve-ng-mcp")
     log.info("EVE-NG MCP Server starting")
@@ -43,4 +57,5 @@ if __name__ == "__main__":
     log.info("Console host:     %s", os.getenv("EVE_CONSOLE_HOST", "127.0.0.1"))
     log.info("Session TTL:      %ss", os.getenv("EVE_SESSION_TTL", "1800"))
     log.info("SSL verification: %s", os.getenv("EVE_VERIFY_SSL", "true"))
+    log.info("Read-only mode:   %s", EVE_READ_ONLY)
     mcp.run(transport="stdio")

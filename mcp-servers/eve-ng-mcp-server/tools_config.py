@@ -174,7 +174,7 @@ def eve_get_node_config(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_set_node_startup_mode")
 def eve_set_node_startup_mode(lab_path: str, node: str, enabled: bool) -> str:
     """
@@ -200,7 +200,7 @@ def eve_set_node_startup_mode(lab_path: str, node: str, enabled: bool) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_set_node_config")
 def eve_set_node_config(lab_path: str, node: str, config: str) -> str:
     """
@@ -232,7 +232,7 @@ def eve_set_node_config(lab_path: str, node: str, config: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_export_node_config")
 def eve_export_node_config(lab_path: str, node: str) -> str:
     """
@@ -255,7 +255,7 @@ def eve_export_node_config(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_export_all_node_configs")
 def eve_export_all_node_configs(lab_path: str) -> str:
     """
@@ -372,7 +372,7 @@ def eve_get_all_configs(lab_path: str, page: int = 1, page_size: int = 50) -> st
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_wipe_node_config")
 def eve_wipe_node_config(lab_path: str, node: str) -> str:
     """
