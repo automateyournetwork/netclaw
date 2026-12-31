@@ -33,7 +33,7 @@ import os
 import re
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVERS_DIR = os.path.join(REPO_ROOT, "mcp-servers")
 INSTALL_STEPS = os.path.join(REPO_ROOT, "scripts", "lib", "install-steps.sh")
 

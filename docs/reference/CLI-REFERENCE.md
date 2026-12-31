@@ -2646,7 +2646,7 @@ Flags mentioned: `--check`
 L26: if (process.argv.includes('--check')) {
 ```
 
-## scripts/build-catalog.py
+## scripts/dev/build-catalog.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2723,7 +2723,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/check-dependency-pins.py
+## scripts/dev/check-dependency-pins.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -7568,7 +7568,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/verify-inventory-counts.py
+## scripts/dev/verify-inventory-counts.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
