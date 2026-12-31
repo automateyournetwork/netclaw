@@ -110,7 +110,7 @@ class DeliveryTests(unittest.TestCase):
             studio.execute(self.home, "save site")
         self.assertIn("Draft", studio.execute(self.home, "compose show site draft"))
 
-    def gateway(self, callback):
+    def gateway(self, callback, meta=None):
         def invoke(args, *, cwd, stdout, **kwargs):
             self.assertEqual(cwd, self.workspace)
             key = args[args.index("--session-key") + 1].split("studio-")[1]
@@ -121,7 +121,7 @@ class DeliveryTests(unittest.TestCase):
                 reply = callback(key)
             finally:
                 os.chdir(previous)
-            stdout.write(json.dumps({"result": {"payloads": [{"text": reply}]}}).encode())
+            stdout.write(json.dumps({"result": {"payloads": [{"text": reply}], "meta": meta}}).encode())
             return SimpleNamespace(returncode=0)
 
         # Leave the subprocess module used by GAIT's Git calls untouched.
@@ -162,6 +162,31 @@ class DeliveryTests(unittest.TestCase):
         gateway.assert_called_once()
         self.read.assert_called_once()
         self.assertFalse(list(self.directory.glob("request-*")))
+
+    def test_gateway_metrics_separate_mistyped_commit_from_changed_values(self):
+        meta = dict(durationMs=3501, agentMeta={"model": "test-model", "private": "redact-me"})
+        def altered(key):
+            original = delivery.claim(self.home, key)
+            return re.sub(r"GAIT commit [0-9a-f]", "GAIT commit ", original)
+
+        self.gateway(altered, meta)
+        text, metadata = delivery.deliver(self.home, ARGS)
+        self.assertRegex(text, "GAIT commit [a-f0-9]{40} · operation ")
+        self.assertEqual(metadata, dict(model="test-model", gateway_ms=3501, ids_exact=False,
+                                        values_exact=True, model_reply_exact=False, tokens=None))
+
+    def test_reply_presence_metrics_do_not_imply_exact_text(self):
+        self.gateway(lambda key: "unverified commentary\n" + delivery.claim(self.home, key),
+                     dict(durationMs=500, agentMeta={"model": "local/test"}))
+        _, audit = delivery.deliver(self.home, ARGS)
+        self.assertTrue(audit["ids_exact"] and audit["values_exact"])
+        self.assertFalse(audit["model_reply_exact"])
+
+    def test_invalid_gateway_metadata_stays_private(self):
+        self.gateway(lambda key: delivery.claim(self.home, key),
+                     dict(durationMs=True, agentMeta={"model": "redact\nme"}))
+        _, audit = delivery.deliver(self.home, ARGS)
+        self.assertEqual(audit, dict(model_reply_exact=True, tokens=None))
 
     def test_expired_or_changed_request_does_no_work(self):
         def refuse(key):

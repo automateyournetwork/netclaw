@@ -48,7 +48,7 @@ def sample(home, engine="native", scenario="healthy", cached=None):
     return rid
 
 
-def operation_case(*, state="compare", ready=True, local=False, analysis=False):
+def operation_case(*, state="compare", ready=True, local=False, analysis=False, fleet=False):
     """Detached synthetic report with private labels unrelated to the operation roles."""
     tokens = ["private-a:subnet-calculator.summary=192.0.2.0/24",
               "private-b:subnet-calculator.summary=::/0"]
@@ -95,6 +95,21 @@ def operation_case(*, state="compare", ready=True, local=False, analysis=False):
                 values["private-key"] = dict(kind="snapshot", devices=2, digest="a"*64)
         else:
             skipped = ["private-router", "private-key"]
+        if fleet:
+            tokens += ["private-bgp:pyats-parallel-ops.bgp:private-lab",
+                       "private-boot:pyats-upgrade-readiness.images:private-lab",
+                       "private-load:pyats-platform-health.resources:private-lab"]
+            if ready:
+                values["private-bgp"] = dict(kind="fleetbgp", devices=2, established=2, down=0,
+                                             zero=0, unknown=0, empty=0)
+                values["private-boot"] = dict(kind="images", devices=2, distinct_versions=1,
+                                              bundle=0, packages=0, virtual=2, other=0)
+                values["private-load"] = dict(kind="resources", devices=2, cpu_max=0, memory_max=26)
+                for command in ("show ip bgp summary", "show version", "show processes cpu", "show processes memory"):
+                    calls("pyats-mcp", "pyats_list_devices", "pyats_run_show_command_multi")
+                    markers[-1].update(command=command, parsed=True)
+            else:
+                skipped.extend(["private-bgp", "private-boot", "private-load"])
     tokens.append("private-end:studio.report:" + ",".join(t.split(":")[0] for t in tokens))
     with patch.object(registry, "_pin", return_value="b"*64), \
             patch.object(subnet_provider, "binding", return_value="c"*64), \
@@ -123,7 +138,7 @@ class OperationProjectionTests(unittest.TestCase):
         self.assertEqual(row["providers"], dict(ipv4Calculations=1, ipv6Calculations=1, nodeReads=2,
                          healthReads=1, statisticsReads=1, labReads=1, linkReads=1, inventories=2,
                          showReads=2, snapshots=0, comparisons=2, analysisStatus=0, analysisDatasets=0,
-                         resultStatus=0))
+                         resultStatus=0, fleetReads=0))
         self.assertIn(dict(metric="cpu.maximum", value=13), row["metrics"])
         self.assertIn(dict(metric="links.total", value=3), row["metrics"])
         self.assertIn(dict(metric="comparison.devices", value=2), row["metrics"])
@@ -195,6 +210,71 @@ class OperationProjectionTests(unittest.TestCase):
             report["baseline"] = "f"*64
             with self.assertRaises(Refused):
                 evidence._project(report, spec, 1, None)
+
+    def test_fleet_projection_counts_batches_and_suppresses_private_fields(self):
+        for ready in (True, False):
+            report, spec = operation_case(ready=ready, fleet=True, analysis=True)
+            row = evidence._project(report, spec, 1, None)
+            self.assertNotIn("private-", json.dumps(row))
+            self.assertNotIn("show processes", json.dumps(row))
+            self.assertIsNone(row["observedDigest"])
+            self.assertEqual(row["providers"]["fleetReads"], 4 if ready else 0)
+            self.assertEqual(row["providers"]["inventories"], 6 if ready else 0)
+            self.assertEqual(row["providers"]["showReads"], 2 if ready else 0)
+            self.assertEqual(row["guard"], "succeeded" if ready else "skipped")
+            metrics = {m["metric"]: m["value"] for m in row["metrics"]
+                       if m["metric"].startswith(("fleetbgp.", "images.", "resources."))}
+            expected = {"fleetbgp.devices": 2, "fleetbgp.established": 2, "fleetbgp.down": 0,
+                        "fleetbgp.zero": 0, "fleetbgp.unknown": 0, "fleetbgp.empty": 0,
+                        "images.devices": 2, "images.distinct_versions": 1, "images.bundle": 0,
+                        "images.packages": 0, "images.virtual": 2, "images.other": 0, "resources.devices": 2,
+                        "resources.cpu_max": 0, "resources.memory_max": 26}
+            self.assertEqual(metrics, expected if ready else {})
+
+    def test_fleet_requires_matching_verdict_for_metrics(self):
+        for key, change, verdict in (
+                ("private-bgp", dict(zero=1), "WARNING"), ("private-bgp", dict(down=1), "WARNING"),
+                ("private-bgp", dict(empty=1), "INCOMPLETE"), ("private-bgp", dict(unknown=1), "INCOMPLETE"),
+                ("private-boot", dict(virtual=1, other=1), "INCOMPLETE"),
+                ("private-boot", dict(distinct_versions=2), "WARNING"),
+                ("private-load", dict(cpu_max=76), "WARNING"), ("private-load", dict(memory_max=76), "WARNING")):
+            with self.subTest(key=key, change=change):
+                report, spec = operation_case(fleet=True)
+                values = report["result"]["values"]
+                values[key].update(change)
+                with self.assertRaises(Refused):
+                    evidence._project(report, spec, 1, None)
+                report.update(result=registry.summarize(values, []), status=verdict)
+                row = evidence._project(report, spec, 1, None)
+                self.assertEqual(row["status"], verdict)
+                self.assertEqual(row["alerts"], int(verdict == "WARNING"))
+                self.assertEqual(row["gaps"], int(verdict == "INCOMPLETE"))
+
+    def test_fleet_rejects_inconsistent_scope_metrics_and_commands(self):
+        for key, change in (("private-boot", dict(devices=1)), ("private-boot", dict(distinct_versions=0)),
+                            ("private-boot", dict(bundle=1)), ("private-boot", dict(image="private")),
+                            ("private-bgp", dict(zero=3)), ("private-bgp", dict(empty=3)),
+                            ("private-bgp", dict(unknown=1, empty=1)), ("private-bgp", dict(established=1)),
+                            ("private-bgp", dict(unknown=False)), ("private-load", dict(cpu_max=101)),
+                            ("private-load", dict(memory_max=-1))):
+            report, spec = operation_case(fleet=True)
+            report["result"]["values"][key].update(change)
+            with self.subTest(key=key, change=change), self.assertRaises(Refused):
+                evidence._project(report, spec, 1, None)
+        for mutate in (lambda p: p.pop(), lambda p: p.pop(-2), lambda p: p[-1].update(parsed=False),
+                       lambda p: p[-1].update(parsed=1), lambda p: p[-1].pop("command"),
+                       lambda p: p[-1].update(command="show version"),
+                       lambda p: p[-1].update(tool="pyats_run_show_command"),
+                       lambda p: p[-1].update(command="private"), lambda p: p[-1].update(calls=2)):
+            report, spec = operation_case(fleet=True)
+            mutate(report["providers"])
+            with self.assertRaises(Refused):
+                evidence._project(report, spec, 1, None)
+        report, spec = operation_case(fleet=True, ready=False)
+        spec["graph"]["steps"][-2]["argument"] = "private"
+        report["definition"] = studio.digest(spec)
+        with self.assertRaises(Refused):
+            evidence._project(report, spec, 1, None)
 
     def test_malformed_operation_evidence(self):
         for mutate in (lambda r: r.update(baseline=None), lambda r: r.update(baseline="0"*64),
@@ -454,7 +534,9 @@ def live():
         cli("repo", "init", ".", "--tool", "none")
         controls = []
         for options in (dict(local=True), {}, dict(ready=False), {}, {}, {},
-                        dict(analysis=True), *[dict(local=True, analysis=True)] * 5):
+                        dict(analysis=True), *[dict(local=True, analysis=True)] * 5,
+                        *[dict(fleet=True, analysis=True)] * 6, dict(fleet=True, ready=False),
+                        dict(fleet=True), dict(fleet=True)):
             report, spec = operation_case(**options)
             for engine in ("native", "swamp"):
                 report["engine"] = engine
@@ -469,6 +551,21 @@ def live():
                 row["providers"][key] = 0
         for row in controls[22:24]:
             row["metrics"].pop()
+        for row in controls[26:28]:
+            row["providers"]["fleetReads"] -= 1
+        for row in controls[28:30]:
+            row["providers"]["inventories"] -= 1
+        for row in controls[30:32]:
+            row["metrics"].pop()
+        for row in controls[32:34]:
+            next(m for m in row["metrics"] if m["metric"] == "images.devices")["value"] = 1
+        for row in controls[34:36]:
+            next(m for m in row["metrics"] if m["metric"] == "resources.cpu_max")["value"] = 101
+        for row in controls[38:40]:
+            next(m for m in row["metrics"] if m["metric"] == "images.virtual")["value"] = 1
+            next(m for m in row["metrics"] if m["metric"] == "images.other")["value"] = 1
+        for row in controls[40:42]:
+            next(m for m in row["metrics"] if m["metric"] == "resources.memory_max")["value"] = 76
         with patch.object(evidence, "snapshot", return_value=controls):
             evidence.stage(repo, home, "private-case", 1)
         cli("behavior", "create", "@calcuttin/netclaw-evidence", "review")
@@ -485,6 +582,13 @@ def live():
         check.assertIn(dict(metric="dataset.rows", value=6), detail["metrics"])
         check.assertIn(dict(metric="limits.page", value=500), detail["metrics"])
         for i in range(17, 24, 2):
+            refuse([[i, i+1]])
+        check.assertEqual(lookup("benchmark", pairs=[[25, 26]])["pairCount"], 1)
+        detail = lookup("result", index=25)
+        check.assertEqual(detail["providers"]["fleetReads"], 4)
+        check.assertIn(dict(metric="fleetbgp.zero", value=0), detail["metrics"])
+        check.assertEqual(lookup("result", index=37)["providers"]["fleetReads"], 0)
+        for i in range(27, 42, 2):
             refuse([[i, i+1]])
         print("Swamp evidence contracts passed on eight fixture runs and detached synthetic controls.")
 

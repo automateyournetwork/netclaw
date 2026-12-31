@@ -55,6 +55,9 @@ const step = z.object({
     "links",
     "snapshot",
     "comparison",
+    "fleetbgp",
+    "images",
+    "resources",
     "assess",
     "report",
     "advice",
@@ -94,6 +97,21 @@ const observation = z.object({
     "comparison.unknown",
     "comparison.errors",
     "comparison.changes",
+    "fleetbgp.devices",
+    "fleetbgp.established",
+    "fleetbgp.down",
+    "fleetbgp.zero",
+    "fleetbgp.unknown",
+    "fleetbgp.empty",
+    "images.devices",
+    "images.distinct_versions",
+    "images.bundle",
+    "images.packages",
+    "images.virtual",
+    "images.other",
+    "resources.devices",
+    "resources.cpu_max",
+    "resources.memory_max",
   ]),
   value: count.nullable(),
 }).strict();
@@ -111,13 +129,14 @@ const detail = summary.extend({
     linkReads: count.optional(),
     snapshots: count.optional(),
     comparisons: count.optional(),
+    fleetReads: count.optional(),
     ipv4Calculations: count.optional(),
     ipv6Calculations: count.optional(),
     analysisStatus: count.optional(),
     analysisDatasets: count.optional(),
     resultStatus: count.optional(),
   }).strict(),
-  metrics: z.array(observation).max(29),
+  metrics: z.array(observation).max(observation.shape.metric.options.length),
   steps: z.array(step).min(1).max(16),
 });
 const history = z.object({
@@ -196,7 +215,8 @@ function checkOperations(row: Row) {
   const p = row.providers;
   const roles = row.steps.map((s) => s.role);
   const show = ["peers", "management", "cpu", "memory", "cdp", "version"];
-  const guarded = [...show, "nodes", "snapshot", "comparison"];
+  const fleet = ["fleetbgp", "images", "resources"];
+  const guarded = [...show, ...fleet, "nodes", "snapshot", "comparison"];
   const devices = row.steps.filter((s) => guarded.includes(s.role));
   const state = devices[0]?.state ?? "absent";
   const ok = row.steps.filter((s) => s.state === "succeeded");
@@ -204,6 +224,39 @@ function checkOperations(row: Row) {
     ok.filter((s) => names.includes(s.role)).length;
   const routers =
     row.metrics.find((m) => m.metric === "status.routers")?.value ?? 0;
+  // Each fleet command lists the scoped devices once and dispatches once.
+  const batches = calls(...fleet) + calls("resources");
+  const fleetMetrics = (role: string) => {
+    const prefix = role + ".";
+    const entries = row.metrics.filter((m) => m.metric.startsWith(prefix));
+    if (!calls(role)) return entries.length === 0;
+    const fields = observation.shape.metric.options.filter((key) =>
+      key.startsWith(prefix)
+    );
+    const values = new Map<string, number>();
+    for (const { metric, value } of entries) {
+      if (value === null || values.has(metric)) return false;
+      values.set(metric, value);
+    }
+    const get = (name: string) => values.get(prefix + name) ?? NaN;
+    if (
+      calls(role) !== 1 || values.size !== fields.length ||
+      get("devices") !== routers
+    ) return false;
+    if (role === "fleetbgp") {
+      const active = routers - get("empty") - get("unknown");
+      const peers = get("established") + get("down");
+      return get("zero") <= get("established") && active >= 0 &&
+        active <= peers && peers <= active * 4096;
+    }
+    if (role === "images") {
+      return get("distinct_versions") >= 1 &&
+        get("distinct_versions") <= routers &&
+        get("bundle") + get("packages") + get("virtual") + get("other") ===
+          routers;
+    }
+    return get("cpu_max") <= 100 && get("memory_max") <= 100;
+  };
   const localMetrics = (role: string, fields: string[]) => {
     const entries = row.metrics.filter((m) => m.metric.startsWith(role + "."));
     return calls(role) === 0
@@ -215,8 +268,23 @@ function checkOperations(row: Row) {
           )
         );
   };
+  // Non-fleet operations can also contribute alerts and gaps.
+  const metric = (key: string) =>
+    row.metrics.find((m) => m.metric === key)?.value ?? 0;
+  const fleetAlerts = [
+    metric("fleetbgp.down") || metric("fleetbgp.zero"),
+    metric("images.distinct_versions") > 1,
+    metric("resources.cpu_max") > 75 || metric("resources.memory_max") > 75,
+  ].filter(Boolean).length;
+  const fleetGaps = [
+    metric("fleetbgp.empty") || metric("fleetbgp.unknown"),
+    metric("images.other"),
+  ].filter(Boolean).length;
+  const verdict = row.gaps ? "INCOMPLETE" : row.alerts ? "WARNING" : "HEALTHY";
   if (
     row.steps.length < 2 || calls("report") !== 1 ||
+    row.status !== verdict || row.alerts < fleetAlerts ||
+    row.gaps < fleetGaps + row.steps.length - ok.length ||
     calls("advice", "assess") ||
     row.guard !== state || devices.some((s) => s.state !== state) ||
     row.steps.some((s) => s.state === "skipped" && !guarded.includes(s.role)) ||
@@ -229,7 +297,8 @@ function checkOperations(row: Row) {
     p.healthReads !== calls("capacity") ||
     p.statisticsReads !== calls("capacity") ||
     p.labReads !== calls("status") || p.linkReads !== calls("links") ||
-    p.inventories !== calls(...show, "snapshot", "comparison") ||
+    p.inventories !== calls(...show, "snapshot", "comparison") + batches ||
+    (p.fleetReads ?? 0) !== batches || !fleet.every(fleetMetrics) ||
     p.showReads !== routers * calls(...show) ||
     p.snapshots !== routers * calls("snapshot") ||
     p.comparisons !== routers * calls("comparison") ||
@@ -415,7 +484,7 @@ const retention = { lifetime: "infinite" as const, garbageCollection: 1 };
 
 export const behavior = {
   type: "@calcuttin/netclaw-evidence",
-  version: "2026.12.31.5",
+  version: "2026.12.31.6",
   globalArguments: z.object({}),
   resources: {
     history: {

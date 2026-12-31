@@ -481,7 +481,7 @@ async function save(
 
 export const behavior = {
   type: "@calcuttin/netclaw-catalog",
-  version: "2026.12.31.5",
+  version: "2026.12.31.6",
   globalArguments: z.object({}),
   resources: {
     catalog: {

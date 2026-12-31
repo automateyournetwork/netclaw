@@ -57,7 +57,7 @@ def run_budget(dispatcher):
     """Allow for serial provider batches, each bounded separately in mcp_lab."""
     if dispatcher.scenario == "ops":
         from . import registry
-        return 60 + sum(225 if node["op"] in (registry.CAPTURE, registry.COMPARE) else 80
+        return 60 + sum(225 if node["op"] in (registry.CAPTURE, registry.COMPARE, registry.RESOURCES) else 80
                         for node in dispatcher.nodes.values())
     if dispatcher.scenario != "mcp":
         return 90

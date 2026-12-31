@@ -12,6 +12,12 @@ For [reviewed operations](../../../docs/WORKFLOW-OPERATIONS.md), the status resp
 
 ## Choose router checks in chat
 
+For the `ops` source, [pyATS fleet reads](../../../docs/WORKFLOW-PYATS-FLEET.md)
+use the shared dispatcher and one multi-device call per command. The pilot
+caps concurrent reads at two. The [catalog](CATALOG.md#plan-pyats-fleet-reads)
+can generate a plan for BGP, image inventory and CPU and memory.
+The following example uses the separate `mcp` source.
+
 > Draft a read-only MCP workflow for my approved routers. Check CML readiness, IPv4 BGP, the management interface, CPU, memory, software versions and CDP neighbors. Flag CPU or memory above 80%. Keep the report private, explain alerts only and use Swamp. Show me the draft before saving.
 
 Provide the approved router aliases when drafting. The `mcp` profile requires CML node readiness and IPv4 BGP. Management interface status and each of the following four pyATS checks are optional. Review the fixed commands, scope and threshold before saving. Each selected read runs as a separate step and contributes to the same assessment.

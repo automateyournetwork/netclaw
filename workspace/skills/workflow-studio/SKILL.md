@@ -13,6 +13,16 @@ Use for saved reports, including “make this my daily BGP check”, “save tha
 
 ## Composer · synthetic by default
 
+### Read-only IOS XE fleet
+
+For a scoped parallel fleet check, use `draft-ops` with the approved aliases, one `cml-lab-lifecycle.status` step, then each requested read depending on that step. Use `pyats-parallel-ops.bgp` for the current IPv4 BGP session counts, `pyats-upgrade-readiness.images` for IOS version diversity and boot image inventory, and `pyats-platform-health.resources` for peak five-minute CPU and processor pool memory across the routers. CPU or memory above 75 percent raises a warning. Never infer upgrade readiness, physical sensor health or disappeared peers from these measurements. License status requires a separate review.
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-ops fleet-check new native R1,R2 power:cml-lab-lifecycle.status peers:pyats-parallel-ops.bgp:power images:pyats-upgrade-readiness.images:power r:studio.report:power,peers,images
+```
+
+Show the planned scope, command budget and review code. Each command uses an inventory check and one bounded multi-device read. No raw commands or configuration changes. Refuse incomplete provider results and never retry an uncertain run. Use the composition save, run and rerun rules below.
+
 ### Reviewed operations
 
 Use `compose coverage` to count reviewed and pending skills. Use `compose coverage SKILL` to explain prerequisites. A discovered tool or candidate never grants execution. Report the blocker for any unbound step. Never silently omit it.

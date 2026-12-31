@@ -32,14 +32,14 @@ swamp data query 'behaviorName == "netclaw-catalog" && name == "describe" && isL
 
 Each successful method saves a resource with the method name. Read the result immediately after success. A failed request can leave an older result visible. The same rules apply to the other filters.
 
-In this checkout, 13 of 277 skills have at least one reviewed binding. The other 264 are available for drafting only. The coverage counts below describe declared bindings. Use `coverage` to inspect your staged snapshot. Its `unboundReasons` list groups the draft-only skills by the reason each needs review.
+In this checkout, 16 of 277 skills have at least one reviewed binding. The other 261 are available for drafting only. The coverage counts below describe declared bindings. Use `coverage` to inspect your staged snapshot. Its `unboundReasons` list groups the draft-only skills by the reason each needs review.
 
 | Source | Bound skills | Skill operations | Scope |
 | --- | ---: | ---: | --- |
 | `fixture` | 3 | 4 | Synthetic BGP, CPU, memory and optional advice |
 | `cml` | 3 | 3 | CML readiness, console BGP and optional advice |
 | `mcp` | 6 | 8 | CML readiness, six pyATS reads and optional advice |
-| `ops` | 12 | 15 | Three local operations, three CML controller checks, seven readiness or device reads and two private BGP state operations |
+| `ops` | 15 | 18 | Three local operations, three CML controller checks, seven readiness or device reads, three fleet operations and two private BGP state operations |
 
 The counts include the local advice operation and exclude Studio's assessment and private report. Sources share some skills. For example, `pyats-health-check` provides CPU and memory for fixtures and adds software version diversity on the MCP source.
 
@@ -51,6 +51,7 @@ The counts include the local advice operation and exclude Studio's assessment an
 | `--input term=pyats-topology.cdp --input source=mcp` | The skill with the CDP neighbor operation |
 | `--input source=ops --input term=get_all_links_for_lab` | The registered CML topology check |
 | `--input source=ops --input term=pyats_state_compare` | The skill with reviewed snapshot and comparison operations |
+| `--input source=ops --input term=pyats_run_show_command_multi` | The fleet BGP, image inventory and resource operations |
 | `--input source=ops --input term=analysis_datasets` | The local CSV row and column count operation |
 | `--input source=ops --input term=result_status` | The local result service limits operation |
 | `--input server=cml-mcp` | A declared dependency on the CML MCP server |
@@ -144,11 +145,40 @@ The plan returns these tokens.
 | `cml-admin.capacity`, `cml-lab-lifecycle.status`, `cml-topology-builder.links` | Omit parameters. These controller checks also work when the lab is stopped. |
 | `pyats-state-compare.snapshot` | Supply a new private `reference`. Include lab status earlier. Executing this operation creates a private snapshot. |
 | `pyats-state-compare.compare` | Supply an existing private `reference`. Include lab status earlier. A comparison requires a separately reviewed snapshot. |
+| `pyats-parallel-ops.bgp` | Include lab status earlier. Omit parameters. Count IPv4 BGP observations across the selected routers. |
+| `pyats-upgrade-readiness.images` | Include lab status earlier. Omit parameters. Count distinct releases and reported image types. A complete upgrade decision requires separate checks. |
+| `pyats-platform-health.resources` | Include lab status earlier. Omit parameters. Report CPU and memory maxima. Physical sensor checks remain outside this operation. |
 | CML readiness and pyATS device reads | Include lab status earlier and omit parameters. The planner preserves the requested order and adds a dependency on that explicit status step. |
 
 Snapshot names and export aliases start with a lowercase letter and allow lowercase letters, digits and hyphens, up to 32 characters. Each parameter record needs exactly one value matching its selected operation. Use separate workflows for capture and comparison. Only subnet summaries may repeat. Invalid values, duplicate parameter positions, missing status dependencies or requesting an unsupported operation block the entire proposal. A malformed input can fail before writing a resource. Always check the command result before reading the latest plan.
 
 Choose `local` in Studio for any combination of subnet summaries, CSV counts and service limits alone. For a plan that also contains lab operations, select the approved lab aliases. Studio checks actual bindings at review and execution. Device steps require a started lab with every selected router booted. When the guard skips a device step, the private report identifies the resulting evidence gap. Swamp retains plan inputs and tokens locally. Keep its repository private and use only reviewed values.
+
+### Plan pyATS fleet reads
+
+For a private fleet check, select one to six approved router aliases when reviewing the draft in Studio. The example below builds a plan offline. It accepts no device names or CLI arguments in Swamp.
+
+```sh
+swamp behavior run netclaw-catalog plan --input source=ops \
+  --input 'operations:json=["cml-lab-lifecycle.status","pyats-parallel-ops.bgp","pyats-upgrade-readiness.images","pyats-platform-health.resources"]' &&
+  swamp data query 'behaviorName == "netclaw-catalog" && name == "plan" && isLatest' --single --select content --json
+```
+
+Check that all three device steps depend on the same status step. The generated plan should contain these tokens.
+
+```json
+[
+  "power:cml-lab-lifecycle.status",
+  "fleetbgp:pyats-parallel-ops.bgp:power",
+  "images:pyats-upgrade-readiness.images:power",
+  "resources:pyats-platform-health.resources:power",
+  "r:studio.report:power,fleetbgp,images,resources"
+]
+```
+
+To draft through chat, replace R1 and R2 with approved aliases and ask “Draft a private ops workflow called fleet-review on R1 and R2. Check lab status first. When both routers are ready, use pyATS fleet reads for BGP, the image inventory and resource maxima. Use Swamp for the entire workflow. Show me the draft.”
+
+Review the selected operations and scope, then approve the specific review code to save. To compare engines, run the same saved version once using native and once using Swamp on the ops source. Each engine uses the same scoped dispatcher. The [evidence guide](EVIDENCE.md#review-an-operations-workflow) explains how a fleet command counts and how changing resource samples affect matching.
 
 ### Inspect a staged CSV without starting the lab
 

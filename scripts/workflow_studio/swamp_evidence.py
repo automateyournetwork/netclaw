@@ -16,7 +16,8 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path[:0] = [str(SCRIPTS), str(SCRIPTS.parent / "mcp-servers/protocol-mcp")]
 
-from workflow_studio import controller, export_provider, graph, mcp_lab, registry, state_mcp, studio, subnet_provider, usage
+from workflow_studio import controller, export_provider, fleet, fleet_mcp, graph, mcp_lab, registry
+from workflow_studio import state_mcp, studio, subnet_provider, usage
 from workflow_studio.bgp import Refused
 from workflow_studio.graph import require
 
@@ -37,6 +38,7 @@ OP_COLLECTORS = {
     ("cml-mcp", controller.LINKS): "linkReads",
     ("pyats-mcp", state_mcp.SNAPSHOT): "snapshots",
     ("pyats-mcp", state_mcp.COMPARE): "comparisons",
+    ("pyats-mcp", fleet_mcp.MULTI): "fleetReads",
     (subnet_provider.PROVIDER, subnet_provider.TOOLS[4]): "ipv4Calculations",
     (subnet_provider.PROVIDER, subnet_provider.TOOLS[6]): "ipv6Calculations",
     (registry.OPERATIONS[registry.ROWS].provider, export_provider.TOOLS[registry.ROWS][0]): "analysisStatus",
@@ -60,6 +62,9 @@ OP_METRICS = {
     "links": ("fabric", "management", "total"),
     "snapshot": ("devices",),
     "comparison": ("devices", "changed", "unknown", "errors", "changes"),
+    "fleetbgp": ("devices", "established", "down", "zero", "unknown", "empty"),
+    "images": ("devices", "distinct_versions", "bundle", "packages", "virtual", "other"),
+    "resources": ("devices", "cpu_max", "memory_max"),
 }
 
 
@@ -113,6 +118,24 @@ def _steps(report, expected, skipped):
 GUARDED = {rule.output for rule in registry.OPERATIONS.values() if rule.dependency == "status"}
 
 
+def _fleet_metrics(value, kind, size):
+    fields = OP_METRICS[kind]
+    require(set(value) == {"kind", *fields} and all(_number(value[k]) >= 0 for k in fields)
+            and value["devices"] == size, "Invalid fleet metric or scope.")
+    if kind == "fleetbgp":
+        active = size - value["empty"] - value["unknown"]
+        require(value["zero"] <= value["established"]
+                and 0 <= active <= value["established"] + value["down"] <= active * 4096,
+                "Invalid BGP totals.")
+    elif kind == "images":
+        require(1 <= value["distinct_versions"] <= size
+                and value["bundle"] + value["packages"] + value["virtual"] + value["other"] == size,
+                "Invalid image totals.")
+    else:
+        require(kind == "resources" and max(value["cpu_max"], value["memory_max"]) <= 100,
+                "Invalid utilization.")
+
+
 def _operations(report, spec):
     """Reconstruct the reviewed roles and call budget without opening any provider."""
     plan, result = spec["graph"], report["result"]
@@ -120,6 +143,7 @@ def _operations(report, spec):
     require(plan["schema"] == registry.SCHEMA and 2 <= len(nodes) <= 16
             and nodes[-1]["op"] == graph.REPORT, "Invalid operation plan.")
     roles, skipped, outputs, expected = {}, set(), {}, Counter()
+    commands = Counter()
     routers = (spec.get("scope") or {}).get("routers", [])
     size = len(routers)
     needs_lab = any(node["op"] not in registry.LOCAL for node in nodes[:-1])
@@ -133,6 +157,8 @@ def _operations(report, spec):
                 and (op == registry.SUBNET or rule.output not in roles.values()),
                 "Unexpected operation contract.")
         roles[label] = kind = rule.output
+        if op in fleet.COMMANDS:
+            require("argument" not in node, "Unexpected fleet parameter.")
         if op == registry.COMPARE:
             baseline = plan["inputs"][label]
             require(isinstance(baseline, str) and re.fullmatch("[0-9a-f]{64}", baseline),
@@ -181,6 +207,10 @@ def _operations(report, spec):
                         "Invalid link totals.")
         elif kind == "nodes":
             tools = (mcp_lab.NODES,)
+        elif op in fleet.COMMANDS:
+            _fleet_metrics(value, kind, size)
+            commands.update(fleet.COMMANDS[op])
+            tools = (mcp_lab.LIST, fleet_mcp.MULTI) * len(fleet.COMMANDS[op])
         else:
             tool = {registry.CAPTURE: state_mcp.SNAPSHOT, registry.COMPARE: state_mcp.COMPARE}.get(op, mcp_lab.SHOW)
             tools = (mcp_lab.LIST,) + (tool,) * size
@@ -197,7 +227,7 @@ def _operations(report, spec):
     require(result == registry.summarize({k: values[k] for k in order if k not in skipped},
                                          [k for k in order if k in skipped]), "Inconsistent operation verdict.")
     roles[terminal["id"]] = "report"
-    return roles, skipped, outputs, expected
+    return roles, skipped, outputs, expected, commands
 
 
 def _project(report, spec, index, counts):
@@ -214,7 +244,7 @@ def _project(report, spec, index, counts):
     observed = report["observed"]
     require(isinstance(observed, dict), "Invalid normalized observations.")
     if ops:
-        roles, skipped, outputs, expected = _operations(report, spec)
+        roles, skipped, outputs, expected, commands = _operations(report, spec)
     else:
         roles = {s["id"]: ROLES[s["op"]] for s in spec["graph"]["steps"]}
         skipped = {k for k, role in roles.items() if role == "advice" and not result["alerts"]}
@@ -230,8 +260,13 @@ def _project(report, spec, index, counts):
         if ops:
             require(item["calls"] == 1 and expected[pair] > 0, "Unexpected operation call.")
             expected[pair] -= 1
+            if item["tool"] == fleet_mcp.MULTI:
+                command = item.get("command")
+                require(item.get("parsed") is True and isinstance(command, str) and commands[command] > 0,
+                        "Unexpected or unparsed fleet call.")
+                commands[command] -= 1
     if ops:
-        require(not any(expected.values()), "Missing operation calls.")
+        require(not any(expected.values()) and not any(commands.values()), "Missing operation calls.")
     metrics = []
     for kind, fields in (OP_METRICS if ops else METRICS).items():
         values = outputs.get(kind, {})

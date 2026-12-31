@@ -2281,6 +2281,11 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ## Workflow Studio pilot
 
+[Run parallel pyATS checks through chat](docs/WORKFLOW-PYATS-FLEET.md).
+Use the same saved version on native NetClaw and optional Swamp to check
+IPv4 BGP, image inventory or CPU and memory across approved IOS XE routers.
+See the [six-router comparison](specs/322-workflow-pyats/verification.md).
+
 [Check skill coverage and get exact chat receipts](docs/WORKFLOW-ONBOARDING.md).
 Use the same reviewed operations with native NetClaw or optional Swamp.
 Count rows and columns in an approved private CSV and include result service

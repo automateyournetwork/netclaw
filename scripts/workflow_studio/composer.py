@@ -4,7 +4,7 @@ import json
 import re
 import uuid
 
-from . import cml, graph, registry, studio
+from . import cml, fleet, graph, registry, studio
 from .graph import require
 
 HELP = ("compose skills [term [page]] | coverage [SKILL] | list | draft NAME BASE ENGINE STEPS... | "
@@ -48,8 +48,12 @@ def render(report, *, compact=False):
             lines.append("Capacity samples · " + json.dumps(report["samples"], sort_keys=True))
         if report["baseline"]:
             lines.append("BGP baseline · pinned" if compact else "Pinned BGP baseline · " + report["baseline"])
-        if any(item["kind"] == "peers" for item in value["values"].values()):
+        if any(item["kind"] in ("peers", "fleetbgp") for item in value["values"].values()):
             lines.append("Peer disappearance unassessed · the peer summary has no previous-run baseline.")
+        if any(item["kind"] == "images" for item in value["values"].values()):
+            lines.append("Image inventory only · upgrade readiness unassessed.")
+        if any(item["kind"] == "resources" for item in value["values"].values()):
+            lines.append("CPU and memory maxima in percent · alert above 75 · hardware sensors unassessed.")
     if compact:
         lines.append(f'Full receipt · {report["name"]} {report["run"]}')
     if not compact and report["scenario"] in ("mcp", "ops"):
@@ -92,6 +96,10 @@ def preview(spec, draft):
         if "contract" in node:
             contract = node["contract"]
             where += f' · {contract["provider"]} v{contract["version"]} · {contract["effect"]}'
+            if node["op"] in fleet.COMMANDS:
+                commands = fleet.COMMANDS[node["op"]]
+                where += " · " + ", ".join(commands)
+                where += f' · {len(commands) * len(spec["scope"]["routers"])} device reads · up to 2 at once'
             if node["id"] in spec["graph"]["inputs"]:
                 where += " · pin " + spec["graph"]["inputs"][node["id"]]
         if node.get("when"):

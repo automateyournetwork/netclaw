@@ -1,8 +1,8 @@
 # From a chat request to a verified workflow
 
-A skill can describe dozens of actions. Workflow Studio runs individual reviewed operations. Ask “Which Workflow Studio operations can I use for network-data-analysis?” or “Why can’t I run pyats-platform-health yet?” The chat skill uses `compose coverage SKILL` to show the available operations, prerequisites or blocker. `compose coverage` lists the overall counts. Installation and data access are checked separately.
+A skill can describe dozens of actions. Workflow Studio runs individual reviewed operations. Ask “Which Workflow Studio operations can I use for network-data-analysis?” or “Why can’t I run pyats-license-status yet?” The chat skill uses `compose coverage SKILL` to show the available operations, prerequisites or blocker. `compose coverage` lists the overall counts. Installation and data access are checked separately.
 
-**This checkout has 277 skills.** Thirteen have at least one workflow operation across all sources. The `ops` source supports 15 operations from 12 skills. The other 264 skills are available for discovery and draft planning. A blocked draft cannot be saved for execution. See [the validation record](../specs/321-workflow-onboarding/verification.md).
+**This checkout has 277 skills.** Sixteen have at least one workflow operation across all sources. The `ops` source supports 18 operations from 15 skills. The other 261 skills are available for discovery and draft planning. A blocked draft cannot be saved for execution. See [the original onboarding validation](../specs/321-workflow-onboarding/verification.md) and the [pyATS extension](WORKFLOW-PYATS-FLEET.md).
 
 ## Try both engines from chat
 
@@ -87,15 +87,15 @@ python3 -I scripts/workflow-onboard.py review proposal.json --discover
 
 | Queue | Skills | Engineering work |
 | --- | ---: | --- |
-| Single declared server | 183 | Reuse one reviewed launcher, identity, scope and output validation across narrow operations for that provider. |
+| Single declared server | 180 | Reuse one reviewed launcher, identity, scope and output validation across narrow operations for that provider. |
 | Multiple servers | 25 | Specify each dependency, data allowed across providers and behavior on partial failure. |
 | Component only | 29 | Identify a bounded entry point and verify the component before selecting a tool. |
 | External | 24 | Obtain an installed provider, compatible test target and reviewed access scope. |
 | Local procedure | 3 | Model inputs, local effects and outputs explicitly. |
 
-Start with pyATS. It appears in 26 pending skills, 25 as the only server. Assess read-only platform health, license status and upgrade prerequisites against supported lab images first. Record unsupported features as gaps. The six virtual routers cannot establish physical platform, stack or multi-vendor behavior. Keep configuration, capture, arbitrary command and shell access outside this read-only rollout.
+The first fleet adapter supports three [bounded pyATS operations](WORKFLOW-PYATS-FLEET.md). The remaining queue includes 23 skills that use pyATS, 22 as the only server. License status, physical hardware and stack checks require suitable targets. Keep configuration, capture, arbitrary commands and shell access outside this read-only rollout.
 
-The provider export sorts by single-server coverage first. Its 133 declared servers overlap because one skill can depend on several. The 183 single-server skills use 92 distinct servers. Keep the chat prompt small by looking up only the requested skill and its operations. The shipped skill index already uses 117,551 of 122,000 configured prompt characters. Before adding many more provider families, separate shared registry validation from per-provider pins so an unrelated adapter addition need not invalidate every reviewed graph.
+The provider export sorts by single-server coverage first. Its 133 declared servers overlap because one skill can depend on several. The 180 single-server skills use 92 distinct servers. Keep the chat prompt small by looking up only the requested skill and its operations. The shipped skill index already uses 117,551 of 122,000 configured prompt characters. Before adding many more provider families, separate shared registry validation from per-provider pins so an unrelated adapter addition need not invalidate every reviewed graph.
 
 For each supported provider family, implement one adapter and review each operation separately.
 

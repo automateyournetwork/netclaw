@@ -186,7 +186,18 @@ def deliver(home, args):
             total = _usage(home, before, key, run, evaluation)
         except (OSError, ValueError, TypeError, KeyError, Refused, sqlite3.Error, subprocess.SubprocessError):
             total = None
-        return studio.render(report) + tail, dict(model_reply_exact=exact, tokens=total)
+        audit = dict(model_reply_exact=exact, tokens=total)
+        meta = result.get("meta")
+        if isinstance(meta, dict) and isinstance(meta.get("agentMeta"), dict):
+            model = meta["agentMeta"].get("model")
+            ms = meta.get("durationMs")
+            if (type(ms) is int and ms > 0 and isinstance(model, str)
+                    and re.fullmatch(r"[a-zA-Z0-9_.:/-]{1,120}", model)):
+                audit.update(model=model, gateway_ms=ms,
+                             ids_exact=all(x in reply for x in (run, evaluation, report["swamp_run"] or "")),
+                             values_exact=all(line in reply.splitlines() for line in expected.splitlines()
+                                              if line.startswith(("Private report · ", "Alerts · ", "Steps · "))))
+        return studio.render(report) + tail, audit
     except (OSError, ValueError, TypeError, KeyError, AttributeError, sqlite3.Error, subprocess.SubprocessError):
         raise Refused(UNCERTAIN) from None
     finally:

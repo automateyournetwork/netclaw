@@ -8,6 +8,7 @@ import time
 from types import MappingProxyType
 
 from . import graph, mcp_lab
+from . import fleet
 from .graph import require
 
 SCHEMA = "netclaw.operations.v3"
@@ -19,6 +20,7 @@ CAPTURE = "pyats-state-compare.snapshot"
 COMPARE = "pyats-state-compare.compare"
 ROWS = "network-data-analysis.rows"
 LIMITS = "result-analysis.limits"
+FLEET, IMAGES, RESOURCES = fleet.FLEET, fleet.IMAGES, fleet.RESOURCES
 LOCAL = frozenset((SUBNET, ROWS, LIMITS))
 
 
@@ -33,6 +35,9 @@ class Contract:
 
 
 OPERATIONS = MappingProxyType({
+    FLEET: Contract("pyats-mcp", "fleetbgp", dependency="status"),
+    IMAGES: Contract("pyats-mcp", "images", dependency="status"),
+    RESOURCES: Contract("pyats-mcp", "resources", dependency="status"),
     ROWS: Contract("analysis-mcp", "dataset", "export"),
     LIMITS: Contract("result-analysis-mcp", "limits"),
     SUBNET: Contract("subnet-calc-mcp", "subnet", "cidr", effect="compute"),
@@ -79,6 +84,8 @@ def _sources(ops):
         files.update(("state_provider.py", "state_mcp.py"))
     if ops & graph.MCP_LIVE.keys():
         files.update(("bgp.py", "mcp_metrics.py"))
+    if ops & fleet.COMMANDS.keys():
+        files.update(("fleet.py", "fleet_provider.py", "fleet_mcp.py", "bgp.py", "mcp_metrics.py"))
     return {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
             for name in sorted(files)}
 
@@ -188,6 +195,19 @@ def summarize(values, skipped):
                 gaps.append(label)
             if v["failed"]:
                 alerts.append(label)
+        elif kind == "fleetbgp":
+            if v["unknown"] or v["empty"]:
+                gaps.append(label)
+            if v["zero"] or v["down"]:
+                alerts.append(label)
+        elif kind == "resources":
+            if max(v["cpu_max"], v["memory_max"]) > 75:
+                alerts.append(label)
+        elif kind == "images":
+            if v["other"]:
+                gaps.append(label)
+            if v["distinct_versions"] > 1:
+                alerts.append(label)
     return dict(values=values, alerts=alerts, gaps=gaps, status="INCOMPLETE" if gaps else
                 "WARNING" if alerts else "HEALTHY", private=True, advice=[])
 
@@ -209,6 +229,8 @@ class OperationDispatch(graph.Dispatch):
         from . import controller, state_mcp, subnet_provider
         op, key = node["op"], node["id"]
         folder, scope, markers = self.directory, self.scope, self.providers
+        if op in fleet.COMMANDS:
+            return fleet.read(folder, scope, op, markers)
         if op in (ROWS, LIMITS):
             from . import export_provider
             return export_provider.read(folder, op, node.get("argument", ""), self.inputs[key], markers)

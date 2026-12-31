@@ -58,6 +58,11 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(records[op]["effect"], "read")
         self.assertEqual(records[registry.CAPTURE]["tools"], ["pyats_list_devices", "pyats_state_snapshot"])
         self.assertEqual(records[registry.COMPARE]["tools"], ["pyats_list_devices", "pyats_state_compare"])
+        for name, output in ((registry.FLEET, "fleetbgp"), (registry.IMAGES, "images"),
+                             (registry.RESOURCES, "resources")):
+            self.assertEqual(records[name], dict(operation=name, output=output, source="ops",
+                provider="pyats-mcp", dependency="status", effect="read", version=1, argument="none",
+                tools=["pyats_list_devices", "pyats_run_show_command_multi"]))
         with patch.dict(controller.TOOLS, {"unreviewed.read": ("unexpected",)}):
             with self.assertRaisesRegex(ValueError, "tool mapping"):
                 swamp_catalog.snapshot()
@@ -187,6 +192,9 @@ def live():
                          <= expected_show)
         matches = lookup("search", term="pyats_run_show_command", source="mcp")["skills"]
         check.assertTrue(expected_show <= {row["id"] for row in matches})
+        fleet = [registry.FLEET, registry.IMAGES, registry.RESOURCES]
+        matches = lookup("search", term="pyats_run_show_command_multi", source="ops")["skills"]
+        check.assertCountEqual([row["id"] for row in matches], [op.split(".")[0] for op in fleet])
         check.assertEqual(lookup("search", term="no-such-catalog-item")["skills"], [])
         for name in ("pyats-network", "pyats-routing", "network-data-analysis", "result-analysis",
                      "slack-report-delivery"):
@@ -208,6 +216,8 @@ def live():
         check.assertTrue(route["fixture"]["compatible"])
         check.assertEqual(route["ops"]["missingReads"], ["status"])
         check.assertTrue(compare("cml-lab-lifecycle", "pyats-state-compare")["ops"]["compatible"])
+        supported = compare("cml-lab-lifecycle", *(op.split(".")[0] for op in fleet))
+        check.assertEqual([key for key, row in supported.items() if row["compatible"]], ["ops"])
         check.assertTrue(compare("subnet-calculator")["ops"]["compatible"])
         check.assertTrue(compare("network-data-analysis", "result-analysis")["ops"]["compatible"])
         for source in ("mcp", "cml"):
@@ -289,6 +299,10 @@ def live():
             "net:subnet-calculator.summary=192.0.2.0/24", "power:cml-lab-lifecycle.status",
             "delta:pyats-state-compare.compare=bref:power", "r:studio.report:net,power,delta"])
         operations([power, registry.CAPACITY, registry.LINKS, *full])
+        check.assertEqual(operations([power, *fleet]), [
+            "power:cml-lab-lifecycle.status", "fleetbgp:pyats-parallel-ops.bgp:power",
+            "images:pyats-upgrade-readiness.images:power", "resources:pyats-platform-health.resources:power",
+            "r:studio.report:power,fleetbgp,images,resources"])
         operations([power, capture], [dict(at=2, reference="capture-1")])
         operations([registry.CAPACITY])
         check.assertEqual(operations([dataset, limits], [export]), [
@@ -314,6 +328,9 @@ def live():
             ([power, delta], dict(params=[dict(export, at=2, reference="bref")])),
             ([delta], dict(params=[dict(at=1, reference="first")])),
             ([peers, power], {}),
+            ([*fleet, power], {}),
+            ([power, registry.IMAGES], dict(params=[dict(addr, at=2)])),
+            ([power, registry.FLEET, registry.FLEET], {}),
             ([power, power], {}),
             ([power, graph.ADVICE], {}),
             ([power, capture, delta], dict(params=[dict(at=2, reference="first"), ref])),
@@ -336,6 +353,7 @@ def live():
 
         for source, ops, options in (
             ("mcp", full + ["slack-report-delivery"], {}),
+            ("mcp", [peers, nodes, registry.FLEET], {}),
             ("mcp", [nodes, peers, "pyats-health-check"], {}),
             ("cml", [nodes, peers, cpu], {}),
             ("mcp", [peers], {}),

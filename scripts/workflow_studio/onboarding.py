@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 
-from . import controller, export_provider, graph, mcp_lab, registry, state_mcp, subnet_provider
+from . import controller, export_provider, fleet, fleet_mcp, graph, mcp_lab, registry, state_mcp, subnet_provider
 from .graph import require
 
 NAME = r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}"
@@ -215,6 +215,7 @@ def bindings():
         registry.COMPARE: (mcp_lab.LIST, state_mcp.COMPARE),
         registry.SUBNET: tuple(subnet_provider.TOOLS.values()),
         **export_provider.TOOLS,
+        **{op: (mcp_lab.LIST, fleet_mcp.MULTI) for op in fleet.COMMANDS},
     }
     if tools.keys() != registry.OPERATIONS.keys():
         raise ValueError("Review the tool mapping for the operation registry.")

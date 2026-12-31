@@ -1,0 +1,7 @@
+# Engineering plan
+
+Use a single private provider interface around the existing pinned pyATS MCP package. Require inventory before one multi-device show request. Set a per-command device and CLI budget equal to the scope and a maximum of two concurrent reads. For resource collection run the CPU and memory batches in sequence. Keep the source and dependency pins in Studio. Share execution through the existing native dispatcher and Swamp behavior.
+
+Test eligibility, role boundaries, clipping, malformed observations and skipped steps offline. Check the live CML inventory, validate BGP independently through the serial adapter and qualify the real provider. Review and save the exact graph through OpenClaw. Use serial turns in unique chat sessions and alternate engine order by pair. Bind each result to the original evaluation, workspace GAIT turn and reconciled trace. Validate Swamp's independent workflow history and phase-specific evidence before publishing aggregate totals.
+
+Use the same normalized results for paired comparisons. Do not require identical scheduling order for independent steps. If a turn fails, stop and inspect its retained report, request and GAIT links before taking another action. Preserve failed attempts as explicit exclusions. If a replacement is necessary, repeat the entire pair in the planned order. Keep resource qualification and unsupported hardware capabilities outside the timing sample.
