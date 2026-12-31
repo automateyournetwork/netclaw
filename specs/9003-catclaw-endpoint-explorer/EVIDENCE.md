@@ -1,6 +1,6 @@
-# Endpoint explorer: per-feature evidence matrix (2026-12-30, worktree branch 9002-catclaw-endpoint-explorer)
+# Endpoint explorer: per-feature evidence matrix (2026-12-30, worktree branch 9003-catclaw-endpoint-explorer)
 
-Status key: DONE = built, offline-tested and (where noted) read live. OPEN = not built yet. NOT DEPLOYED = nothing has been installed on the Border; deployment needs the owner's explicit approval.
+Status key: DONE = built, offline-tested and (where noted) read live. OPEN = not built yet. The card was later deployed to the live lab Border on 2026-12-30 with the owner's approval (see verification in docs/releases/2.2.9.md).
 
 | # | Feature (handoff item) | Status | Evidence |
 |---|---|---|---|
@@ -19,6 +19,6 @@ Status key: DONE = built, offline-tested and (where noted) read live. OPEN = not
 - Warm (inside the 20 s share window): effectively instant.
 
 ## Honest limits
-- Not deployed. Nothing on the live Border has changed.
+- Deployed on 2026-12-30 (read-only card). Timings on the box: cold 3.3 s, warm 0.3 s. The statements below this line about the table were written before deployment.
 - Lab switch has no endpoints besides the Border, so DHCP-snooping, device-tracking and 802.1X correlation could not be exercised with real rows.
 - The VLAN/SVI, per-VRF routing and viz pieces are not built yet.
