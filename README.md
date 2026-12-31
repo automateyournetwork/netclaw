@@ -2281,6 +2281,11 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ## Workflow Studio pilot
 
+[Check skill coverage and get exact chat receipts](docs/WORKFLOW-ONBOARDING.md).
+Use the same reviewed operations with native NetClaw or optional Swamp.
+Count rows and columns in an approved private CSV and include result service
+defaults. See the [Phase 2D.3 tests and limits](specs/321-workflow-onboarding/verification.md).
+
 [Build a private workflow from five additional skills](docs/WORKFLOW-OPERATIONS.md).
 Calculate an IPv4 or IPv6 subnet without a router, check CML capacity, lab status
 and link counts, or compare live BGP state with a private pyATS snapshot.

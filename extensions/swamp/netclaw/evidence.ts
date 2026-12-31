@@ -48,6 +48,8 @@ const step = z.object({
     "cdp",
     "version",
     "subnet",
+    "dataset",
+    "limits",
     "status",
     "capacity",
     "links",
@@ -76,6 +78,11 @@ const observation = z.object({
     "cdp.entries",
     "cdp.devices_without_neighbors",
     "version.distinct_versions",
+    "dataset.rows",
+    "dataset.columns",
+    "limits.inline",
+    "limits.page",
+    "limits.scan",
     "status.routers",
     "status.booted",
     "links.fabric",
@@ -106,8 +113,11 @@ const detail = summary.extend({
     comparisons: count.optional(),
     ipv4Calculations: count.optional(),
     ipv6Calculations: count.optional(),
+    analysisStatus: count.optional(),
+    analysisDatasets: count.optional(),
+    resultStatus: count.optional(),
   }).strict(),
-  metrics: z.array(observation).max(24),
+  metrics: z.array(observation).max(29),
   steps: z.array(step).min(1).max(16),
 });
 const history = z.object({
@@ -194,6 +204,17 @@ function checkOperations(row: Row) {
     ok.filter((s) => names.includes(s.role)).length;
   const routers =
     row.metrics.find((m) => m.metric === "status.routers")?.value ?? 0;
+  const localMetrics = (role: string, fields: string[]) => {
+    const entries = row.metrics.filter((m) => m.metric.startsWith(role + "."));
+    return calls(role) === 0
+      ? entries.length === 0
+      : calls(role) === 1 && entries.length === fields.length &&
+        fields.every((field) =>
+          entries.some((m) =>
+            m.metric === role + "." + field && (m.value ?? 0) > 0
+          )
+        );
+  };
   if (
     row.steps.length < 2 || calls("report") !== 1 ||
     calls("advice", "assess") ||
@@ -212,6 +233,11 @@ function checkOperations(row: Row) {
     p.showReads !== routers * calls(...show) ||
     p.snapshots !== routers * calls("snapshot") ||
     p.comparisons !== routers * calls("comparison") ||
+    p.analysisStatus !== calls("dataset") ||
+    p.analysisDatasets !== calls("dataset") ||
+    p.resultStatus !== calls("limits") ||
+    !localMetrics("dataset", ["rows", "columns"]) ||
+    !localMetrics("limits", ["inline", "page", "scan"]) ||
     p.ipv4Calculations === undefined || p.ipv6Calculations === undefined ||
     p.ipv4Calculations + p.ipv6Calculations !== calls("subnet")
   ) {
@@ -389,7 +415,7 @@ const retention = { lifetime: "infinite" as const, garbageCollection: 1 };
 
 export const behavior = {
   type: "@calcuttin/netclaw-evidence",
-  version: "2026.12.31.4",
+  version: "2026.12.31.5",
   globalArguments: z.object({}),
   resources: {
     history: {

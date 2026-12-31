@@ -32,25 +32,27 @@ swamp data query 'behaviorName == "netclaw-catalog" && name == "describe" && isL
 
 Each successful method saves a resource with the method name. Read the result immediately after success. A failed request can leave an older result visible. The same rules apply to the other filters.
 
-In this checkout, eleven of 277 skills have at least one reviewed binding. The other 266 are available for drafting only. The coverage counts below describe the declared bindings. Use `coverage` to inspect your staged snapshot.
+In this checkout, 13 of 277 skills have at least one reviewed binding. The other 264 are available for drafting only. The coverage counts below describe declared bindings. Use `coverage` to inspect your staged snapshot. Its `unboundReasons` list groups the draft-only skills by the reason each needs review.
 
 | Source | Bound skills | Skill operations | Scope |
 | --- | ---: | ---: | --- |
 | `fixture` | 3 | 4 | Synthetic BGP, CPU, memory and optional advice |
 | `cml` | 3 | 3 | CML readiness, console BGP and optional advice |
 | `mcp` | 6 | 8 | CML readiness, six pyATS reads and optional advice |
-| `ops` | 10 | 13 | Local subnet summaries, three CML controller checks, seven readiness or device reads and two private BGP state operations |
+| `ops` | 12 | 15 | Three local operations, three CML controller checks, seven readiness or device reads and two private BGP state operations |
 
 The counts include the local advice operation and exclude Studio's assessment and private report. Sources share some skills. For example, `pyats-health-check` provides CPU and memory for fixtures and adds software version diversity on the MCP source.
 
 | Search example | What it selects |
 | --- | --- |
-| `--input term=bgp` | Case-insensitive substring in the ID, description, component, server, operation, provider or tool |
+| `--input term=bgp` | Case-insensitive substring in the ID, description, component, server, operation, provider, tool, group, reason or prerequisites |
 | `--input term=pyats_run_show_command --input source=mcp` | Skills with approved pyATS reads for BGP, management, CPU, memory, version and CDP |
 | `--input term=pyats-health-check.version --input source=mcp` | The skill with the software version operation |
 | `--input term=pyats-topology.cdp --input source=mcp` | The skill with the CDP neighbor operation |
 | `--input source=ops --input term=get_all_links_for_lab` | The registered CML topology check |
 | `--input source=ops --input term=pyats_state_compare` | The skill with reviewed snapshot and comparison operations |
+| `--input source=ops --input term=analysis_datasets` | The local CSV row and column count operation |
+| `--input source=ops --input term=result_status` | The local result service limits operation |
 | `--input server=cml-mcp` | A declared dependency on the CML MCP server |
 | `--input component=pyats --input source=mcp` | A pyATS component with an operation bound for the MCP workflow source |
 | `--input status=draft-only --input page=2` | Second page of skills without a reviewed operation |
@@ -112,7 +114,7 @@ For a compatible selection, review the step tokens as data with [Workflow Studio
 
 ## Plan registered operations with explicit parameters
 
-Use `source=ops` for the [operation registry](../../../scripts/workflow_studio/registry.py). This source accepts one to fifteen operations and adds a private report that references each requested step. No threshold, assessment, advice, lab startup or implicit device read is added. An offline proposal checks structure only. Runtime access, the local calculator installation and private baseline files remain unchecked.
+Use `source=ops` for the [operation registry](../../../scripts/workflow_studio/registry.py). This source accepts one to fifteen operations and adds a private report that references each requested step. No threshold, assessment, advice, lab startup or implicit device read is added. An offline proposal checks structure only. Runtime access, provider installations, CSV exports and private baseline files remain unchecked.
 
 Suppose a user wants a subnet summary and a comparison against an existing BGP snapshot on the managed lab. Include the lab status check **before** the comparison. Each `params` entry identifies the one-based position in `operations` that needs the value.
 
@@ -137,21 +139,63 @@ The plan returns these tokens.
 | Selected operation | Parameter and prerequisite |
 | --- | --- |
 | `subnet-calculator.summary` | Supply `cidr` for each occurrence. Use IPv4 or IPv6 network prefixes with no host bits, zones or mapped IPv6 addresses. Multiple subnets use labels `net`, `net2` and so on. |
+| `network-data-analysis.rows` | Supply `export`, the alias of one CSV staged by the operator. The report shows the number of rows and columns. |
+| `result-analysis.limits` | Omit parameters. Read the result service's inline character budget and its page and scan limits. |
 | `cml-admin.capacity`, `cml-lab-lifecycle.status`, `cml-topology-builder.links` | Omit parameters. These controller checks also work when the lab is stopped. |
 | `pyats-state-compare.snapshot` | Supply a new private `reference`. Include lab status earlier. Executing this operation creates a private snapshot. |
 | `pyats-state-compare.compare` | Supply an existing private `reference`. Include lab status earlier. A comparison requires a separately reviewed snapshot. |
 | CML readiness and pyATS device reads | Include lab status earlier and omit parameters. The planner preserves the requested order and adds a dependency on that explicit status step. |
 
-Snapshot names start with a lowercase letter and allow lowercase letters, digits and hyphens, up to 32 characters. Use separate workflows for capture and comparison. Only subnet summaries may repeat. Invalid values, duplicate parameter positions, missing status dependencies or requesting an unsupported operation block the entire proposal. A malformed input can fail before writing a resource. Always check the command result before reading the latest plan.
+Snapshot names and export aliases start with a lowercase letter and allow lowercase letters, digits and hyphens, up to 32 characters. Each parameter record needs exactly one value matching its selected operation. Use separate workflows for capture and comparison. Only subnet summaries may repeat. Invalid values, duplicate parameter positions, missing status dependencies or requesting an unsupported operation block the entire proposal. A malformed input can fail before writing a resource. Always check the command result before reading the latest plan.
 
-Choose a local scope in Studio for a subnet-only plan. For any plan with lab operations, select the approved aliases. Studio checks actual bindings at review and execution. Device steps require a started lab with every selected router booted. When the guard skips a device step, the private report identifies the resulting evidence gap. Swamp retains plan inputs and tokens locally. Keep its repository private and use only reviewed values.
+Choose `local` in Studio for any combination of subnet summaries, CSV counts and service limits alone. For a plan that also contains lab operations, select the approved lab aliases. Studio checks actual bindings at review and execution. Device steps require a started lab with every selected router booted. When the guard skips a device step, the private report identifies the resulting evidence gap. Swamp retains plan inputs and tokens locally. Keep its repository private and use only reviewed values.
+
+### Inspect a staged CSV without starting the lab
+
+The operator prepares the [private analysis runtime](../../../scripts/workflow-onboarding-setup.sh) on the Linux host and stages a reviewed file such as `studio-exports/cml-run.csv` under the private Workflow Studio directory. Use owner-only permissions on the directory and file. For this example the alias is `cml-run`. Leave out the directory, file extension and CSV contents. The offline planner can produce the following proposal even before the runtime or export exists.
+
+```sh
+swamp behavior run netclaw-catalog plan --input source=ops \
+  --input 'operations:json=["network-data-analysis.rows","result-analysis.limits"]' \
+  --input 'params:json=[{"at":1,"export":"cml-run"}]' &&
+  swamp data query 'behaviorName == "netclaw-catalog" && name == "plan" && isLatest' --single --select content --json
+```
+
+Review these three tokens in Studio with the engine of your choice.
+
+```json
+[
+  "dataset:network-data-analysis.rows=cml-run",
+  "limits:result-analysis.limits",
+  "r:studio.report:dataset,limits"
+]
+```
+
+At execution, `analysis-mcp` checks the isolated dataset with `analysis_status` and counts it with `analysis_datasets`. The `result-analysis-mcp` provider calls `result_status` to read limits. No SQL query, stored result lookup or new lab collection runs. A changed export requires review of a new version. See the [evidence guide](EVIDENCE.md#review-an-operations-workflow) for the counters and metrics.
+
+To try this in private chat, send one request at a time after the operator stages the file.
+
+1. “Draft a local Workflow Studio ops workflow called export-check. Use native by default. Count the rows and columns of export cml-run and read result service limits. Show the private report step and the input bindings.”
+2. Check the draft against the selected operations. “Save the reviewed export-check draft.”
+3. “Run export-check v1 using native with the ops source.”
+4. “Rerun that same version using Swamp for the entire workflow with the ops source.”
+
+To reproduce directly from the Linux checkout, use the following commands one at a time. Replace `REVIEW` with the value from the reviewed draft.
+
+```sh
+python3 -I scripts/workflow-studio.py compose draft-ops export-check new native local dataset:network-data-analysis.rows=cml-run limits:result-analysis.limits r:studio.report:dataset,limits
+python3 -I scripts/workflow-studio.py compose save export-check REVIEW
+python3 -I scripts/workflow-studio.py compose run export-check v1 native ops
+python3 -I scripts/workflow-studio.py compose rerun export-check v1 swamp ops
+```
 
 ## Read the results
 
 - `stats.matched` counts all matches before pagination. `bound` and `draftOnly` partition that count. Per-source and external counts can overlap. A skill can have bindings for more than one source.
 - `servers` and `components` list prerequisites from NetClaw's catalog. `operations` identifies exactly which workflow operations are bound, their output kinds and their providers. On the MCP source, `pyats-routing.bgp`, `pyats-network.management` and the four optional metrics all use `pyats_list_devices` and `pyats_run_show_command`. Node readiness uses `get_nodes_for_cml_lab`. The conditional advice step runs locally in Studio.
 - For `ops`, inspect `version`, `argument`, `dependency` and `effect` on each binding. The `tools` list shows approved provider methods. Subnet summaries use the IPv4 or IPv6 tool according to the selected network.
-- `blocker` explains a draft-only result. An empty blocker means at least one binding exists. Studio still checks workflow scope, runtime access and provider availability when the operator runs a reviewed version.
+- `unboundReasons` contains one `group`, `reason` and `count` per review category across all matches before pagination. The counts sum to `stats.draftOnly`. Use `describe` with the skill ID to see its `state`, `group`, `reason` and `prerequisites`. These fields use Studio's shared coverage rules.
+- A `candidate` has no reviewed binding. Its `blocker` and the corresponding plan error explain the same reason. A `bound` skill has an empty blocker and at least one binding. Studio still checks workflow scope, runtime access and provider availability when the operator runs a reviewed version.
 - `digest` identifies the full projection shared by all pages. Each skill's `sha256` identifies its source document. No discovery resource acts as an execution grant.
 
 For the offline snapshot checks run `python3 -I tests/workflow-studio/test_swamp_catalog.py` from the checkout. Add `--swamp` to exercise all five methods in a temporary Swamp repository. The checks pass generated step lists through Studio's compiler for each source and verify that blocked selections yield no usable steps. They make no device calls.

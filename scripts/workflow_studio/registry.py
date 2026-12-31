@@ -2,7 +2,6 @@
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import hashlib
-import json
 from pathlib import Path
 import re
 import time
@@ -18,6 +17,9 @@ CAPACITY = "cml-admin.capacity"
 LINKS = "cml-topology-builder.links"
 CAPTURE = "pyats-state-compare.snapshot"
 COMPARE = "pyats-state-compare.compare"
+ROWS = "network-data-analysis.rows"
+LIMITS = "result-analysis.limits"
+LOCAL = frozenset((SUBNET, ROWS, LIMITS))
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,8 @@ class Contract:
 
 
 OPERATIONS = MappingProxyType({
+    ROWS: Contract("analysis-mcp", "dataset", "export"),
+    LIMITS: Contract("result-analysis-mcp", "limits"),
     SUBNET: Contract("subnet-calc-mcp", "subnet", "cidr", effect="compute"),
     CAPACITY: Contract("cml-mcp", "capacity"),
     STATUS: Contract("cml-mcp", "status"),
@@ -67,7 +71,9 @@ def _sources(ops):
     files = {"registry.py", "mcp_lab.py", "cml.py"}
     if SUBNET in ops:
         files.add("subnet_provider.py")
-    if ops - {SUBNET}:
+    if ops & {ROWS, LIMITS}:
+        files.update(("onboarding.py", "export_provider.py", "subnet_provider.py"))
+    if ops - LOCAL:
         files.update(("controller.py", "controller_mcp.py", "mcp_lab.py", "mcp_provider.py", "cml.py"))
     if ops & {CAPTURE, COMPARE}:
         files.update(("state_provider.py", "state_mcp.py"))
@@ -77,10 +83,25 @@ def _sources(ops):
             for name in sorted(files)}
 
 
+def admit(tokens):
+    """Reject unbound selections before consulting any private inventory or exports."""
+    from . import onboarding
+    require(2 <= len(tokens) <= 16, "Select up to fifteen operations and a final private report.")
+    for token in tokens:
+        _, op, _, _ = _parse(token)
+        if op == graph.REPORT or op in OPERATIONS:
+            continue
+        key = op.partition(".")[0]
+        if key in graph.catalog():
+            reason = onboarding.catalog_entry(key, graph.catalog()[key])["reason"]
+            require(False, reason or "Unregistered operation. Use compose coverage " + key + ".")
+        require(False, "Only registered operations followed by a private report.")
+
+
 def compile_plan(tokens, directory, scope):
     """No device, controller or subnet reads. Resolve only approved local bindings."""
     from . import controller, state_mcp, subnet_provider
-    require(2 <= len(tokens) <= 16, "Select up to fifteen operations and a final private report.")
+    admit(tokens)
     seen, kinds, pins, inputs, steps, ops = set(), {}, {}, {}, [], set()
     for pos, token in enumerate(tokens):
         label, op, arg, after = _parse(token)
@@ -92,8 +113,8 @@ def compile_plan(tokens, directory, scope):
                     "A private report must end the graph and include every selected operation once.")
         else:
             rule = OPERATIONS.get(op)
-            require(rule and pos < len(tokens)-1, "Only registered operations followed by a private report.")
             key = op.partition(".")[0]
+            require(rule and pos < len(tokens)-1, "Only registered operations followed by a private report.")
             pins[key] = _pin(key)
             node["contract"] = asdict(rule)
             if rule.dependency == "status":
@@ -101,7 +122,15 @@ def compile_plan(tokens, directory, scope):
                 node["when"] = "ready"
             else:
                 require(not after, "Unexpected dependency for this operation.")
-            if rule.argument == "cidr":
+            if op in (ROWS, LIMITS):
+                from . import export_provider
+                if rule.argument == "export":
+                    require(re.fullmatch(graph.LABEL, arg), "Use a private CSV export alias.")
+                    node["argument"] = arg
+                else:
+                    require(not arg, "No parameter is allowed for this operation.")
+                inputs[label] = export_provider.binding(directory, op, arg)
+            elif rule.argument == "cidr":
                 node["argument"] = subnet_provider.normalize(arg)
                 inputs[label] = subnet_provider.binding(directory, node["argument"])
             elif rule.argument == "reference":
@@ -116,8 +145,8 @@ def compile_plan(tokens, directory, scope):
             kinds[label] = rule.output
         steps.append(node)
         seen.add(label)
-    require(steps[-1]["op"] == graph.REPORT and bool(scope) == bool(ops - {SUBNET}),
-            "Use local for subnet-only reports and named aliases for lab reports.")
+    require(steps[-1]["op"] == graph.REPORT and bool(scope) == bool(ops - LOCAL),
+            "Use local for local reports and named aliases for lab reports.")
     require(not ({CAPTURE, COMPARE} <= ops), "Capture and compare in separate reviewed workflows.")
     return dict(schema=SCHEMA, steps=steps, pins=pins, inputs=inputs, sources=_sources(ops),
                 controllerPins=dict(controller.PINS) if scope else {}, blockers=[])
@@ -146,6 +175,8 @@ def summarize(values, skipped):
             if v["changed"] or v["errors"]:
                 alerts.append(label)
         elif kind == "capacity" and not v["eligible"]:
+            alerts.append(label)
+        elif kind == "status" and v["state"] == "ERROR":
             alerts.append(label)
         elif kind == "peers":
             if v["unknown"]:
@@ -178,6 +209,9 @@ class OperationDispatch(graph.Dispatch):
         from . import controller, state_mcp, subnet_provider
         op, key = node["op"], node["id"]
         folder, scope, markers = self.directory, self.scope, self.providers
+        if op in (ROWS, LIMITS):
+            from . import export_provider
+            return export_provider.read(folder, op, node.get("argument", ""), self.inputs[key], markers)
         if op == SUBNET:
             return subnet_provider.read(folder, node["argument"], self.inputs[key], markers)
         if op in (CAPACITY, STATUS, LINKS):

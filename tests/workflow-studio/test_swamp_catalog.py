@@ -1,4 +1,5 @@
 """Offline contracts. Direct --swamp mode also exercises a fresh local Swamp repo."""
+from collections import Counter
 from dataclasses import asdict
 import hashlib
 import json
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from workflow_studio import controller, graph, registry, state_mcp, subnet_provider, swamp_catalog
+from workflow_studio import controller, export_provider, graph, onboarding, registry, state_mcp, subnet_provider, swamp_catalog
 
 
 class CatalogTests(unittest.TestCase):
@@ -25,6 +26,10 @@ class CatalogTests(unittest.TestCase):
                    if op["source"] == source}
             self.assertEqual(ops, {*routes, graph.ADVICE})
         for row in rows:
+            info = onboarding.catalog_entry(row["id"], graph.catalog()[row["id"]])
+            self.assertEqual({field: row[field] for field in ("state", "group", "reason", "prerequisites")}, info)
+            self.assertEqual(row["state"], "bound" if row["operations"] else "candidate")
+            self.assertEqual(row["blocker"], "" if row["operations"] else info["reason"])
             self.assertEqual(bool(row["blocker"]), not row["operations"])
             for op in row["operations"]:
                 self.assertEqual(op["operation"].split(".")[0], row["id"])
@@ -33,6 +38,7 @@ class CatalogTests(unittest.TestCase):
 
     def test_public_contract_projection(self):
         with patch.object(state_mcp, "pin", side_effect=AssertionError("private baseline")), \
+                patch.object(export_provider, "binding", side_effect=AssertionError("private export")), \
                 patch.object(subnet_provider, "binding", side_effect=AssertionError("local binding")), \
                 patch.object(controller, "verify", side_effect=AssertionError("installed runtime")):
             records = {op["operation"]: op for row in swamp_catalog.snapshot()
@@ -44,6 +50,12 @@ class CatalogTests(unittest.TestCase):
         for key, names in controller.TOOLS.items():
             self.assertEqual(records[key]["tools"], list(names))
         self.assertEqual(records[registry.SUBNET]["tools"], list(subnet_provider.TOOLS.values()))
+        self.assertEqual(records[registry.ROWS]["tools"], ["analysis_status", "analysis_datasets"])
+        self.assertEqual(records[registry.LIMITS]["tools"], ["result_status"])
+        for op, provider in export_provider.PROVIDERS.items():
+            self.assertEqual(records[op]["provider"], provider)
+            self.assertEqual(records[op]["dependency"], "none")
+            self.assertEqual(records[op]["effect"], "read")
         self.assertEqual(records[registry.CAPTURE]["tools"], ["pyats_list_devices", "pyats_state_snapshot"])
         self.assertEqual(records[registry.COMPARE]["tools"], ["pyats_list_devices", "pyats_state_compare"])
         with patch.dict(controller.TOOLS, {"unreviewed.read": ("unexpected",)}):
@@ -86,8 +98,21 @@ class CatalogTests(unittest.TestCase):
             entry = next(s for s in value["skills"] if s["id"] == "pyats-routing")
             self.assertEqual(entry["description"], description)
             expected = {"id", "sha256", "description", "availability", "components", "servers",
-                        "operations", "blocker"}
+                        "operations", "blocker", "state", "group", "reason", "prerequisites"}
             self.assertEqual(set(entry), expected)
+
+    def test_refuse_inconsistent_or_unsafe_onboarding(self):
+        original = onboarding.catalog_entry
+
+        for bad in (dict(state="bound"), dict(group=""), dict(reason=""),
+                    dict(reason="${{ env.UNTRUSTED }}"), dict(prerequisites=["private\nvalue"])):
+            def invalid(name, entry):
+                info = original(name, entry)
+                return {**info, **bad} if name == "slack-report-delivery" else info
+
+            with self.subTest(fields=bad), patch.object(onboarding, "catalog_entry", side_effect=invalid):
+                with self.assertRaisesRegex(ValueError, "onboarding"):
+                    swamp_catalog.snapshot()
 
     def test_immutable_staging(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -144,6 +169,9 @@ def live():
         counts = overview["stats"]
         check.assertEqual(counts["matched"], len(rows))
         check.assertEqual(counts["draftOnly"], sum(not r["operations"] for r in rows))
+        reasons = Counter((r["group"], r["reason"]) for r in rows if not r["operations"])
+        check.assertCountEqual(overview["unboundReasons"], [
+            dict(group=group, reason=reason, count=n) for (group, reason), n in reasons.items()])
         check.assertEqual(counts["external"], sum(r["availability"] == "external" for r in rows))
         expected = [r for r in rows if any(op["source"] == "mcp" for op in r["operations"])]
         check.assertEqual(lookup("search", source="mcp")["skills"], expected[:10])
@@ -160,7 +188,8 @@ def live():
         matches = lookup("search", term="pyats_run_show_command", source="mcp")["skills"]
         check.assertTrue(expected_show <= {row["id"] for row in matches})
         check.assertEqual(lookup("search", term="no-such-catalog-item")["skills"], [])
-        for name in ("pyats-network", "pyats-routing", "slack-report-delivery"):
+        for name in ("pyats-network", "pyats-routing", "network-data-analysis", "result-analysis",
+                     "slack-report-delivery"):
             row = next(r for r in rows if r["id"] == name)
             check.assertEqual(lookup("describe", skill=name)["skills"], [row])
 
@@ -180,6 +209,7 @@ def live():
         check.assertEqual(route["ops"]["missingReads"], ["status"])
         check.assertTrue(compare("cml-lab-lifecycle", "pyats-state-compare")["ops"]["compatible"])
         check.assertTrue(compare("subnet-calculator")["ops"]["compatible"])
+        check.assertTrue(compare("network-data-analysis", "result-analysis")["ops"]["compatible"])
         for source in ("mcp", "cml"):
             check.assertFalse(route[source]["compatible"])
             check.assertEqual(route[source]["missingReads"], ["nodes"])
@@ -232,9 +262,10 @@ def live():
             check.assertEqual(result["digest"], overview["digest"])
             tokens = result["tokens"]
             # Exercise the actual registry compiler without accessing any private
-            # device data, calculator host or snapshot files.
-            scope = {"routers": ["offline"]} if set(ids) - {registry.SUBNET} else None
+            # device data, calculator host, CSV exports or snapshot files.
+            scope = {"routers": ["offline"]} if set(ids) - registry.LOCAL else None
             with patch.object(subnet_provider, "binding", return_value="a"*64), \
+                    patch.object(export_provider, "binding", return_value="c"*64), \
                     patch.object(state_mcp, "pin", return_value="b"*64):
                 graph_data = registry.compile_plan(tokens, repo, scope)
             steps = graph_data["steps"]
@@ -250,6 +281,8 @@ def live():
 
         net, power = registry.SUBNET, registry.STATUS
         capture, delta = registry.CAPTURE, registry.COMPARE
+        dataset, limits = registry.ROWS, registry.LIMITS
+        export = dict(at=1, export="cml-run")
         addr = dict(at=1, cidr="192.0.2.0/24")
         ref = dict(at=3, reference="bref")
         check.assertEqual(operations([net, power, delta], [addr, ref]), [
@@ -258,8 +291,27 @@ def live():
         operations([power, registry.CAPACITY, registry.LINKS, *full])
         operations([power, capture], [dict(at=2, reference="capture-1")])
         operations([registry.CAPACITY])
+        check.assertEqual(operations([dataset, limits], [export]), [
+            "dataset:network-data-analysis.rows=cml-run", "limits:result-analysis.limits",
+            "r:studio.report:dataset,limits"])
+        operations([limits])
+        operations([dataset, net, power, peers, limits], [export, dict(addr, at=2)])
         operations([net] * 15, [dict(at=i, cidr=f"2001:db8:{i}::/48") for i in range(1, 16)])
+        candidate = next(r for r in rows if r["id"] == "slack-report-delivery")
+        for source in ("ops", "mcp"):
+            blocked = lookup("plan", source=source, operations=[candidate["id"] + ".send"])
+            check.assertIn(candidate["id"] + " - " + candidate["reason"], blocked["blockers"])
+            check.assertEqual(blocked["tokens"], [])
         for ids, options in (
+            ([dataset], {}),
+            ([dataset], dict(params=[dict(export, export="../bad")])),
+            ([dataset], dict(params=[dict(export, reference="bref")])),
+            ([dataset], dict(params=[addr])),
+            ([dataset, dataset], dict(params=[export, dict(export, at=2)])),
+            ([limits, limits], {}),
+            ([limits], dict(params=[export])),
+            ([net], dict(params=[dict(addr, export="cml-run")])),
+            ([power, delta], dict(params=[dict(export, at=2, reference="bref")])),
             ([delta], dict(params=[dict(at=1, reference="first")])),
             ([peers, power], {}),
             ([power, power], {}),

@@ -32,7 +32,7 @@ def reconcile(home, rid, trace):
         report, evaluation = studio.verified_run(db, home / "workflow-studio", row[0], rid)
         with trace.open() as lines:
             counts = usage.measured_turn(lines, rid, evaluation, report["at"],
-                                         rendered=studio.render(report))
+                                         rendered=studio.tool_render(report))
         raw = json.dumps(counts, sort_keys=True)
         prior = db.execute("SELECT run,counters,receipt FROM turn_usage WHERE run=? OR turn_hash=?",
                            (rid, counts["turn_hash"])).fetchall()

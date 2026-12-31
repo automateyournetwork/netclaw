@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "mcp-servers/protocol-mcp")]
-from workflow_studio import registry, state_mcp, studio, subnet_provider, swamp_evidence as evidence
+from workflow_studio import export_provider, registry, state_mcp, studio, subnet_provider, swamp_evidence as evidence
 from workflow_studio.bgp import Refused
 
 
@@ -48,7 +48,7 @@ def sample(home, engine="native", scenario="healthy", cached=None):
     return rid
 
 
-def operation_case(*, state="compare", ready=True, local=False):
+def operation_case(*, state="compare", ready=True, local=False, analysis=False):
     """Detached synthetic report with private labels unrelated to the operation roles."""
     tokens = ["private-a:subnet-calculator.summary=192.0.2.0/24",
               "private-b:subnet-calculator.summary=::/0"]
@@ -61,6 +61,13 @@ def operation_case(*, state="compare", ready=True, local=False):
                        for tool in tools)
 
     calls("subnet-calc-mcp", "subnet_calculator", "subnet_calculator_v6")
+    if analysis:
+        tokens += ["private-data:network-data-analysis.rows=private-export",
+                   "private-limits:result-analysis.limits"]
+        values["private-data"] = dict(kind="dataset", rows=6, columns=4)
+        values["private-limits"] = dict(kind="limits", inline=15000, page=500, scan=2_000_000)
+        calls("analysis-mcp", "analysis_status", "analysis_datasets")
+        calls("result-analysis-mcp", "result_status")
     scope = None
     baseline = None
     samples = {}
@@ -91,6 +98,7 @@ def operation_case(*, state="compare", ready=True, local=False):
     tokens.append("private-end:studio.report:" + ",".join(t.split(":")[0] for t in tokens))
     with patch.object(registry, "_pin", return_value="b"*64), \
             patch.object(subnet_provider, "binding", return_value="c"*64), \
+            patch.object(export_provider, "binding", return_value="e"*64), \
             patch.object(state_mcp, "pin", return_value=baseline):
         plan = registry.compile_plan(tokens, None, scope)
     spec = dict(name="private-workflow", version=1, graph=plan, scope=scope, tokens=tokens)
@@ -114,7 +122,8 @@ class OperationProjectionTests(unittest.TestCase):
         self.assertEqual(row["guard"], "succeeded")
         self.assertEqual(row["providers"], dict(ipv4Calculations=1, ipv6Calculations=1, nodeReads=2,
                          healthReads=1, statisticsReads=1, labReads=1, linkReads=1, inventories=2,
-                         showReads=2, snapshots=0, comparisons=2))
+                         showReads=2, snapshots=0, comparisons=2, analysisStatus=0, analysisDatasets=0,
+                         resultStatus=0))
         self.assertIn(dict(metric="cpu.maximum", value=13), row["metrics"])
         self.assertIn(dict(metric="links.total", value=3), row["metrics"])
         self.assertIn(dict(metric="comparison.devices", value=2), row["metrics"])
@@ -124,6 +133,49 @@ class OperationProjectionTests(unittest.TestCase):
         self.assertEqual(row["resultDigest"], evidence._project(report, spec, 2, None)["resultDigest"])
         report["result"]["values"]["private-key"]["digest"] = "d"*64
         self.assertNotEqual(row["resultDigest"], evidence._project(report, spec, 2, None)["resultDigest"])
+
+    def test_local_analysis_projection_and_guard_independence(self):
+        for kwargs in (dict(local=True), dict(ready=False), dict(ready=True)):
+            report, spec = operation_case(analysis=True, **kwargs)
+            row = evidence._project(report, spec, 1, None)
+            self.assertNotIn("private-", json.dumps(row))
+            for key in ("analysisStatus", "analysisDatasets", "resultStatus"):
+                self.assertEqual(row["providers"][key], 1)
+            self.assertEqual({m["metric"]: m["value"] for m in row["metrics"]
+                              if m["metric"].startswith(("dataset.", "limits."))}, {
+                "dataset.rows": 6, "dataset.columns": 4, "limits.inline": 15000,
+                "limits.page": 500, "limits.scan": 2_000_000})
+            self.assertEqual([s["state"] for s in row["steps"] if s["role"] in ("dataset", "limits")],
+                             ["succeeded", "succeeded"])
+
+    def test_refuse_malformed_analysis(self):
+        for mutate in (lambda values: values["private-data"].update(rows=True),
+                       lambda values: values["private-data"].update(rows=export_provider.MAX_ROWS+1),
+                       lambda values: values["private-data"].update(columns=0),
+                       lambda values: values["private-data"].update(columns=export_provider.MAX_COLUMNS+1),
+                       lambda values: values["private-data"].update(header=["private"]),
+                       lambda values: values["private-limits"].update(scan=-1),
+                       lambda values: values["private-limits"].update(scan=export_provider.MAX_LIMITS[2]+1),
+                       lambda values: values["private-limits"].pop("page")):
+            report, spec = operation_case(local=True, analysis=True)
+            mutate(report["result"]["values"])
+            with self.assertRaises(Refused):
+                evidence._project(report, spec, 1, None)
+        for mutate in (lambda p: p.pop(), lambda p: p.append(p[-2]),
+                       lambda p: p[-2].update(tool="analysis_query"),
+                       lambda p: p[-1].update(tool="result_list")):
+            report, spec = operation_case(local=True, analysis=True)
+            mutate(report["providers"])
+            with self.assertRaises(Refused):
+                evidence._project(report, spec, 1, None)
+        for mutate in (lambda g: g["steps"][2].update(argument="../bad"),
+                       lambda g: g["steps"][3].update(argument="private"),
+                       lambda g: g["inputs"].pop("private-data")):
+            report, spec = operation_case(local=True, analysis=True)
+            mutate(spec["graph"])
+            report["definition"] = studio.digest(spec)
+            with self.assertRaises(Refused):
+                evidence._project(report, spec, 1, None)
 
     def test_ready_guard_and_baseline(self):
         report, spec = operation_case(ready=False)
@@ -401,7 +453,8 @@ def live():
         repo.mkdir(mode=0o700)
         cli("repo", "init", ".", "--tool", "none")
         controls = []
-        for options in (dict(local=True), {}, dict(ready=False), {}, {}, {}):
+        for options in (dict(local=True), {}, dict(ready=False), {}, {}, {},
+                        dict(analysis=True), *[dict(local=True, analysis=True)] * 5):
             report, spec = operation_case(**options)
             for engine in ("native", "swamp"):
                 report["engine"] = engine
@@ -409,6 +462,13 @@ def live():
         controls[7]["hasBaseline"] = False
         controls[9]["providers"]["comparisons"] = 0
         controls[11]["guard"] = "absent"
+        # Break both sides identically. Comparing the two rows alone would miss
+        # the shared error in provider counts or the missing metric.
+        for i, key in enumerate(("analysisStatus", "analysisDatasets", "resultStatus")):
+            for row in controls[16 + 2*i:18 + 2*i]:
+                row["providers"][key] = 0
+        for row in controls[22:24]:
+            row["metrics"].pop()
         with patch.object(evidence, "snapshot", return_value=controls):
             evidence.stage(repo, home, "private-case", 1)
         cli("behavior", "create", "@calcuttin/netclaw-evidence", "review")
@@ -417,6 +477,14 @@ def live():
         check.assertIsNotNone(lookup("compare", left=4, right=3)["swampMinusNative"])
         check.assertIsNone(lookup("compare", left=5, right=6)["swampMinusNative"])
         for i in range(5, 12, 2):
+            refuse([[i, i+1]])
+        check.assertEqual(lookup("benchmark", pairs=[[13, 14]])["pairCount"], 1)
+        check.assertEqual(lookup("benchmark", pairs=[[15, 16]])["pairCount"], 1)
+        detail = lookup("result", index=15)
+        check.assertEqual(detail["providers"]["analysisDatasets"], 1)
+        check.assertIn(dict(metric="dataset.rows", value=6), detail["metrics"])
+        check.assertIn(dict(metric="limits.page", value=500), detail["metrics"])
+        for i in range(17, 24, 2):
             refuse([[i, i+1]])
         print("Swamp evidence contracts passed on eight fixture runs and detached synthetic controls.")
 

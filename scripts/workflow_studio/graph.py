@@ -38,7 +38,7 @@ def catalog():
 
 
 def search(query="", page=1):
-    from . import registry
+    from . import onboarding, registry
     matches = []
     for key, item in sorted(catalog().items()):
         if query not in " ".join([key, item["description"], *item["servers"],
@@ -46,7 +46,7 @@ def search(query="", page=1):
             continue
         routes = [op for op in [*{**READS, **registry.OPERATIONS}, ADVICE] if op.startswith(key + ".")]
         matches.append(f"{key} · {item['availability']} · " +
-                       (", ".join(routes) if routes else "draft only"))
+                       (", ".join(routes) if routes else "draft only · " + onboarding.catalog_entry(key, item)["reason"]))
     return (f"{len(matches)} matches · page {page} · source-specific operations\n" +
             "\n".join(matches[(page-1)*20:page*20]))
 
@@ -103,8 +103,9 @@ def compile_plan(tokens, *, live=False, mcp=False):
             kind = "advice"
         else:
             require(len(parts) <= 3, "Unbound skills cannot receive parameters.")
-            why = "external provider and binding" if entry["availability"] == "external" else "reviewed operation"
-            blocked.append(f"{label} · {key} needs a {why}")
+            from . import onboarding
+            why = onboarding.catalog_entry(key, entry)["reason"] or "Select a supported operation and source."
+            blocked.append(f"{label} · {key} · {why}")
             kind = "unbound"
         kinds[label] = kind
         nodes.append(node)

@@ -1,0 +1,15 @@
+{
+  "id": "netclaw-studio-receipt",
+  "name": "NetClaw Studio Receipt",
+  "description": "Display an existing verified Workflow Studio receipt in private operator webchat.",
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["checkout", "workspace"],
+    "properties": {
+      "checkout": { "type": "string", "pattern": "^/[^\\u0000]+$" },
+      "workspace": { "type": "string", "pattern": "^/[^\\u0000]+$" }
+    }
+  }
+}

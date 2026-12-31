@@ -13,7 +13,7 @@ const operation = z.object({
   output: key,
   provider,
   tools: z.array(provider),
-  argument: z.enum(["none", "cidr", "reference"]).optional(),
+  argument: z.enum(["none", "cidr", "reference", "export"]).optional(),
   dependency: z.enum(["none", "status"]).optional(),
   effect: z.enum(["compute", "private-snapshot", "read"]).optional(),
   version: z.literal(1).optional(),
@@ -26,6 +26,10 @@ const skill = z.object({
   components: z.array(provider),
   servers: z.array(provider),
   operations: z.array(operation),
+  state: z.enum(["bound", "candidate"]),
+  group: z.string().min(1),
+  reason: z.string(),
+  prerequisites: z.array(z.string()),
   blocker: z.string(),
 }).strict();
 const snapshot = z.object({ skills: z.array(skill).min(1), digest }).strict();
@@ -40,10 +44,16 @@ const stats = z.object({
   mcp: count,
   ops: count,
 }).strict();
+const unboundReason = z.object({
+  group: z.string().min(1),
+  reason: z.string().min(1),
+  count,
+}).strict();
 const result = z.object({
   digest,
   scope: z.string(),
   stats,
+  unboundReasons: z.array(unboundReason),
   page: count,
   pages: count,
   skills: z.array(skill).max(10),
@@ -85,6 +95,7 @@ const request = z.object({
       at: z.number().int().min(1).max(15),
       cidr: z.string().max(49).optional(),
       reference: z.string().max(32).optional(),
+      export: z.string().max(32).optional(),
     }).strict(),
   ).min(1).max(15).optional(),
 }).strict();
@@ -232,6 +243,10 @@ function operationsPlan(
     const op = row?.operations.find((o) =>
       o.source === "ops" && o.operation === id
     );
+    if (row?.blocker) {
+      blockers.push(row.id + " - " + row.blocker);
+      continue;
+    }
     if (!op?.argument || !op.dependency || !op.effect || op.version !== 1) {
       blockers.push(prefix + "needs an exact registered operation.");
       continue;
@@ -245,21 +260,28 @@ function operationsPlan(
     let label = op.output;
     if (op.argument === "cidr") {
       if (
-        !param?.cidr || param.reference !== undefined || !network(param.cidr)
+        !param?.cidr || param.reference !== undefined ||
+        param.export !== undefined || !network(param.cidr)
       ) {
         blockers.push(prefix + "needs a network CIDR without host bits.");
       } else {
         arg = "=" + param.cidr;
       }
       label = ++nets === 1 ? "net" : "net" + nets;
-    } else if (op.argument === "reference") {
+    } else if (op.argument === "reference" || op.argument === "export") {
+      const value = param?.[op.argument];
       if (
-        !param?.reference || param.cidr !== undefined ||
-        !/^[a-z][a-z0-9-]{0,31}$/.test(param.reference)
+        !param || !value || Object.keys(param).length !== 2 ||
+        !/^[a-z][a-z0-9-]{0,31}$/.test(value)
       ) {
-        blockers.push(prefix + "needs a valid private snapshot name.");
+        blockers.push(
+          prefix +
+            (op.argument === "export"
+              ? "needs a valid staged CSV export alias."
+              : "needs a valid private snapshot name."),
+        );
       } else {
-        arg = "=" + param.reference;
+        arg = "=" + value;
       }
       if (op.output === "comparison") label = "delta";
     } else if (param) {
@@ -311,7 +333,7 @@ function plan(input: z.infer<typeof request>) {
       blockers.push(position + "is outside this catalog.");
       continue;
     }
-    if (row.id === id) {
+    if (row.blocker || row.id === id) {
       blockers.push(
         row.id + " - " + (row.blocker || "Select an exact operation."),
       );
@@ -385,6 +407,9 @@ function select(rows: z.infer<typeof skill>[], query: z.infer<typeof filters>) {
     const fields = [
       s.id,
       s.description,
+      s.group,
+      s.reason,
+      ...s.prerequisites,
       ...s.components,
       ...s.servers,
       ...s.operations.flatMap((op) => [op.operation, op.provider, ...op.tools]),
@@ -408,11 +433,20 @@ function answer(
   const page = query.page ?? 1;
   if (page > Math.max(1, pages)) throw new Error("Page outside search results");
   const bound = rows.filter((s) => s.operations.length > 0).length;
+  const reasons = new Map<string, z.infer<typeof unboundReason>>();
+  for (const { state, group, reason } of rows) {
+    if (state !== "candidate") continue;
+    const key = JSON.stringify([group, reason]);
+    const entry = reasons.get(key) ?? { group, reason, count: 0 };
+    entry.count++;
+    reasons.set(key, entry);
+  }
   const countSource = (source: string) =>
     rows.filter((s) => s.operations.some((op) => op.source === source)).length;
   const payload = result.parse({
     digest: data.digest,
     scope: "Catalog only. Runtime access and provider health are unchecked.",
+    unboundReasons: [...reasons.values()],
     stats: {
       matched: rows.length,
       bound,
@@ -447,7 +481,7 @@ async function save(
 
 export const behavior = {
   type: "@calcuttin/netclaw-catalog",
-  version: "2026.12.31.4",
+  version: "2026.12.31.5",
   globalArguments: z.object({}),
   resources: {
     catalog: {

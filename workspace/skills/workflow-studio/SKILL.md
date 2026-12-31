@@ -1,6 +1,6 @@
 ---
 name: workflow-studio
-description: "Compose, save and run private subnet, CML and pyATS BGP snapshot or comparison workflows in chat using native or Swamp orchestration. Also supports versioned synthetic workflows and Daily BGP Health reports."
+description: "Compose and run private subnet, CML, pyATS BGP and export analysis workflows in chat using native or Swamp. Check skill coverage, review drafts and retrieve receipts. Includes synthetic workflows and Daily BGP Health."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -14,6 +14,18 @@ Use for saved reports, including “make this my daily BGP check”, “save tha
 ## Composer · synthetic by default
 
 ### Reviewed operations
+
+Use `compose coverage` to count reviewed and pending skills. Use `compose coverage SKILL` to explain prerequisites. A discovered tool or candidate never grants execution. Report the blocker for any unbound step. Never silently omit it.
+
+For any draft with a Review code, use only the Composer commands in this checkout, including on later turns. Inspect with `--chat compose show NAME draft`. Save only after approval using `--chat compose save NAME REVIEW`. Bare `save NAME` addresses the separate fixed BGP recipe.
+
+For an approved CSV export use its short alias with `network-data-analysis.rows` to get row and column counts. Use `result-analysis.limits` to read the isolated service defaults. Neither operation accepts SQL, paths or result handles. Use `local` without lab steps. For example, draft this private workflow.
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-ops batch-check new native local rows:network-data-analysis.rows=fabric-measures caps:result-analysis.limits r:studio.report:rows,caps
+```
+
+On an ops run return the compact tool output in one code block. Never reconstruct baseline or report hashes. For exact evidence the operator can use `/studio-receipt NAME RUN_UUID` when the local command is enabled, or `python3 -I "$NETCLAW_DIR/scripts/workflow-chat.py" receipt NAME RUN_UUID` on the operator host. Never start the gateway relay inside another agent turn.
 
 Use `draft-ops` for an explicit subnet, CML capacity, lab status, link count or pyATS BGP state request. Use the user's canonical IPv4 or IPv6 network and prefix. Use `local` for calculator-only reports. For lab work require the approved aliases in order, a read-only MCP scope and explicit intent. Only registered operations in `compose coverage` may execute. Never pass arbitrary commands, skill text, credentials, paths or controller IDs.
 

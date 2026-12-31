@@ -63,16 +63,20 @@ Check `scenario` before interpreting CPU and memory. These keys also appear in s
 
 ### Review an operations workflow
 
-For a saved operations workflow, use the same export command with its name and version. Look for `scenario=ops` in history. The exporter checks the step roles against the saved operation contracts, checks the recorded provider calls against the selected operations and router count, and displays aggregate metrics by role. The report keeps custom labels, subnet addresses and snapshot references private.
+For a saved operations workflow, use the same export command with its name and version. Look for `scenario=ops` in history. The exporter checks the step roles against the saved operation contracts, checks the recorded provider calls against the selected operations and router count, and displays aggregate metrics by role. The detached snapshot omits custom labels, subnet addresses, CSV aliases and snapshot references.
 
 | Step role | What the evidence shows |
 | --- | --- |
 | `subnet` | One `ipv4Calculations` or `ipv6Calculations` call per calculation. Exact address counts, including large IPv6 ranges, remain in the private result covered by `resultDigest`. |
+| `dataset` | `dataset.rows` counts data records excluding the header. `dataset.columns` counts fields per record. Expect one `analysisStatus` and one `analysisDatasets` call. The evidence omits filenames, headers and cell values. |
+| `limits` | `limits.inline` is the inline character budget. `limits.page` and `limits.scan` are record limits per page and scan. Expect one `resultStatus` call. These limits describe the isolated result service. No saved result contents are read. |
 | `capacity` | One `healthReads` and one `statisticsReads` call. The health and eligibility verdicts affect result matching. Free memory, CPU and load samples stay in the original evaluated report and can vary between matched runs. |
 | `status` and `links` | The selected and booted router counts, plus fabric, management and total link counts when requested. Each role uses one node listing and one lab or link listing. |
 | `snapshot` and `comparison` | Device counts, plus changed and unknown devices, change counts and error counts for comparisons. Each operation uses one inventory call and one state call per device. A capture creates a private baseline. Only a comparison consumes it. |
 
-The readiness guard succeeds when the lab is started and every selected router is booted. If a device step is skipped, the report records a gap and cannot contribute to a benchmark. A workflow without guarded steps shows `guard=absent`. A subnet-only workflow can therefore produce a complete matched pair with no lab, baseline or BGP observations.
+The readiness guard succeeds when the lab is started and every selected router is booted. If a device step is skipped, the report records a gap and cannot contribute to a benchmark. A workflow without guarded steps shows `guard=absent`. Local workflows can produce complete matched pairs with no lab, baseline or BGP observations.
+
+For the [staged CSV example](CATALOG.md#inspect-a-staged-csv-without-starting-the-lab), stage the evidence with `--name export-check --version 1` after completing both runs. Confirm the same definition, the two aggregate counts, all three limits and each expected provider call. The definition pins the reviewed input. Matching row and column counts alone cannot establish equal file contents. Record this as a local analysis comparison even if the CSV originated in CML. It measures no live router collection.
 
 For repeated state checks, capture once and save a separate comparison workflow referencing that snapshot. Run the **same comparison version** with each engine. The saved definition binds the baseline digest and the export verifies that pin on each run. Only an explicit BGP peer check requires a populated `observedDigest`. The comparison verdict and evidence digest are already part of the normalized result.
 

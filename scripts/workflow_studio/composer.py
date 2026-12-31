@@ -7,7 +7,7 @@ import uuid
 from . import cml, graph, registry, studio
 from .graph import require
 
-HELP = ("compose skills [term [page]] | coverage | list | draft NAME BASE ENGINE STEPS... | "
+HELP = ("compose skills [term [page]] | coverage [SKILL] | list | draft NAME BASE ENGINE STEPS... | "
         "draft-cml|draft-mcp|draft-ops NAME BASE ENGINE ROUTERS_OR_LOCAL STEPS... | diff NAME VERSION VERSION_OR_DRAFT | "
         "show NAME [draft|VERSION] | save NAME REVIEW | "
         "run NAME [VERSION [ENGINE [SOURCE]]] | history NAME | receipt NAME [UUID] | usage NAME")
@@ -25,25 +25,34 @@ def parse(text):
     return verb, "@" + args[0], args[1:]
 
 
-def render(report):
+def render(report, *, compact=False):
     value = report["result"]
+    values = value["values"]
+    if compact:
+        values = {key: {k: v for k, v in item.items() if k != "digest"}
+                  for key, item in values.items()}
     source = {"ops": "REVIEWED OPERATIONS", "cml": "READ-ONLY CML", "mcp": "READ-ONLY CML MCP + pyATS MCP / SSH"}.get(
         report["scenario"], "SYNTHETIC " + report["scenario"])
     lines = [f'**{report["status"]}** · {report["at"]} · run {report["run"]}',
              f'{report["name"]} v{report["version"]} · {report["engine"]} · {source}',
-             "Private report · " + json.dumps(value["values"], sort_keys=True),
+             "Private report · " + json.dumps(values, sort_keys=True),
              "Alerts · " + (", ".join(value["alerts"]) or "none") +
              " · Gaps · " + (", ".join(value["gaps"]) or "none"),
              "Steps · " + ", ".join(s["step"] + "=" + s["state"] for s in report["steps"]),
-             *value["advice"], f'Workflow time {report["elapsed_ms"]} ms · report {studio.digest(value)}']
+             *value["advice"], f'Workflow time {report["elapsed_ms"]} ms' +
+             ("" if compact else " · report " + studio.digest(value))]
     if report["scenario"] == "ops":
+        if any(item["kind"] == "limits" for item in value["values"].values()):
+            lines.append("Result analysis limits · isolated service defaults")
         if report["samples"]:
             lines.append("Capacity samples · " + json.dumps(report["samples"], sort_keys=True))
         if report["baseline"]:
-            lines.append("Pinned BGP baseline · " + report["baseline"])
+            lines.append("BGP baseline · pinned" if compact else "Pinned BGP baseline · " + report["baseline"])
         if any(item["kind"] == "peers" for item in value["values"].values()):
             lines.append("Peer disappearance unassessed · the peer summary has no previous-run baseline.")
-    if report["scenario"] in ("mcp", "ops"):
+    if compact:
+        lines.append(f'Full receipt · {report["name"]} {report["run"]}')
+    if not compact and report["scenario"] in ("mcp", "ops"):
         groups = {}
         for item in report["providers"]:
             key = item["provider"] + " · " + item["tool"] + (" · " + item["command"] if "command" in item else "")
@@ -117,13 +126,17 @@ def perform(db, directory, operation, verb, name, args, audit, record):
                name TEXT, version INTEGER, spec TEXT NOT NULL, sha TEXT NOT NULL,
                PRIMARY KEY(name,version))""")
     if verb == "coverage":
-        require(not args, HELP)
+        from . import onboarding
+        require(len(args) <= 1, HELP)
+        if args:
+            return onboarding.describe(args[0]), None
         catalog = graph.catalog()
         ops = [*graph.READS, graph.ADVICE]
         skills = {op.split(".")[0] for op in ops}
         external = sum(item["availability"] == "external" for item in catalog.values())
         return (f"{len(catalog)} selectable skills · {external} external\n"
-                f"{len(skills)} fixture-bound skills · {len(ops)} fixture operations · native and Swamp\n"
+                + onboarding.summary() + "\n"
+                + f"{len(skills)} fixture-bound skills · {len(ops)} fixture operations · native and Swamp\n"
                 + "\n".join(ops) + "\nRead-only CML · " + ", ".join([*graph.LIVE, graph.ADVICE])
                 + "\nCML MCP and pyATS MCP over SSH · " + ", ".join([*graph.MCP_LIVE, graph.ADVICE])
                 + "\nReviewed operations (ops) · " + ", ".join(registry.OPERATIONS)
@@ -160,6 +173,8 @@ def perform(db, directory, operation, verb, name, args, audit, record):
         ops = verb == "draft-ops"
         mcp = verb == "draft-mcp" or ops
         tokens = args[3:] if live else args[2:]
+        if ops:
+            registry.admit(tokens)
         plan = None if ops else graph.compile_plan(tokens, live=live, mcp=mcp)
         spec = dict(name=name[1:], version=latest+1, engine=args[1], tokens=tokens,
                     parent=studio.digest(lookup(latest)) if latest else None, graph=plan)

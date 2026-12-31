@@ -52,13 +52,17 @@ def parse(text):
     return "create", match[1], spec
 
 
-def open_store(home):
+def require_local(home):
     if (os.environ.get("NETCLAW_PROTECTED_ROLE_CONTRACT") or os.environ.get("N2N_PROTECTED_OPERATIONS") == "1"
             or os.environ.get("NETCLAW_R17_NAMED_EXECUTION") == "1"
             or any((home / "netclaw-federation" / marker).exists() for marker in
                    ("protected-profile.json", "protected-owner.sqlite", "ha-required.json"))
             or (home / "n2n/keys/protected/enrollment.json").exists()):
         raise bgp.Refused("Workflow Studio is limited to a single local operator.")
+
+
+def open_store(home):
+    require_local(home)
     directory = home / "workflow-studio"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = directory / "library.sqlite"
@@ -148,6 +152,14 @@ def verified_run(db, directory, name, rid=None):
     return report, commit
 
 
+def tool_render(report):
+    """Reconstruct exactly the text emitted to this turn, including older formats."""
+    if report.get("chat_format") == "compact-v1" and report.get("schema") == "composition-v3":
+        from . import composer
+        return composer.render(report, compact=True)
+    return render(report)
+
+
 def receipt_line(commit, operation):
     return f"GAIT commit {commit} · operation {operation}"
 
@@ -158,6 +170,13 @@ def perform(db, directory, operation, verb, name, draft, audit):
         return "\n".join(f'{key} · {"saved" if saved else "draft"} · {s["source"]} · {s["engine"]}'
                          for key, saved, raw in entries for s in [json.loads(raw)]) or "No workflows yet.", None
     current = db.execute("SELECT spec,sha,saved FROM workflows WHERE name=?", (name,)).fetchone()
+    if not current and verb != "create" and db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='compositions'").fetchone():
+        version = db.execute("SELECT MIN(version) FROM compositions WHERE name=?", ("@" + name,)).fetchone()[0]
+        if version is not None:
+            hint = (f"compose show {name} draft, then compose save {name} REVIEW after approval"
+                    if version == 0 else f"compose show {name}")
+            raise bgp.Refused(f"This is a versioned composition. Use {hint}.")
     if verb == "create":
         if current:
             raise bgp.Refused("Name already taken. Use show or choose another name.")
@@ -224,7 +243,7 @@ def perform(db, directory, operation, verb, name, draft, audit):
     return header + "\n" + render(report), report
 
 
-def execute(home, text, *, chat=False):
+def execute(home, text, *, chat=False, chat_request=None):
     directory, db = open_store(home)
     operation = str(uuid.uuid4())
     trail = Path(os.environ.get("N2N_GAIT_DIR", home / "n2n/gait")).expanduser()
@@ -262,6 +281,13 @@ def execute(home, text, *, chat=False):
                 branch = session.preflight()
             if composing:
                 result, report = composer.perform(db, directory, operation, verb, name, draft, audit, record)
+                if chat and report:
+                    if chat_request is not None:
+                        report["chat_request"] = digest(chat_request)
+                    if report.get("schema") == "composition-v3":
+                        report["chat_format"] = "compact-v1"
+                        result = tool_render(report)
+                    audit.update(report=digest(report))
             else:
                 result, report = perform(db, directory, operation, verb, name, draft, audit)
         except Exception as exc:

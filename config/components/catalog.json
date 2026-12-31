@@ -33753,9 +33753,9 @@
     {
       "id": "workflow-studio",
       "title": "workflow-studio",
-      "description": "Compose, save and run private subnet, CML and pyATS BGP snapshot or comparison workflows in chat using native or Swamp orchestration. Also supports versioned synthetic workflows and Daily BGP Health reports.",
+      "description": "Compose and run private subnet, CML, pyATS BGP and export analysis workflows in chat using native or Swamp. Check skill coverage, review drafts and retrieve receipts. Includes synthetic workflows and Daily BGP Health.",
       "path": "workspace/skills/workflow-studio/SKILL.md",
-      "sha256": "94933253cb7db97eafd4a45e70a6fc6e050deeddd0158ccd681406a4620111dc",
+      "sha256": "90b0a9fe1005ebbf01004ec7f14c41044160dc496c0c25a4b8971c58174cadfb",
       "components": [],
       "servers": [],
       "availability": "supported",

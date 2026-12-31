@@ -4,6 +4,11 @@ Use one saved version to run several checks from a private NetClaw chat. Native 
 
 ## Start with a subnet
 
+For skill coverage, private CSV analysis and exact GAIT receipts, see
+[Workflow onboarding](WORKFLOW-ONBOARDING.md). This checkout changes the
+operations registry. Previously saved ops graphs need a fresh draft and
+review before execution here. Preserve the previous versions for audit.
+
 After [setup](#setup-on-the-linux-host), ask the following in separate chat turns. Use the Workflow Studio skill from this checkout.
 
 1. “Draft a private workflow called prefix-check with the ops source. Calculate 2001:db8::/64 locally and use native by default. Show the draft.”

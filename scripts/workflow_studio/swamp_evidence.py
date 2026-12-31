@@ -16,7 +16,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path[:0] = [str(SCRIPTS), str(SCRIPTS.parent / "mcp-servers/protocol-mcp")]
 
-from workflow_studio import controller, graph, mcp_lab, registry, state_mcp, studio, subnet_provider, usage
+from workflow_studio import controller, export_provider, graph, mcp_lab, registry, state_mcp, studio, subnet_provider, usage
 from workflow_studio.bgp import Refused
 from workflow_studio.graph import require
 
@@ -39,6 +39,9 @@ OP_COLLECTORS = {
     ("pyats-mcp", state_mcp.COMPARE): "comparisons",
     (subnet_provider.PROVIDER, subnet_provider.TOOLS[4]): "ipv4Calculations",
     (subnet_provider.PROVIDER, subnet_provider.TOOLS[6]): "ipv6Calculations",
+    (registry.OPERATIONS[registry.ROWS].provider, export_provider.TOOLS[registry.ROWS][0]): "analysisStatus",
+    (registry.OPERATIONS[registry.ROWS].provider, export_provider.TOOLS[registry.ROWS][1]): "analysisDatasets",
+    (registry.OPERATIONS[registry.LIMITS].provider, export_provider.TOOLS[registry.LIMITS][0]): "resultStatus",
 }
 METRICS = {
     "nodes": ("booted",),
@@ -51,6 +54,8 @@ METRICS = {
 }
 OP_METRICS = {
     **METRICS,
+    "dataset": ("rows", "columns"),
+    "limits": ("inline", "page", "scan"),
     "status": ("routers", "booted"),
     "links": ("fabric", "management", "total"),
     "snapshot": ("devices",),
@@ -117,12 +122,15 @@ def _operations(report, spec):
     roles, skipped, outputs, expected = {}, set(), {}, Counter()
     routers = (spec.get("scope") or {}).get("routers", [])
     size = len(routers)
+    needs_lab = any(node["op"] not in registry.LOCAL for node in nodes[:-1])
+    require(bool(spec.get("scope")) == needs_lab and (not needs_lab or 1 <= size <= 6),
+            "Unexpected operation scope.")
     baseline = None
     for node in nodes[:-1]:
         op, label = node["op"], node["id"]
         rule = registry.OPERATIONS.get(op)
         require(rule and node["contract"] == asdict(rule) and label not in roles
-                and (op == registry.SUBNET or (1 <= size <= 6 and rule.output not in roles.values())),
+                and (op == registry.SUBNET or rule.output not in roles.values()),
                 "Unexpected operation contract.")
         roles[label] = kind = rule.output
         if op == registry.COMPARE:
@@ -145,6 +153,20 @@ def _operations(report, spec):
             require(value.get("cidr") == str(network) and value.get("address_count") == str(network.num_addresses),
                     "Invalid subnet evidence.")
             tools = (subnet_provider.TOOLS[network.version],)
+        elif op in export_provider.TOOLS:
+            tools = export_provider.TOOLS[op]
+            pin = plan["inputs"].get(label)
+            bounds = ((export_provider.MAX_ROWS, export_provider.MAX_COLUMNS)
+                      if op == registry.ROWS else export_provider.MAX_LIMITS)
+            require(isinstance(pin, str) and re.fullmatch("[0-9a-f]{64}", pin)
+                    and set(value) == {"kind", *OP_METRICS[kind]}
+                    and all(0 < _number(value[k]) <= cap for k, cap in zip(OP_METRICS[kind], bounds, strict=True)),
+                    "Invalid local analysis evidence.")
+            if op == registry.ROWS:
+                alias = node.get("argument")
+                require(isinstance(alias, str) and re.fullmatch(graph.LABEL, alias), "Invalid export alias.")
+            else:
+                require("argument" not in node, "Unexpected limits parameter.")
         elif op in controller.TOOLS:
             tools = controller.TOOLS[op]
             if op == registry.STATUS:
@@ -237,13 +259,7 @@ def _private(path):
 def snapshot(home, name, version, limit=40):
     require(re.fullmatch(studio.NAME, name) and type(version) is int and 1 <= version <= 99_999_999
             and type(limit) is int and 1 <= limit <= 100, "Invalid evidence selection.")
-    # Match studio.open_store's role gate without creating or migrating a database.
-    require(not (os.environ.get("NETCLAW_PROTECTED_ROLE_CONTRACT")
-                 or os.environ.get("N2N_PROTECTED_OPERATIONS") == "1"
-                 or os.environ.get("NETCLAW_R17_NAMED_EXECUTION") == "1"
-                 or any((home / "netclaw-federation" / item).exists() for item in
-                        ("protected-profile.json", "protected-owner.sqlite", "ha-required.json"))
-                 or (home / "n2n/keys/protected/enrollment.json").exists()), "Single local operator only.")
+    studio.require_local(home)
     directory = home / "workflow-studio"
     path = directory / "library.sqlite"
     _private(directory)
