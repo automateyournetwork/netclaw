@@ -70,7 +70,7 @@ function fixture(t, config = {}) {
   const pluginConfig = { workspace, checkout, ...config };
   plugin.register({ pluginConfig, registerCommand: cmd => commands.push(cmd) });
   assert.deepEqual(commands.map(cmd => cmd.name), ["studio-receipt", "studio-report", "studio-run",
-                                                  "studio-history", "studio-compare", "studio-usage"]);
+                                                  "studio-history", "studio-compare", "studio-usage", "studio-schedule"]);
   const send = (verb, args, changes) => commands.find(c => c.name === "studio-" + verb)
       .handler({ ...ctx, args, ...changes });
   return { command: commands[0], handler: commands[0].handler, structured: commands[1],
@@ -405,4 +405,65 @@ test("requests an explicit comparison window and refuses wrong, incomplete or un
     f.result.stdout = stdout;
     assert.match((await f.send("compare", "morning v2")).text, /unavailable/);
   }
+});
+
+test("scheduling requires two explicit opt-ins, the main private session and bounded positional inputs", async t => {
+  const f = fixture(t, { enableRun: true });
+  assert.equal(manifest.configSchema.properties.enableSchedule.default, false);
+  const send = (args, changes) => f.send("schedule", args, changes);
+  assert.match((await send("list")).text, /disabled/);
+  f.pluginConfig.enableSchedule = true;
+  f.pluginConfig.enableRun = false;
+  assert.match((await send("list")).text, /disabled/);
+  f.pluginConfig.enableRun = true;
+  for (const changes of [{ agentId: undefined }, { sessionKey: undefined }]) {
+    assert.match((await send("list", changes)).text, /private administrator/);
+  }
+  assert.match((await send("help")).text, /IANA_ZONE/);
+  const base = "create morning v2 native ops ";
+  for (const bad of ["fire " + run, "remove all", "list --all", "show " + run + " extra",
+                     "create morning latest native ops daily 07:00 UTC",
+                     "create morning v2 ssh ops daily 07:00 UTC", "create morning v2 native auto daily 07:00 UTC",
+                     base + "daily 24:00 UTC", base + "daily 07:00 ../../tmp", base + "daily 07:00 UTC\n",
+                     base + "daily 07:00 UTC;id", base + "daily 07:00 UTC --deliver",
+                     base + "once 2027-05-01T12:00:00", base + "once tomorrow"]) {
+    assert.match((await send(bad)).text, /Use \/studio-schedule help/);
+  }
+  assert.equal(f.calls.length, 0);
+});
+
+test("routes schedules through a separate fixed command and displays only bound, typed fields", async t => {
+  const f = fixture(t, { enableRun: true, enableSchedule: true });
+  const entry = path.join(path.dirname(f.entry), "workflow-schedule.py");
+  fs.writeFileSync(entry, "", { mode: 0o600 });
+  f.pluginConfig.openclawBinDir = f.home;
+  const args = ["morning", "v2", "swamp", "ops"];
+  const when = ["daily", "07:00", "America/Toronto"];
+  const cmd = ["create", ...args, ...when];
+  const item = { id: external, args, when, state: "active", next: "2027-05-01T11:00:00Z", slot: null, run: null };
+  function send(message, answer) {
+    f.result.stdout = JSON.stringify(answer) + "\n";
+    return f.send("schedule", message);
+  }
+  const response = await send(cmd.join(" "), { status: "created", items: [item] });
+  assert.match(response.text, /Created Studio schedule/);
+  assert.match(response.text, /Next UTC · 2027-05-01T11:00:00Z/);
+  assert.deepEqual(f.calls[0].argv, ["-I", entry, "manage", ...cmd]);
+  assert.equal(f.calls[0].options.shell, false);
+  assert.equal(f.calls[0].options.env.OPENCLAW_GATEWAY_TOKEN, undefined);
+  const show = "show " + external;
+  const done = { ...item, state: "completed", next: null, slot: item.next, run };
+  assert.ok((await send(show, { status: "show", items: [done] })).text.includes("/studio-report morning " + run));
+  for (const wrong of [{ id: run }, { run: "unsafe" }, { args: ["user\n@all", "v2", "swamp", "ops"] },
+                       { state: "secret" }, { slot: null }, { next: "/etc/password" }]) {
+    assert.match((await send(show, { status: "show", items: [{ ...done, ...wrong }] })).text, /unconfirmed/);
+  }
+  assert.match((await send(cmd.join(" "), { status: "created", items: [{ ...item,
+    args: ["other", "v2", "swamp", "ops"] }] })).text, /unconfirmed/);
+  assert.match((await send("remove " + external, { status: "removed", id: run })).text, /unconfirmed/);
+  assert.match((await send("remove " + external, { status: "removed", id: external })).text, /Removed/);
+  assert.match((await send("list", { status: "list", items: [] })).text, /No Studio schedules/);
+  const once = ["create", "morning", "v2", "native", "ops", "once", "2027-05-01T12:00:00Z"];
+  assert.match((await send(once.join(" "), { error: "time" })).text, /60 seconds/);
+  assert.deepEqual(f.calls.at(-1).argv, ["-I", entry, "manage", ...once]);
 });

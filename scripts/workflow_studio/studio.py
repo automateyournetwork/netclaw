@@ -244,7 +244,7 @@ def perform(db, directory, operation, verb, name, draft, audit):
     return header + "\n" + render(report), report
 
 
-def execute(home, text, *, chat=False, chat_request=None, command_binding=None):
+def execute(home, text, *, chat=False, chat_request=None, command_binding=None, command_schedule=None):
     directory, db = open_store(home)
     operation = str(uuid.uuid4())
     trail = Path(os.environ.get("N2N_GAIT_DIR", home / "n2n/gait")).expanduser()
@@ -284,6 +284,12 @@ def execute(home, text, *, chat=False, chat_request=None, command_binding=None):
                         or delivery._definition(db, name[1:], int(draft[0][1:])) != command_binding[0]):
                     raise bgp.Refused("Direct command requires the selected saved definition.")
                 audit.update(origin=COMMAND_ORIGIN, definition=command_binding[0])
+            if command_schedule is not None:
+                from . import schedule_run
+                if (command_binding is None or not isinstance(command_schedule, dict)
+                        or set(command_schedule) != {"id", "slot"}):
+                    raise bgp.Refused("Schedule metadata requires a direct command.")
+                audit["schedule"] = schedule_run.marker(command_schedule["id"], command_schedule["slot"])
             if not composing and verb in ("run", "rerun"):
                 current = db.execute("SELECT sha FROM workflows WHERE name=?", (name,)).fetchone()
                 audit.update(definition=current[0] if current else None)
@@ -297,6 +303,8 @@ def execute(home, text, *, chat=False, chat_request=None, command_binding=None):
                     if command_binding is not None:
                         report["origin"] = COMMAND_ORIGIN
                         report["command_request"] = digest(command_binding[1])
+                        if command_schedule is not None:
+                            report["schedule"] = audit["schedule"]
                     if chat_request is not None:
                         report["chat_request"] = digest(chat_request)
                     if report.get("schema") == "composition-v3":

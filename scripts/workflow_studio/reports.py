@@ -81,6 +81,12 @@ def _view(home, name, target, row, *, with_origin=False):
         require(counts is None and checks is None and "chat_request" not in report,
                 "A direct command cannot carry model measurements.")
         result["notes"].append("Direct Studio command. No model turn to measure.")
+        # Timelines retain the verified trigger even after the cron job is removed.
+        # Keep the public report projection stable for existing consumers.
+        if with_origin and "schedule" in report:
+            from . import schedule_run
+            marker = report["schedule"]
+            result["schedule"] = schedule_run.marker(marker["id"], marker["slot"])
     if checks is not None:
         result["chat"] = checks
     return (result, origin) if with_origin else result

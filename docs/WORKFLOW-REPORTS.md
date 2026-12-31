@@ -42,6 +42,30 @@ Use the [optional OpenClaw plugin](../extensions/openclaw/studio-receipt/README.
 
 **Check the units.** `/studio-usage maple-review v1 20` selects 20 individual runs. `/studio-compare maple-review v1 20` needs 40 runs for 20 pairs. To audit all 40, use the [local batch command](#retrieve-a-report-or-compare-runs) with `--limit 40 --json` on the same version.
 
+## Schedule a report and retrieve it
+
+The [OpenClaw plugin setup](../extensions/openclaw/studio-receipt/README.md) enables scheduling separately from manual runs. OpenClaw cron decides when to start the saved workflow. Native NetClaw or optional Swamp runs the entire approved graph. The job does not ask a model to read a prompt or send the report to an external channel.
+
+For a daily private report at 07:00 in Toronto, first check existing schedules. If you want a new job, send the second line separately. Replace `morning v1` with an approved, repeatable composition. To use Swamp, replace `native` with `swamp` when creating the job.
+
+```text
+/studio-schedule list
+/studio-schedule create morning v1 native ops daily 07:00 America/Toronto
+```
+
+Save the **Studio schedule ID**. If the creation reply is lost, list the schedules before submitting anything else. After the scheduled time, inspect the schedule and completed runs. Substitute the actual IDs below.
+
+```text
+/studio-schedule show SCHEDULE_ID
+/studio-history morning v1 5
+/studio-report morning RUN_UUID
+/studio-receipt morning RUN_UUID
+```
+
+Use the **NetClaw run UUID** in the latest slot's report and receipt commands from `show`. History and usage include the schedule UUID and UTC slot for scheduled runs. Both manual and scheduled commands count as direct in engine totals. When a slot is unconfirmed, reconcile its schedule ID and UTC time against local GAIT records before initiating another execution. The verified evaluation records the actual outcome, including any skipped reads. Scheduled runs can change the latest comparison window. Their model usage is inapplicable.
+
+To stop future starts, send `/studio-schedule remove SCHEDULE_ID`. A completed one-time schedule remains available for inspection until removed. Removing a schedule preserves its run history and GAIT evidence.
+
 ## What needs a new review?
 
 Run these commands from the active workspace on the Linux host with `NETCLAW_DIR` set to the checkout. The first checks all saved compositions. The second checks just one.

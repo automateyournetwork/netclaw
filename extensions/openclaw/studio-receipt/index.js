@@ -20,8 +20,10 @@ const COMMANDS = {
   history: ["NAME [vN] [LIMIT]", "Show the latest verified NetClaw runs, newest first."],
   compare: ["NAME vN [PAIRS]", "Compare adjacent native and Swamp runs of one version."],
   usage: ["NAME [vN] [LIMIT]", "Show verified token usage and execution time by engine."],
+  schedule: ["help", "Schedule a saved NetClaw workflow with OpenClaw cron or manage existing schedules."],
 };
 const UNAVAILABLE = {
+  schedule: "Schedule unconfirmed. Check /studio-schedule list and OpenClaw cron before retrying.",
   receipt: "Receipt unavailable. Check the saved run and local Studio setup.",
   report: "Report unavailable. Check the saved run and local Studio setup.",
   history: "History unavailable. Check the saved name, version and local Studio setup.",
@@ -29,12 +31,85 @@ const UNAVAILABLE = {
   compare: "Comparison unavailable. Check history for adjacent native and Swamp pairs of one version and source.",
 };
 
+const SCHEDULE_HELP = [
+  "OpenClaw cron · private reports · no model turn",
+  "/studio-schedule create NAME vN native|swamp SOURCE daily HH:MM IANA_ZONE",
+  "/studio-schedule create NAME vN native|swamp SOURCE once YYYY-MM-DDTHH:MM:SSZ",
+  "Use a saved version and its source. Daily uses a 24-hour clock, e.g. 07:00 America/Toronto.",
+  "Choose a UTC time at least 60 seconds ahead for one run. Keep the GAIT workspace active.",
+  "/studio-schedule list",
+  "/studio-schedule show SCHEDULE_UUID",
+  "/studio-schedule remove SCHEDULE_UUID",
+  "Removal stops future starts and keeps reports. Use show to find the run UUID.",
+].join("\n");
+const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+function scheduleRequest(parts) {
+  const [action, ...args] = parts;
+  if (action === "list" && !args.length ||
+      ["show", "remove"].includes(action) && args.length === 1 && RUN_ID.test(args[0])) {
+    return { verb: "schedule", action, id: args[0], argv: ["manage", ...parts] };
+  }
+  if (action !== "create" || !parse("run", args.slice(0, 4).join(" "))) return null;
+  const [, , , , type, time, zone] = args;
+  const once = args.length === 6 && type === "once" && INSTANT.test(time);
+  const daily = args.length === 7 && type === "daily" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) &&
+    zone.length <= 64 && /^(?:UTC|[A-Za-z]+(?:\/[A-Za-z0-9_+-]+){1,3})$/.test(zone);
+  if (!once && !daily) return null;
+  return { verb: "schedule", action, argv: ["manage", ...parts] };
+}
+
+// Render only validated fields. Never relay diagnostics or other gateway jobs to chat.
+function scheduleReply(stdout, request) {
+  const { status, items, error, id } = JSON.parse(stdout);
+  const errors = new Map([
+    ["time", "Check the time and IANA zone. One-time runs need a valid UTC time at least 60 seconds ahead."],
+    ["workflow", "Check the saved version, source, approvals and engine. Only repeatable workflows can be scheduled."],
+    ["unknown", "Unknown Studio schedule. Use /studio-schedule list to find the schedule UUID."],
+    ["limit", "Studio retains up to 20 schedules. Remove a finished schedule before creating another."],
+  ]);
+  if (errors.has(error)) return errors.get(error);
+  if (request.action === "remove" && status === "removed" && id === request.id) {
+    return "Removed Studio schedule " + id + ". Future starts stopped. In-flight runs and saved reports are retained.";
+  }
+  const heading = new Map([["created", "Created Studio schedule"], ["existing", "Already registered"],
+    ["list", "Studio schedules"], ["show", "Studio schedule"]]);
+  if (!heading.has(status) || (request.action === "create" ? !["created", "existing"].includes(status)
+      : request.action !== status) || !Array.isArray(items) || items.length > 20 ||
+      (status !== "list" && items.length !== 1)) throw Error();
+  if (!items.length) return "No Studio schedules. Use /studio-schedule help to create one.";
+  const lines = [heading.get(status) + " · OpenClaw cron · no model turn"];
+  for (const item of items) {
+    const { id, args, when, state, next, slot, run } = item;
+    const check = scheduleRequest(["create", ...args, ...when]);
+    if (!RUN_ID.test(id) || (request.id && request.id !== id) || !check ||
+        args.length !== 4 || [...args, ...when].some(x => typeof x !== "string" || /\s/.test(x)) ||
+        (request.action === "create" && check.argv.join(" ") !== request.argv.join(" ")) ||
+        !["pending", "active", "unlinked", "disabled", "unconfirmed", "completed", "removing"].includes(state) ||
+        (next !== null && !INSTANT.test(next)) || (slot !== null && !INSTANT.test(slot)) ||
+        (run !== null && (!slot || !RUN_ID.test(run)))) throw Error();
+    lines.push("", "Schedule " + id + " · " + state, args.join(" ") + " · " + when.join(" "),
+      "Next UTC · " + (next ?? "none"));
+    if (slot) lines.push("Last slot · " + slot);
+    if (run) lines.push("/studio-report " + args[0] + " " + run, "/studio-receipt " + args[0] + " " + run);
+    if (["pending", "unlinked", "unconfirmed", "removing"].includes(state)) {
+      lines.push("Check OpenClaw cron and /studio-history " + args[0] + " " + args[1] + " before retrying.");
+    }
+    if (status !== "list") lines.push("/studio-schedule show " + id, "/studio-schedule remove " + id);
+  }
+  lines.push("", "Reports stay private. Removal keeps history and GAIT evidence.");
+  return lines.join("\n");
+}
+
 function within(value, limit) {
   return /^[1-9][0-9]?$/.test(value) && Number(value) <= limit;
 }
 
 // Only explicit positional requests. Never forward a free-form command line or CLI flags.
 function parse(verb, args) {
+  if (verb === "schedule") {
+    if (typeof args !== "string" || args.length > 192 || /[^a-zA-Z0-9_+:/ -]/.test(args)) return null;
+    return scheduleRequest(args.split(" "));
+  }
   if (typeof args !== "string" || args.length > 120) return null;
   const [name, ...rest] = args.split(" ");
   if (!NAME.test(name)) return null;
@@ -200,11 +275,15 @@ function execute(config, request) {
   owned(state);
   const workspace = owned(config.workspace);
   const scripts = owned(path.join(owned(config.checkout), "scripts"));
-  const entry = owned(path.join(scripts, "workflow-chat.py"), true);
+  const schedule = request.verb === "schedule";
+  const entry = owned(path.join(scripts, schedule ? "workflow-schedule.py" : "workflow-chat.py"), true);
+  if (schedule && (workspace !== path.join(state, "workspace") || !owned(config.openclawBinDir))) {
+    throw Error("Check schedule setup");
+  }
   const options = {
     cwd: workspace, shell: false, encoding: "utf8", maxBuffer: 128 * 1024,
     // Leave room for every step in a guarded Swamp graph plus GAIT verification.
-    timeout: request.verb === "run" ? 2400000 : 20000,
+    timeout: request.verb === "run" ? 2400000 : schedule ? 60000 : 20000,
     env: {
       HOME: home, LANG: "C.UTF-8", PATH: "/usr/bin:/bin",
       NETCLAW_RUNTIME: "openclaw", OPENCLAW_STATE_DIR: state,
@@ -228,11 +307,15 @@ function execute(config, request) {
       (error, stdout, stderr) => {
         if (error || stderr || typeof stdout !== "string" || !stdout.endsWith("\n") ||
             /[\x00-\x09\x0b-\x1f\x7f]|~~~|```/.test(stdout) ||
-            !validOutput(stdout.slice(0, -1).split("\n"), request)) {
+            (!schedule && !validOutput(stdout.slice(0, -1).split("\n"), request))) {
           reject(Error("Studio command failed"));
           return;
         }
-        resolve(stdout);
+        try {
+          resolve(schedule ? scheduleReply(stdout, request) + "\n" : stdout);
+        } catch {
+          reject(Error("Invalid schedule response"));
+        }
       });
   });
 }
@@ -246,14 +329,19 @@ module.exports = {
     for (const [verb, [usage, description]] of Object.entries(COMMANDS)) {
       const name = "studio-" + verb;
       const run = verb === "run";
+      const schedule = verb === "schedule";
       api.registerCommand({
         name, description,
         acceptsArgs: true, requireAuth: true, requiredScopes: ["operator.admin"], channels: ["webchat"],
         async handler(ctx) {
-          if (!admitted(ctx) || (run && (ctx.agentId !== "main" || !ctx.sessionKey))) {
+          if (!admitted(ctx) || ((run || schedule) && (ctx.agentId !== "main" || !ctx.sessionKey))) {
             return { text: "Studio commands require a private administrator webchat." };
           }
           if (run && config.enableRun !== true) return { text: "Studio execution is disabled on this gateway." };
+          if (schedule && (config.enableRun !== true || config.enableSchedule !== true)) {
+            return { text: "Studio scheduling is disabled. Check enableRun and enableSchedule." };
+          }
+          if (schedule && (!ctx.args || ctx.args === "help")) return { text: SCHEDULE_HELP };
           const request = parse(verb, ctx.args);
           if (!request) return { text: "Use /" + name + " " + usage };
           // Never queue, retry or race a second execution. Readers remain independent.
@@ -261,7 +349,7 @@ module.exports = {
           if (run) running = true;
           try {
             const result = await execute(config, request);
-            return { text: ["receipt", "history", "usage"].includes(verb) ?
+            return { text: ["receipt", "history", "usage", "schedule"].includes(verb) ?
               "```text\n" + result + "```" : result };
           } catch {
             // Never expose partial output, unverified reports, paths or child diagnostics.

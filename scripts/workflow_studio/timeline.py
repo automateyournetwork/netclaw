@@ -50,6 +50,9 @@ def _render(action, name, target, records):
         groups[engine].append((direct, usage))
         lines.extend(["", f'{view["run"]} · v{view["version"]} · {engine} · {scenario} · {status}'])
         note = "direct command · no model" if direct else "usage unknown"
+        if direct and "schedule" in view:
+            trigger = view["schedule"]
+            note = f'scheduled · no model · slot {trigger["slot"]} · schedule {trigger["id"]}'
         workflow = f"workflow {elapsed} ms"
         if action == "history":
             at = datetime.fromisoformat(view["at"])

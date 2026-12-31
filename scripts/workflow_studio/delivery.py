@@ -121,21 +121,31 @@ def verify(home, request, run):
     return report, evaluation
 
 
-def command(home, args):
-    """Execute one explicit saved version in the gateway workspace, without a nested agent turn."""
-    from . import reporting, reports
+def _direct(home, args, *, expected_definition=None, schedule=None):
+    """Return only the evaluated run bound to this direct invocation."""
     studio.require_local(home)
     require(Path.cwd() == home / "workspace", "Active OpenClaw workspace required.")
     request = target(home, ["run", *args])
+    if schedule is not None:
+        require(request["definition"] == expected_definition, "Scheduled definition changed. Review again.")
     challenge = str(uuid.uuid4())
     output = studio.execute(home, "compose " + " ".join(request["args"]), chat=True,
-                            command_binding=(request["definition"], challenge))
+                            command_binding=(request["definition"], challenge), command_schedule=schedule)
     run = output.rsplit(" · operation ", 1)[-1]
     require(re.fullmatch(ID, run), UNCERTAIN)
     report, evaluation = verify(home, request, run)
     require(report.get("origin") == studio.COMMAND_ORIGIN
             and report.get("command_request") == studio.digest(challenge)
+            and report.get("schedule") == schedule
             and output.endswith("\n" + studio.receipt_line(evaluation, run)), UNCERTAIN)
+    return report, evaluation
+
+
+def command(home, args):
+    """Execute one explicit saved version in the gateway workspace, without a nested agent turn."""
+    from . import reporting, reports
+    report, evaluation = _direct(home, args)
+    run = report["run"]
     # Re-read this run by ID. Never use a latest-run query or replay the action on lookup failure.
     view = reports._view(home, args[0], run, (run, evaluation, None, None))
     return reporting.markdown(view)
