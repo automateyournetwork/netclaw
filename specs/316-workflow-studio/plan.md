@@ -4,7 +4,6 @@
 2. Normalize synthetic and managed pyATS evidence. Compare against prior complete runs. Assess incomplete coverage separately from confirmed failures.
 3. Bind each request and outcome to a GAIT operation ID. Provide an opt-in Swamp assertion workflow in an operator-controlled installation. Send counts only.
 4. Package the skill and operator guide. Test isolated runtime homes, error paths, replay, GAIT and adapter contracts. Existing skill deployment, pyATS and audit components require no new MCP registration or installer package. This draft doesn't cut a release.
-
 5. Verify original evaluation events before receipt reads or usage imports. Use GAIT MCP to record chat operations and check log readback. Preserve post-commit errors for operator reconciliation.
 6. Publish aggregate results and sanitized per-turn counters. Keep the private lab harness, access material, topology and transcripts out of the repository.
 

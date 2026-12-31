@@ -383,6 +383,22 @@ class StudioTests(unittest.TestCase):
                 studio.execute(self.home, "run daily-bgp", chat=True)
             collect.assert_not_called()
 
+    def test_chat_refuses_other_workspace_before_swamp_or_collection(self):
+        self.create("demo using swamp")
+        status = {"root": str(self.home / "other"), "branch": "active"}
+        with patch.object(session, "call", return_value=status) as call, \
+                patch.object(engine, "prepare") as prepare, patch.object(bgp, "collect") as collect:
+            with self.assertRaisesRegex(bgp.Refused, "workspace root") as error:
+                studio.execute(self.home, "rerun daily-bgp", chat=True)
+            call.assert_called_once_with("gait_status")
+            prepare.assert_not_called()
+            collect.assert_not_called()
+        trail = self.home / "n2n/gait"
+        commit = str(error.exception).splitlines()[-1].split()[2]
+        event = json.loads(studio.gait_segments.trail_at(trail, commit).splitlines()[-1])
+        self.assertEqual(json.loads(event["target"])["phase"], "refused")
+        self.assertIn("No runs yet", self.ask("history daily-bgp"))
+
     def test_chat_records_sanitized_session_and_checks_readback(self):
         self.create()
         log = []

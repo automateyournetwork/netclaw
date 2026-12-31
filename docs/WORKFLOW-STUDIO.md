@@ -141,7 +141,7 @@ The chat skill uses `--chat` from the active GAIT workspace root. Studio checks 
 
 | If you see | What to do |
 |---|---|
-| Session unavailable or wrong workspace | Check the active branch and root with GAIT status before making a new request. |
+| Session unavailable or wrong workspace | Ask the session skill to check both the branch and the repository root with `gait_status`. Opening another GAIT repository under the same OS account can change the selected root. Restore the intended workspace, verify its branch and check history before making a new request. |
 | Operation committed, chat logging unconfirmed | Inspect history and the original receipt. Reconcile the session separately. Repeating the request would create another operation. |
 | Incorrect or shortened ID in chat | Run `python3 -I scripts/workflow-studio.py receipt morning` from the checkout. Use a specific UUID from history for an older run. This makes no device reads. |
 | Cannot verify a retained evaluation | Inspect the Git trail, retention and library integrity. Studio refuses to certify a missing or mismatched commit. |
