@@ -7,7 +7,7 @@ import re
 import threading
 import time
 
-from .assessment import kev_detail, kev_summary, observed_at
+from .assessment import aetest_cases, aetest_detail, kev_detail, kev_summary, observed_at
 from .directory import TARGETS, TICKET
 from .guidance import GUIDE
 from .insights import compare
@@ -213,6 +213,8 @@ class Federation:
                     raise ValueError
                 if action == "cve" and data.get("kev") is not None and not kev_summary(data):
                     result = dict(result, result=dict(data, kev=None))
+                if action == "pyats" and "aetest" in data:
+                    result = dict(result, result=dict(data, aetest=aetest_cases(data)))
             again = self.status(force=True)
             with self.lock:
                 if action == "compare":
@@ -330,9 +332,11 @@ def member_answer(s, q):
         if unseen:
             lines.append("Also needs review · " + ", ".join(unseen[:4]))
         return "\n".join(lines)[:4200]
-    match = re.search(r"\b(netbox|pyats|genie|psirt|cves?|advisories|nvd|cisa|kev|known[ -]exploited)\b", q)
+    match = re.search(
+        r"\b(netbox|pyats|genie|aetest|psirt|cves?|advisories|nvd|cisa|kev|known[ -]exploited)\b", q
+    )
     if match:
-        name = {"genie": "pyats", "advisories": "psirt"}.get(match[1], match[1])
+        name = {"genie": "pyats", "aetest": "pyats", "advisories": "psirt"}.get(match[1], match[1])
         if name not in ROLES:
             name = "cve"
         saved = f.get("reports", {}).get(name)
@@ -359,6 +363,7 @@ def member_answer(s, q):
                     + "."
                 )
         if name == "pyats":
+            lines.append(aetest_detail(r))
             lines.extend(
                 f"- {c['key']} · Edge {c['edge']} · Genie {c['genie']} · {c['state']}" for c in r["checks"]
             )

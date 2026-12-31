@@ -103,6 +103,41 @@ test('CVE lookup success never draws a green verification badge on either switch
   }
 });
 
+test('AEtest shows failed and unmeasured signals even if both parsers agree', () => {
+  const view = renderers();
+  const result = {
+    member: 'pyats',
+    ref: 'read',
+    at: 200000,
+    version: '10.6(2)',
+    state: 'agrees',
+    checks: [{ key: 'resources', edge: 96, genie: 96, state: 'agrees' }],
+    aetest: {
+      cpu: 'failed',
+      memory: 'unknown',
+      ospf: 'passed',
+      isis: 'passed',
+      evpn: 'passed',
+      nve: 'passed',
+      vni: 'passed',
+    },
+  };
+  for (const render of [
+    () => view.checkInfo('pyats', result),
+    () => view.remoteReceipt({ state: 'completed', result }),
+  ]) {
+    const body = render();
+    assert.match(body, /AEtest · observed health/);
+    assert.match(body, /class="scroller" tabindex="0" role="group" aria-label="Condition, Outcome"/);
+    assert.match(body, /CPU 96% · limit 90%<\/td><td>\[failed\]/);
+    assert.match(body, /Memory at or below 90%<\/td><td>\[unknown\]/);
+    assert.match(body, /Parser values agree/);
+    assert.equal(body.match(/\[passed\]/g).length, 5);
+  }
+  delete result.aetest;
+  assert.match(view.checkInfo('pyats', result), /No complete AEtest result/);
+});
+
 test('a completed remote comparison still presents each individual check state', () => {
   const view = renderers();
   const html = view.remoteReceipt({

@@ -406,6 +406,10 @@ header {
   max-height: 450px;
   scrollbar-color: #36505e transparent;
 }
+.scroller:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
 .scroller table {
   width: 100%;
   border-collapse: separate;

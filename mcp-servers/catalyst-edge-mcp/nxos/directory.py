@@ -11,7 +11,7 @@ import secrets
 import threading
 import time
 
-from .assessment import kev_summary
+from .assessment import PARSER_KEYS, aetest_cases, kev_summary
 
 NEXUS_SKILLS = {
     "netbox": "nexus-netbox-inventory",
@@ -163,7 +163,7 @@ def specialist(code, device, text, now):
         return v
 
     if code == "pyats":
-        keys = {"ospf", "isis", "evpn", "nve", "vni", "l2", "interface", "links", "resources"}
+        keys = set(PARSER_KEYS)
         checks = []
         for row in obj["checks"]:
             if row["key"] not in keys or row["state"] not in ("agrees", "unknown", "review"):
@@ -178,7 +178,7 @@ def specialist(code, device, text, now):
             checks.append(dict(key=row["key"], state=row["state"], **parsed))
         if not checks:
             raise ValueError
-        result.update(checks=checks, count=len(checks))
+        result.update(checks=checks, count=len(checks), aetest=aetest_cases(obj))
     else:
         if code == "cve" and obj["state"] == "no references":
             if obj.get("records") != [] or obj.get("missing") != [] or count(obj.get("count", 0)) != 0:

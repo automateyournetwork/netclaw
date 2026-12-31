@@ -6,7 +6,7 @@ import json
 import re
 import time
 
-from .assessment import kev_detail
+from .assessment import aetest_detail, kev_detail
 from .fabric import CARDS, PLATFORM
 from .operations import WHY as OP_WHY
 from .paths import IP, VRF, path_answer
@@ -193,6 +193,8 @@ def delegated_answer(directory, q):
     role = next((k for k in NEXUS_SKILLS if k in q), None)
     if not role and re.search(r"\b(kev|cisa|nvd)\b", q):
         role = "cve"
+    if not role and re.search(r"\b(aetest|genie)\b", q):
+        role = "pyats"
     visible = [
         r
         for r in directory["rows"]
@@ -233,6 +235,7 @@ def delegated_answer(directory, q):
                 elif r.get("truncated"):
                     output.append("  The advisory or CVE list is incomplete.")
             if code == "pyats":
+                output.append("  " + aetest_detail(r))
                 output.extend(
                     f"  {row['key']} · Edge {row['edge']} · Genie {row['genie']} · {row['state']}"
                     for row in r["checks"]

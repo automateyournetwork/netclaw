@@ -65,6 +65,8 @@ async function readDirectory(refresh = false) {
   }
 }
 function specialistBadge(role, result) {
+  if (role === 'pyats' && result.state === 'agrees') return chip('Parser values agree', '');
+  if (role === 'pyats' && result.state === 'review') return chip('Review parser differences', 'warning');
   if (role === 'cve' && result.state === 'verified') return chip('NVD records retrieved', '');
   if (role === 'psirt' && result.state === 'advisories_found')
     return chip('Review release matches', 'warning');
@@ -90,6 +92,45 @@ function kevCoverage(kev) {
     ' of ' +
     esc(kev.checked) +
     ' listed. Check applicability on this switch.</p>'
+  );
+}
+function aetestPanel(result) {
+  const resources = result.checks?.find((r) => r.key === 'resources');
+  const limit = (label, value) =>
+    Number.isFinite(value) && value >= 0 && value <= 100
+      ? `${label} ${value}% · limit 90%`
+      : `${label} at or below 90%`;
+  const sections = {
+    ospf: 'OSPF neighbors full',
+    isis: 'IS-IS adjacencies up',
+    evpn: 'EVPN sessions established',
+    nve: 'NVE peers up',
+    vni: 'VNIs up',
+    cpu: limit('CPU', resources?.genie),
+    memory: limit('Memory', resources?.memory),
+  };
+  const cases = result.aetest;
+  if (
+    !cases ||
+    Object.keys(cases).length !== Object.keys(sections).length ||
+    !Object.keys(sections).every((k) => ['passed', 'failed', 'unknown'].includes(cases[k]))
+  )
+    return '<p class="pad">No complete AEtest result.</p>';
+  const rows = Object.entries(sections).map(([key, rule]) => ({ rule, outcome: cases[key] }));
+  return (
+    subtitle('AEtest · observed health') +
+    table(
+      rows,
+      {
+        rule: 'Condition',
+        outcome: [
+          'Outcome',
+          ({ outcome }) =>
+            chip(outcome, outcome === 'passed' ? 'good' : outcome === 'failed' ? 'critical' : 'warning'),
+        ],
+      },
+      { all: true },
+    )
   );
 }
 function remoteReceipt(job) {
@@ -139,6 +180,8 @@ function remoteReceipt(job) {
   if (r.checks)
     return (
       body +
+      aetestPanel(r) +
+      subtitle('Parser comparison') +
       table(r.checks, {
         key: 'Evidence',
         edge: 'Edge',

@@ -313,7 +313,7 @@ class Provider:
                 raise ValueError
             env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TMPDIR")}
             completed = subprocess.run(
-                [os.environ["NEXUS_PYATS_PYTHON"], "-I", str(HERE / "verify_genie.py")],
+                [os.environ["NEXUS_PYATS_PYTHON"], "-I", str(HERE / "verify_genie.py"), "--health"],
                 env=env,
                 timeout=15,
                 check=True,
@@ -321,9 +321,13 @@ class Provider:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
             )
-            result = dict(
-                state="parsed", checks=json.loads(completed.stdout), source="pyATS Genie · same sample"
-            )
+            parsed = json.loads(completed.stdout)
+            result = {
+                "state": "parsed",
+                "checks": parsed["checks"],
+                "aetest": parsed["aetest"],
+                "source": "pyATS Genie and AEtest · same sample",
+            }
         else:
             result = self.security(version, member)
         return dict(result, device=self.device, member=member, version=version, at=request["at"])

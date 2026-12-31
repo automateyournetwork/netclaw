@@ -14,7 +14,22 @@ import tempfile
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-ROLES = {"psirt": "Cisco PSIRT", "cve": "NVD references", "netbox": "NetBox", "pyats": "pyATS Genie"}
+ROLES = {
+    "psirt": "Cisco PSIRT",
+    "cve": "NVD references",
+    "netbox": "NetBox",
+    "pyats": "pyATS Genie and AEtest",
+}
+AETEST = {
+    "ospf": "OSPF",
+    "isis": "IS-IS",
+    "evpn": "EVPN",
+    "nve": "NVE peers",
+    "vni": "VNIs",
+    "cpu": "CPU",
+    "memory": "memory",
+}
+PARSER_KEYS = frozenset(("ospf", "isis", "evpn", "nve", "vni", "l2", "interface", "links", "resources"))
 FEEDS = {
     "cli": "NX-API CLI",
     "dme": "NX-API REST",
@@ -209,6 +224,30 @@ def kev_detail(brief, now):
     return "CISA KEV coverage unknown."
 
 
+def aetest_cases(result):
+    data = result.get("aetest")
+    if not isinstance(data, dict) or set(data) != set(AETEST):
+        return {}
+    if not all(v in ("passed", "failed", "unknown") for v in data.values()):
+        return {}
+    return {key: data[key] for key in AETEST}
+
+
+def aetest_detail(result):
+    cases = aetest_cases(result)
+    if not cases:
+        return "No complete AEtest result."
+    failed = [AETEST[k] for k, v in cases.items() if v == "failed"]
+    unknown = [AETEST[k] for k, v in cases.items() if v == "unknown"]
+    passed = len(AETEST) - len(failed) - len(unknown)
+    parts = [f"AEtest · {passed} of {len(AETEST)} passed."]
+    if failed:
+        parts.append("Failed · " + ", ".join(failed) + ".")
+    if unknown:
+        parts.append("Unknown · " + ", ".join(unknown) + ".")
+    return " ".join(parts)
+
+
 def report(name, result):
     state = result.get("state")
     if name == "psirt":
@@ -266,7 +305,26 @@ def report(name, result):
         agreed = sum(x.get("state") == "agrees" for x in rows)
         if (state == "agrees") != (agreed == len(rows)):
             return {}
-        return {"total": len(rows), "agreed": agreed}
+        if state == "agrees" and (
+            len(rows) != len(PARSER_KEYS)
+            or not all(isinstance(v.get("key"), str) for v in rows)
+            or {v["key"] for v in rows} != PARSER_KEYS
+            or not all(
+                bounded(v.get("edge"), 0, 10**7)
+                and bounded(v.get("genie"), 0, 10**7)
+                and abs(v["edge"] - v["genie"]) < 0.1
+                for v in rows
+            )
+        ):
+            return {}
+        cases = aetest_cases(result)
+        return {
+            "total": len(rows),
+            "agreed": agreed,
+            "passed": sum(v == "passed" for v in cases.values()),
+            "failed": sum(v == "failed" for v in cases.values()),
+            "unknown": sum(v == "unknown" for v in cases.values()),
+        }
     return {}
 
 
@@ -454,9 +512,17 @@ def assessment(name, row, now):
             ]
     if name == "pyats" and count(total) and total and count(row.get("agreed")) and row["agreed"] <= total:
         bad = total - row["agreed"]
-        return (
-            "warn" if bad else ("unknown" if stale else "ok")
-        ), note + f"{row['agreed']} of {total} parser comparisons agree. {bad} need review."
+        text = note + f"{row['agreed']} of {total} parser comparisons agree. {bad} need review. "
+        sizes = [row.get(k) for k in ("passed", "failed", "unknown")]
+        if not all(count(v) for v in sizes) or sum(sizes) != len(AETEST):
+            return ("warn" if bad else "unknown"), text + "No complete AEtest result."
+        passed, failed, unknown = sizes
+        status = (
+            "warn"
+            if bad or failed
+            else ("unknown" if stale or unknown or total != len(PARSER_KEYS) else "ok")
+        )
+        return status, text + f"AEtest · {passed} passed, {failed} failed, {unknown} unknown."
     return "unknown", "No complete verified assessment."
 
 

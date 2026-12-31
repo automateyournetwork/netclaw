@@ -105,7 +105,7 @@ The parent separates **open incidents** from **checks needing review**. A health
 | 16 switch | CPU, memory, sensors, modules, interfaces, counters, time, CoPP, SSH, AAA, CDP, LLDP, gateways, EVPN routes, MAC and ARP |
 | 10 feeds | Both NX-API paths, NETCONF, RESTCONF, gNMI, syslog, SNMPv3, on-box software IPFIX and NetFlow v9, local log |
 | 4 member heartbeats | Is the expected scoped member available? |
-| 4 member results | Cisco PSIRT release candidates, NVD references with CISA KEV coverage, NetBox inventory and pyATS Genie comparisons |
+| 4 member results | Cisco PSIRT release candidates, NVD references with CISA KEV coverage, NetBox inventory and pyATS Genie comparisons with AEtest health results |
 
 To include feed and specialist evidence, provision the following **new** directory under the existing private Edge data directory, on a filesystem supporting Linux ownership and the setgid bit. Set `NETCLAW_NXOS_HUD_DETAIL=1` in the same private `peer.env` before starting the peer. Keep the existing origin setting.
 
@@ -126,6 +126,19 @@ The parent labels older six-check reports as limited. A disconnected channel, ex
 The leaf shows listed identifiers even when NVD is missing a record. The parent sees a date and counts. If the catalog is missing or invalid, coverage is unknown. If only part of a reference list is available, the card labels the lookup incomplete. Older providers supply no KEV evidence.
 
 The provider preserves the age of a Cisco disk cache hit across restarts. A CVE result uses the oldest observation among its inputs. Running a member again can return earlier evidence. A previous warning still needs review, and an old clean result cannot pass a current check.
+
+### Read the two pyATS results
+
+Run **pyATS** under **Risk members** and ask “What failed in AEtest?” The provider uses the nine existing read-only command outputs. It makes no connection to the switch. A single request gives two independent results.
+
+| Result | What it measures |
+| --- | --- |
+| **AEtest** | Whether the observed OSPF neighbors are full, IS-IS adjacencies are up, EVPN sessions are established, NVE peers and VNIs are up, and CPU and memory are each at or below 90%. |
+| **Parser comparison** | Whether Genie and Edge return the same values for nine readings. A diagnostic second parse can explain how a row was lost. Only the original parse determines agreement. |
+
+The seven health sections assess the reported sample. They cannot establish the expected topology, account policy or security posture. A missing observation remains unknown. A parser disagreement still needs review if all seven sections pass. Matching CPU readings can both exceed the limit.
+
+The paired leaf can return the seven outcomes through its existing pyATS grant. The parent card receives counts. Old providers and previous receipts can lack AEtest results. The new section appears after you update the private provider and run the check.
 
 ### Reconcile a green fabric with unresolved findings
 

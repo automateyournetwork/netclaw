@@ -152,9 +152,11 @@ function table(data, cols, options = {}) {
   if (!shown.length)
     return `<p class="empty">${esc(data.length ? 'No matching rows.' : options.empty || 'No rows in this view.')}</p>`;
   const columns = Object.entries(cols);
+  const headings = columns.map(([, c]) => (Array.isArray(c) ? c[0] : c));
+  const label = options.label || headings.slice(0, 3).join(', ');
   const limit = options.limit || 300;
   return (
-    `<div class="scroller"><table><thead><tr>${columns.map(([k, c]) => '<th>' + esc(Array.isArray(c) ? c[0] : c) + '</th>').join('')}</tr></thead><tbody>${shown
+    `<div class="scroller" tabindex="0" role="group" aria-label="${esc(label)}"><table><thead><tr>${headings.map((name) => '<th>' + esc(name) + '</th>').join('')}</tr></thead><tbody>${shown
       .slice(0, limit)
       .map(
         (r) =>
@@ -1164,7 +1166,12 @@ function render() {
   const old = new Map(
     Array.from(document.querySelectorAll('#content .card'), (card) => [
       card.id,
-      Array.from(card.querySelectorAll('.scroller'), (e) => [e.scrollLeft, e.scrollTop]),
+      Array.from(card.querySelectorAll('.scroller'), (e) => ({
+        x: e.scrollLeft,
+        y: e.scrollTop,
+        label: e.getAttribute('aria-label'),
+        focused: e === document.activeElement,
+      })),
     ]),
   );
   $('content').innerHTML =
@@ -1185,7 +1192,10 @@ function render() {
   document.querySelectorAll('#content .card').forEach((card) => {
     card.querySelectorAll('.scroller').forEach((e, i) => {
       const pos = old.get(card.id)?.[i];
-      if (pos) e.scroll(...pos);
+      if (pos && pos.label === e.getAttribute('aria-label')) {
+        e.scroll(pos.x, pos.y);
+        if (pos.focused) e.focus({ preventScroll: true });
+      }
     });
   });
   $('sample').textContent = sample.finished
@@ -1623,7 +1633,7 @@ document.addEventListener('click', (e) => {
 
 const agentNames = {
   netbox: 'NetBox',
-  pyats: 'pyATS · Genie',
+  pyats: 'pyATS · Genie and AEtest',
   psirt: 'Cisco PSIRT',
   cve: 'CVE · NVD and CISA KEV',
   compare: 'Compare switches',
@@ -1632,7 +1642,7 @@ const roleHelp = {
   netbox:
     'Checks for one exact device name and compares connected Ethernet interfaces against the configured inventory.',
   pyats:
-    'Independently parses the same NX-OS sample with Genie. Compare rows to identify parser gaps. A difference alone does not prove a network fault.',
+    'AEtest checks the observed peers, segments and resources. The parser comparison shows whether Edge and Genie read the same values from that sample.',
   psirt:
     'Looks up Cisco advisories for the NX-OS release. A release match still needs an affected platform and configuration.',
   cve: 'Looks up Cisco references in NVD and the CISA Known Exploited Vulnerabilities catalog. Unlisted references still need review.',
@@ -1752,6 +1762,7 @@ function checkInfo(row, r) {
   const at = Number.isFinite(observed) ? new Date(observed * 1000).toLocaleString() : 'unknown';
   let body = `<div class="agent-foot">${specialistBadge(row, r)}<span>NX-OS ${esc(r.version)}</span><span>Observed ${esc(at)}</span></div>`;
   if (row === 'pyats') {
+    body += aetestPanel(r) + subtitle('Parser comparison');
     body += table(r.checks, { key: 'Table', edge: 'Edge', genie: 'Genie', state });
     for (const c of r.checks) {
       if (c.variant && Number.isInteger(c.variant_count))
