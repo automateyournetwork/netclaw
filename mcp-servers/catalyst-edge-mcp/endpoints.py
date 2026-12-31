@@ -183,6 +183,13 @@ def classify_port(snap, port) -> dict:
         info["stp"] = stp[:16]
         bad = [f"VLAN {x['vlan']} {x['role']}/{x['state']}" for x in stp if x["state"] != "FWD"]
         info["facts"].append("spanning tree not forwarding: " + ", ".join(bad[:6]) if bad else f"spanning tree forwarding in {len(stp)} VLAN instance(s)")
+    acc = snap.get("access") or {}
+    sn = ((acc.get("snooping") or {}).get("data") or {})
+    if c in (sn.get("trusted") or []):
+        info["facts"].append("DHCP snooping trusted port")
+    au = [r for r in ((acc.get("auth") or {}).get("rows") or []) if canon(r["port"]) == c]
+    if au:
+        info["facts"].append(f"{len(au)} access-control session(s): " + ", ".join(sorted({f"{r['method']} {r['status']}" for r in au}))[:120])
     nb = (snap.get("neighbours") or {}).get(c)
     if nb:
         info["neighbour"] = nb
@@ -552,6 +559,98 @@ def vlan_view(snap, vlan=None) -> dict:
         per[r["vlan"]] = per.get(r["vlan"], 0) + 1
     out = [{**v, "svi": svis.get(v["vlan"]), "macs": per.get(v["vlan"], 0)} for v in vl if vlan is None or v["vlan"] == vlan]
     return {"state": "ok" if out else "empty", "vlans": out[:PAGE_MAX], "total": len(out), "svis_read": snap.get("svis") is not None}
+
+
+# ---- DHCP snooping, device tracking and 802.1X / MAB sessions (spec 9003 T14). Read-only `show` output; client rows only on signed-in routes ----
+_MACD = r"[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}"
+
+
+def parse_dhcp_snooping(text) -> dict | None:
+    """`show ip dhcp snooping` -> {"enabled", "vlans": [...], "trusted": [ports], "untrusted": [ports]}."""
+    t = str(text)
+    if not re.search(r"DHCP snooping is (enabled|disabled)", t, re.I) and "Switch DHCP snooping" not in t:
+        return None
+    enabled = bool(re.search(r"Switch DHCP snooping is enabled", t, re.I))
+    vlans, trusted, untrusted, in_v, in_i = [], [], [], False, False
+    for ln in t.splitlines():
+        if re.search(r"configured on following VLANs", ln, re.I):
+            in_v, in_i = True, False
+            continue
+        if re.match(r"^Interface\s+Trusted", ln):
+            in_v, in_i = False, True
+            continue
+        if in_v:
+            if re.fullmatch(r"\s*[\d,\-\s]+", ln) and ln.strip():
+                for part in ln.replace(" ", "").split(","):
+                    a, _, b = part.partition("-")
+                    if a.isdigit() and (not b or b.isdigit()) and len(vlans) < 4096:
+                        vlans += list(range(int(a), int(b or a) + 1))[:4094]
+            elif ln.strip():
+                in_v = False
+        if in_i:
+            m = re.match(r"^(\S+)\s+(yes|no)\b", ln)
+            if m:
+                (trusted if m.group(2) == "yes" else untrusted).append(canon(m.group(1)))
+    return {"enabled": enabled, "vlans": sorted(set(vlans))[:4094], "trusted": trusted, "untrusted": untrusted}
+
+
+def parse_dhcp_bindings(text) -> list | None:
+    """`show ip dhcp snooping binding` -> [{"mac", "ip", "lease_s", "type", "vlan", "port"}]."""
+    rows, seen = [], False
+    for ln in str(text).splitlines():
+        if re.match(r"^MacAddress\s+IpAddress", ln):
+            seen = True
+        m = re.match(r"^(" + _MACD + r"|(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2})\s+(\S+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s*$", ln, re.I)
+        if m and norm_mac(m.group(1)):
+            rows.append({"mac": norm_mac(m.group(1)), "ip": m.group(2), "lease_s": int(m.group(3)), "type": m.group(4), "vlan": int(m.group(5)), "port": m.group(6)})
+    return rows if rows or seen or re.search(r"Total number of bindings", str(text)) else None
+
+
+def parse_device_tracking(text) -> list | None:
+    """`show device-tracking database` -> [{"mac", "ip", "port", "vlan", "state", "source"}]."""
+    rows, seen = [], not str(text).strip()      # an empty database prints nothing at all (seen on the lab switch)
+    for ln in str(text).splitlines():
+        if re.search(r"Network Layer Address", ln):
+            seen = True
+        m = re.match(r"^\s*([A-Z][A-Z0-9]{0,4})\s+(\S+)\s+(" + _MACD + r")\s+(\S+)\s+(\d+)\s+\S+\s+\S+\s+([A-Z][A-Z\-]+)", ln)
+        if m:
+            rows.append({"source": m.group(1), "ip": m.group(2), "mac": m.group(3), "port": m.group(4), "vlan": int(m.group(5)), "state": m.group(6)})
+    return rows if rows or seen else None
+
+
+def parse_auth_sessions(text) -> list | None:
+    """`show authentication sessions` -> [{"port", "mac", "method", "domain", "status"}]. Session IDs are never kept."""
+    rows, seen = [], False
+    for ln in str(text).splitlines():
+        if re.match(r"^Interface\s+MAC Address", ln):
+            seen = True
+        m = re.match(r"^(\S+)\s+(" + _MACD + r")\s+(dot1x|mab|webauth|N/A)\s+(\S+)\s+(Auth|Unauth|Running|Stopped|Authz Success|Authz Failed)\b", ln, re.I)
+        if m:
+            rows.append({"port": m.group(1), "mac": m.group(2).lower(), "method": m.group(3).lower(), "domain": m.group(4), "status": m.group(5)})
+    return rows if rows or seen or re.search(r"No sessions currently exist", str(text), re.I) else None
+
+
+def access_view(snap, q=None) -> dict:
+    """Access-control view: per-table state plus rows. Client MACs/IPs appear here only (signed-in route)."""
+    q = q or {}
+    a = snap.get("access") or {}
+    sn = a.get("snooping")
+    out = {"snooping": ({"state": sn["state"], **(sn.get("data") or {})} if sn else {"state": "failed"}), "tables": {}}
+    mac = norm_mac(q.get("mac")) if q.get("mac") else None
+    port = canon(q["port"]) if q.get("port") else None
+    for k in ("bindings", "tracking", "auth"):
+        t = a.get(k) or table(None, error="not read")
+        rows = [r for r in t["rows"] if (not mac or r.get("mac") == mac) and (not port or canon(r.get("port", "")) == port)]
+        out["tables"][k] = {"state": t["state"], "total": t["total"], "error": t["error"], "sampled_at": t["sampled_at"], "rows": rows[:PAGE_MAX], "matched": len(rows)}
+    return out
+
+
+def access_counts(snap) -> dict:
+    a = snap.get("access") or {}
+    d = {k: {"state": (a.get(k) or {}).get("state", "failed"), "total": (a.get(k) or {}).get("total", 0)} for k in ("bindings", "tracking", "auth")}
+    sn = a.get("snooping")
+    d["snooping"] = {"state": sn["state"] if sn else "failed", "enabled": ((sn or {}).get("data") or {}).get("enabled") if sn else None}
+    return d
 
 
 _CHAT_PHRASES = ("what moved", "has moved", "have moved", "unresolved", "incomplete arp", "arp table", "mac table", "mac address table", "duplicate ip",

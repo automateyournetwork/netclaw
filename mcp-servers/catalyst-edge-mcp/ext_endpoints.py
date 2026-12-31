@@ -54,6 +54,22 @@ def _tab(parse, text, status, vrf, now, err=None):
     return E.table(rows, sampled_at=now) if rows is not None else E.table(None, sampled_at=now, error="unrecognised output")
 
 
+def _access(rt, now):
+    """DHCP snooping, device tracking and 802.1X/MAB sessions. Each read is independent; unsupported or failed is stated, never an empty guess."""
+    out = {}
+    for key, cmd, parse in (("bindings", "show ip dhcp snooping binding", E.parse_dhcp_bindings), ("tracking", "show device-tracking database", E.parse_device_tracking),
+                            ("auth", "show authentication sessions", E.parse_auth_sessions)):
+        txt, st = _read(rt, cmd)
+        out[key] = _tab(parse, txt, st, None, now)
+    txt, st = _read(rt, "show ip dhcp snooping")
+    if st == "ok":
+        d = E.parse_dhcp_snooping(txt)
+        out["snooping"] = {"state": "ok" if d else "failed", "data": d}
+    else:
+        out["snooping"] = {"state": "unsupported" if st == "unsupported" else "failed", "data": None}
+    return out
+
+
 def _snapshot(rt):
     now = time.time()
     mac_txt, mac_st = _read(rt, "show mac address-table")
@@ -101,9 +117,10 @@ def _snapshot(rt):
     er_txt, er_st = _read(rt, "show interfaces counters errors")
     st_txt, st_st = _read(rt, "show spanning-tree")
     errors = E.parse_error_counters(er_txt) if er_st == "ok" else None
+    access = _access(rt, now)
     snap = {"vlans": E.parse_vlan_brief(vl_txt) if vl_st == "ok" else None, "svis": E.parse_svis(sv_txt) if sv_st == "ok" else None,
             "errors": {E.canon(k): v for k, v in errors.items()} if errors is not None else None,
-            "stp": E.parse_stp(st_txt) if st_st == "ok" else None,
+            "stp": E.parse_stp(st_txt) if st_st == "ok" else None, "access": access,
             "taken_at": now, "tables": {"mac": mac_t, "arp": arp_t, "nd": nd_t}, "ports": ports, "trunks": trunks, "bundles": bundles or {}, "neighbours": neigh,
             "vrfs": ["default"] + vrfs, "ports_read": bool(ports), "bundles_read": bundles is not None}
     built = E.build(snap)
@@ -133,7 +150,7 @@ def collect(rt):
     return {"available": True, "sampled_at": snap["taken_at"], "tables": _states(snap), "counts": built["counts"], "vrfs": snap["vrfs"],
             "moves": {"available": mv["available"], "count": len(mv.get("moves", [])), "new": mv.get("new"), "gone": mv.get("gone"), "samples": mv["samples"],
                       "retained_since": mv.get("retained_since")},
-            "duplicates": len(dup),
+            "duplicates": len(dup), "access": E.access_counts(snap),
             "ports_read": snap["ports_read"], "bundles_read": snap["bundles_read"],
             "explain": "This reads the switch's MAC, ARP and IPv6 neighbour tables and joins them by VRF and VLAN, so an address can be followed to the port it was learned on. "
                        "Only counts are shown here; the rows load after you sign in. Nothing is sent to a model."}
@@ -244,7 +261,7 @@ HTML = ('<div id="endpoints_body" class=mut>Loading\u2026</div>'
         '<label>Per page <select id="ep_size"><option>25<option selected>50<option>100<option>200</select></label>'
         '</div>'
         '<div class=row style="flex-wrap:wrap;gap:.5rem;margin-top:.4rem"><input id="ep_ask" maxlength=200 placeholder="Ask, e.g. What port did aaaa.bbbb.cccc come from?" aria-label="Ask about the tables" style="flex:1;min-width:14rem">'
-        '<button id="ep_askb" type=button>Ask</button><button id="ep_evb" type=button>Evidence</button></div>'
+        '<button id="ep_askb" type=button>Ask</button><button id="ep_evb" type=button>Evidence</button><button id="ep_accb" type=button>Access control</button></div>'
         '<div id="ep_count" class=mut role=status aria-live=polite></div>'
         '<div id="ep_rows" class=scroll style="max-height:22rem;overflow:auto"></div>'
         '<div class=row><button id="ep_prev" type=button>Previous</button><button id="ep_next" type=button>Next</button><span id="ep_page" class=mut></span></div>'
@@ -283,6 +300,10 @@ if(!window.__epWired){window.__epWired=1;
  const ask=async()=>{const t=document.getElementById('ep_ask').value;if(!t.trim())return;out.innerHTML='<span class=mut>Reading the tables\u2026</span>';let r;try{r=await J('/edge/api/endpoints/ask?q='+encodeURIComponent(t))}catch(e){out.innerHTML='<span class=bad>Ask failed</span>';return}
   out.innerHTML=r.available===false?'<span class=bad>'+esc(r.error)+'</span>':'<h3>Answer</h3><p>'+esc(r.text)+'</p>'+(r.evidence&&r.evidence.length?'<ul>'+r.evidence.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>':'')+'<p class=mut>'+(r.limits||[]).map(esc).join(' ')+'</p>'};
  document.getElementById('ep_askb').onclick=ask;document.getElementById('ep_ask').addEventListener('keydown',e=>{if(e.key==='Enter')ask()});
+ document.getElementById('ep_accb').onclick=async()=>{out.innerHTML='<span class=mut>Reading\u2026</span>';let r;try{r=await J('/edge/api/endpoints/access')}catch(e){out.innerHTML='<span class=bad>Failed</span>';return}
+  if(r.available===false){out.innerHTML='<span class=bad>'+esc(r.error)+'</span>';return}
+  const sn=r.snooping||{},T=r.tables||{};const sec=(k,t,cols)=>{const x=T[k]||{};return '<h3>'+esc(t)+' <span class=chip>'+esc(x.state||'failed')+' ('+esc(x.total||0)+')</span></h3>'+(x.error?'<p class=mut>'+esc(x.error)+'</p>':'')+((x.rows||[]).length?'<table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+x.rows.slice(0,50).map(w=>'<tr>'+cols.map(c=>'<td class=mono>'+esc(w[c]==null?'-':w[c])+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'')};
+  out.innerHTML='<h3>DHCP snooping <span class=chip>'+esc(sn.state)+'</span></h3>'+(sn.state==='ok'?'<p>'+(sn.enabled?'Enabled':'Disabled')+'; VLANs: '+esc((sn.vlans||[]).slice(0,20).join(', ')||'none')+'; trusted ports: '+esc((sn.trusted||[]).join(', ')||'none')+'.</p>':'')+sec('bindings','DHCP snooping bindings',['mac','ip','vlan','port','type','lease_s'])+sec('tracking','Device tracking',['mac','ip','vlan','port','state','source'])+sec('auth','802.1X / MAB sessions',['port','mac','method','domain','status'])+'<p class=mut>'+(r.limits||[]).map(esc).join(' ')+'</p>'};
  document.getElementById('ep_evb').onclick=async()=>{out.innerHTML='<span class=mut>Reading\u2026</span>';let r;try{r=await J('/edge/api/endpoints/moves')}catch(e){out.innerHTML='<span class=bad>Failed</span>';return}
   const m=r.moves||{};out.innerHTML='<h3>Evidence: what changed</h3>'+(m.available?'<p>'+m.moves.length+' moved, '+m.new+' new, '+m.gone+' gone between the last two samples. '+esc(m.note||'')+'</p>'+(m.moves.length?'<ul>'+m.moves.map(x=>'<li>VLAN '+esc(x.vlan)+' '+esc(x.mac)+': '+esc(x.from.join(', '))+' \u2192 '+esc(x.to.join(', '))+'</li>').join('')+'</ul>':''):'<p class=mut>'+esc(m.reason||'Not enough samples yet.')+'</p>')+((r.duplicates||[]).length?'<h3>Possible duplicate IPs</h3><ul>'+r.duplicates.map(x=>'<li>'+esc(x.ip)+' (VRF '+esc(x.vrf)+'): '+esc(x.macs.join(', '))+'</li>').join('')+'</ul>':'')}}
 load()}'''
@@ -320,3 +341,17 @@ def route_view(rt, q) -> dict:
         return {"available": st != "failed", "state": st, "error": "the switch does not support this lookup" if st == "unsupported" else "could not be read"}
     r = E.parse_route_lookup(txt)
     return {"available": True, "vrf": vrf or "default", "ip": str(ip), "state": "ok" if r["found"] is not None else "unrecognised", "route": r, "source": cmd}
+
+
+def access_view(rt, q) -> dict:
+    """DHCP snooping bindings, device-tracking entries and 802.1X/MAB sessions (signed-in route; filter by mac or port)."""
+    s = shared(rt)
+    if s is None:
+        return {"available": False, "error": "the switch tables could not be read"}
+    if q.get("mac") and E.norm_mac(q.get("mac")) is None:
+        return {"available": False, "error": "that is not a MAC address"}
+    if q.get("port") and not re.fullmatch(r"[A-Za-z]{1,12}\d[\d/.]*", str(q.get("port"))):
+        return {"available": False, "error": "that is not a port name"}
+    return {"available": True, "sampled_at": s["snap"]["taken_at"], **E.access_view(s["snap"], q),
+            "limits": ["These are the switch's own DHCP snooping, device-tracking and authentication tables at the sample time shown.",
+                       "Missing sessions can mean the feature is not configured, not that no device is attached."]}

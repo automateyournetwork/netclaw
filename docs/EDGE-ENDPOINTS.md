@@ -23,3 +23,13 @@ These parsers follow the documented IOS XE layouts and are covered by fixture te
 ## Chat
 
 In the CatClaw chat, a question about where an endpoint is or what the MAC, ARP or neighbour tables say (for example "which port is aaaa.0000.0010 on?", "what moved?", "which addresses are unresolved?") is answered from the switch's own tables. The question and the answer are not sent to a model. Other messages go to the agent as before. A matching question the explorer cannot answer also goes to the agent, with the text the operator typed.
+
+
+## Access control: DHCP snooping, device tracking, 802.1X / MAB (spec 9003 T14)
+
+Signed-in route `/edge/api/endpoints/access` (optional `mac` or `port` filter) and the **Access control** button on the explorer card read, read-only:
+`show ip dhcp snooping`, `show ip dhcp snooping binding`, `show device-tracking database`, `show authentication sessions`.
+Each table reports its own state (ok, empty, truncated, failed, unsupported); a switch without the feature is `unsupported`, never an empty table.
+Client MACs and IPs appear only on this signed-in route. The cached card carries counts and states only. Session IDs are never kept.
+Port facts in a trace gain "DHCP snooping trusted port" and the number and kind of access-control sessions on that port.
+Not yet checked against a live switch with clients attached (the lab has none); parsers are proven on sample output only.
