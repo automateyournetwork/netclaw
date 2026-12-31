@@ -92,3 +92,32 @@ def test_route_lookup_validates_input_and_runs_one_read_only_show():
     for bad in ({"ip": "10.0.10.20; reload"}, {"ip": "nope"}, {"ip": "10.0.0.1", "vrf": "a b"}, {"ip": "10.0.0.1", "vrf": "NOPE"}):
         assert X.route_view(rt, bad)["available"] is False
     assert not any("reload" in c for c in rt.calls)
+
+
+def test_chat_routing_gate_is_narrow():
+    yes = ["Which port is aaaa.0000.0010 on?", "what moved since the last sample", "Which addresses are unresolved?", "Is 10.0.10.20 behind a trunk?", "show me the arp table"]
+    no = ["hello", "what is the CPU load", "10.0.10.20", "explain BGP", "reload the switch"]
+    assert all(E.is_endpoint_question(m) for m in yes) and not any(E.is_endpoint_question(m) for m in no)
+
+
+def test_chat_local_answer_uses_tables_and_falls_through_otherwise():
+    from runtime import Runtime
+    fresh()
+    rt = FakeRT(base())
+    out = Runtime.endpoint_local(rt, "Which addresses are unresolved?")
+    assert out and "10.0.10.99" in out and "nothing was sent to a model" in out
+    assert Runtime.endpoint_local(rt, "what is the CPU load") is None
+
+
+def test_chat_route_answers_endpoint_questions_locally_and_never_calls_the_model(tmp_path, monkeypatch):
+    from test_chat import signed
+    fresh()
+    c, rt, gw, h = signed(tmp_path)
+    monkeypatch.setattr(X, "shared", lambda _rt: X._snapshot(FakeRT(base())))
+    h = {**h, "origin": "http://testserver", "sec-fetch-site": "same-origin"}
+    r = c.post("/api/chat", json={"message": "Which addresses are unresolved?", "hudThread": "t-ep"}, headers=h)
+    j = r.json()
+    assert r.status_code == 200 and j["source"] == "endpoint-explorer" and j["fromGateway"] is False and "10.0.10.99" in j["response"]
+    assert not [x for x in gw.calls if x["url"].endswith("/chat/completions")]
+    r = c.post("/api/chat", json={"message": "hello there", "hudThread": "t-ep2"}, headers=h)
+    assert r.json()["fromGateway"] is True and [x for x in gw.calls if x["url"].endswith("/chat/completions")]

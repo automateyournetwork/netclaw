@@ -377,6 +377,15 @@ def build_routes(rt, sess, gateway_client=None):
         try:
             store.describe(s["user"], task["id"], message or "[attachment]")
             audit(s, "chat.message", conversation=task["id"], chars=len(message))
+            if not nexus and message:
+                local_ep = await asyncio.to_thread(getattr(rt, 'endpoint_local', lambda _m: None), message)
+                if local_ep is not None:
+                    audit(s, "chat.endpoint_local", conversation=task["id"], chars=len(message))
+                    return j({"response": local_ep,
+                              "activations": {"integrations": [], "skills": [], "devices": []},
+                              "fromGateway": False, "source": "endpoint-explorer", "confirmed": True, "installationId": installation(s), "gatewayIssue": None,
+                              "assessmentRefs": [], "assessmentBinding": "unbound",
+                              "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())})
             if nexus:
                 snapshot = await asyncio.to_thread(rt.nexus_snapshot)
                 if local:

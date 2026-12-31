@@ -552,3 +552,18 @@ def vlan_view(snap, vlan=None) -> dict:
         per[r["vlan"]] = per.get(r["vlan"], 0) + 1
     out = [{**v, "svi": svis.get(v["vlan"]), "macs": per.get(v["vlan"], 0)} for v in vl if vlan is None or v["vlan"] == vlan]
     return {"state": "ok" if out else "empty", "vlans": out[:PAGE_MAX], "total": len(out), "svis_read": snap.get("svis") is not None}
+
+
+_CHAT_PHRASES = ("what moved", "has moved", "have moved", "unresolved", "incomplete arp", "arp table", "mac table", "mac address table", "duplicate ip",
+                 "neighbour table", "neighbor table", "tables differ", "why are the arp", "which port", "what port", "plugged in", "behind a trunk", "access port")
+
+
+def is_endpoint_question(message) -> bool:
+    """True when a chat message is about where an endpoint is or what the MAC/ARP/ND tables say. Such a question is answered from the switch's own tables
+    and is never sent to a model. Deliberately narrow: a bare address or a general question still goes to the agent."""
+    s = str(message or "")[:300]
+    low = s.lower()
+    has_addr = bool(_MACQ.search(s) or _IPQ.search(s))
+    if any(k in low for k in _CHAT_PHRASES):
+        return True
+    return has_addr and any(k in low for k in ("where is", "where's", "where did", "trunk", "attached", "behind", "which switch port", "what is connected"))

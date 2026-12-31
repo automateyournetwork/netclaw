@@ -19,3 +19,7 @@ Signed-in routes only, same read-only rules as above:
 - A trace's port facts now include non-zero interface error counters (`show interfaces counters errors`) and spanning-tree role and state (`show spanning-tree`), and each chain gets a VLAN step.
 
 These parsers follow the documented IOS XE layouts and are covered by fixture tests. They have not yet been compared with live output from the lab switch.
+
+## Chat
+
+In the CatClaw chat, a question about where an endpoint is or what the MAC, ARP or neighbour tables say (for example "which port is aaaa.0000.0010 on?", "what moved?", "which addresses are unresolved?") is answered from the switch's own tables. The question and the answer are not sent to a model. Other messages go to the agent as before. A matching question the explorer cannot answer also goes to the agent, with the text the operator typed.
