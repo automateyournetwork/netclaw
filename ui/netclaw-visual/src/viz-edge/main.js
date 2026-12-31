@@ -6,6 +6,7 @@ import { peerClass, History, SYSTEM_SERIES, topTalkers, hasErrors, fmtRate, fmtP
 import { webglAvailable } from './view.js';
 import { Layout } from './layout.js';
 import { initStpTree } from './stpview.js';
+import { initEndpointChain } from './endpointchain.js';
 import { portKey } from './extdata.js';
 import { ext, startExtPolling, renderExt, renderProto, buildProtoLegend } from './ext.js';
 import { FaceOverlay } from './overlay.js';
@@ -337,6 +338,7 @@ function initExtPanels() {
   for (const id of ['protocols', 'hardware', 'tokens', 'monitors', 'netflow', 'qos']) renderExt(id);   // first paint: honest 'waiting' states
   initVisuals({ getSample: () => state.sample, onTimeline });
   initStpTree();
+  initEndpointChain();
   startExtPolling();
 }
 
@@ -364,7 +366,7 @@ async function boot() {
   wire();
   layout = new Layout($('grid'), [
     { id: 'hero', card: 'c-hero', title: 'Visual overview', size: 'l' }, { id: 'river', card: 'c-river', title: 'NetFlow flow river', size: 'l' }, { id: 'nfv', card: 'c-nfv', title: 'NetFlow talkers, mix and history', size: 'l' },
-    { id: 'qosv', card: 'c-qosv', title: 'QoS visuals', size: 'l' }, { id: 'topo', card: 'c-topo', title: 'Topology map', size: 'l' }, { id: 'stp', card: 'c-stp', title: 'Spanning-tree tree', size: 'l' }, { id: 'trend', card: 'c-trend', title: 'Trends', size: 'l' },
+    { id: 'qosv', card: 'c-qosv', title: 'QoS visuals', size: 'l' }, { id: 'topo', card: 'c-topo', title: 'Topology map', size: 'l' }, { id: 'stp', card: 'c-stp', title: 'Spanning-tree tree', size: 'l' }, { id: 'endpoints', card: 'c-endpoints', title: 'Endpoint chain', size: 'l' }, { id: 'trend', card: 'c-trend', title: 'Trends', size: 'l' },
     { id: 'clock', card: 'c-clock', title: 'Clocks', size: 'm' }, { id: 'health', card: 'c-health', title: 'Health rings', size: 'm' },
     { id: 'face', card: 'c-face', title: 'Switch faceplate', size: 'l' }, { id: 'ports', card: 'c-ports', title: 'Ports', size: 'l' },
     { id: 'rib', card: 'c-rib', title: 'CPU, memory, temperature', size: 'm' }, { id: 'flow', card: 'c-flow', title: 'Busiest ports', size: 'm' },
