@@ -277,3 +277,56 @@ def test_trunk_missing_from_interface_status_and_svi_port():
     a = E.attachment(s, ["Ap1/0/1"])
     assert a["verdict"] == "behind_trunk" and "not proven" in a["text"]
     assert E.attachment(s, ["Vl3999"])["verdict"] == "switch"
+
+
+# ---- spec 9003 T14: DHCP snooping, device tracking, 802.1X / MAB ----
+SNOOP = """Switch DHCP snooping is enabled
+DHCP snooping is configured on following VLANs:
+10,20-22
+Insertion of option 82 is enabled
+Interface                  Trusted    Allow option    Rate limit (pps)
+-----------------------    -------    ------------    ----------------
+GigabitEthernet1/0/1       yes        yes             unlimited
+GigabitEthernet1/0/5       no         no              15
+"""
+BIND = """MacAddress          IpAddress        Lease(sec)  Type           VLAN  Interface
+------------------  ---------------  ----------  -------------  ----  --------------------
+00:11:22:33:44:55   10.0.10.20       86000       dhcp-snooping  10    GigabitEthernet1/0/5
+Total number of bindings: 1
+"""
+TRACK = """Network Layer Address                    Link Layer Address     Interface  vlan       prlvl      age        state      Time left
+ARP 10.0.10.20                          0011.2233.4455         Gi1/0/5    10         0005       5s         REACHABLE  240 s
+"""
+AUTH = """Interface                MAC Address     Method  Domain  Status Fg  Session ID
+--------------------------------------------------------------------------------------------
+Gi1/0/5                  0011.2233.4455  dot1x   DATA    Auth       0A0A14B50000001A
+Gi1/0/6                  0011.2233.4466  mab     DATA    Unauth     0A0A14B50000001B
+"""
+
+
+def test_t14_parsers():
+    import endpoints as E
+    s = E.parse_dhcp_snooping(SNOOP)
+    assert s["enabled"] and s["vlans"] == [10, 20, 21, 22] and s["trusted"] == ["gigabitethernet1/0/1"] and s["untrusted"] == ["gigabitethernet1/0/5"]
+    b = E.parse_dhcp_bindings(BIND)
+    assert b == [{"mac": "0011.2233.4455", "ip": "10.0.10.20", "lease_s": 86000, "type": "dhcp-snooping", "vlan": 10, "port": "GigabitEthernet1/0/5"}]
+    t = E.parse_device_tracking(TRACK)
+    assert t and t[0]["state"] == "REACHABLE" and t[0]["mac"] == "0011.2233.4455" and t[0]["vlan"] == 10
+    a = E.parse_auth_sessions(AUTH)
+    assert [(r["port"], r["method"], r["status"]) for r in a] == [("Gi1/0/5", "dot1x", "Auth"), ("Gi1/0/6", "mab", "Unauth")]
+    assert "0A0A14B5" not in repr(a)      # session ids are never kept
+    assert E.parse_device_tracking("") == []
+    assert E.parse_dhcp_snooping("% Invalid input") is None
+    assert E.parse_auth_sessions("No sessions currently exist") == []
+
+
+def test_t14_access_view_filters_and_states():
+    import endpoints as E
+    now = 1.0
+    snap = {"access": {"bindings": E.table(E.parse_dhcp_bindings(BIND), sampled_at=now), "tracking": E.table(None, sampled_at=now, error="x"),
+                       "auth": E.table(E.parse_auth_sessions(AUTH), sampled_at=now), "snooping": {"state": "ok", "data": E.parse_dhcp_snooping(SNOOP)}}}
+    v = E.access_view(snap, {"mac": "0011.2233.4466"})
+    assert v["tables"]["auth"]["matched"] == 1 and v["tables"]["bindings"]["matched"] == 0
+    assert v["tables"]["tracking"]["state"] == "failed"
+    c = E.access_counts(snap)
+    assert c["bindings"]["total"] == 1 and "rows" not in str(c) and "0011" not in str(c)
