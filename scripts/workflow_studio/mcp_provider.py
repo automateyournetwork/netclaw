@@ -8,7 +8,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from workflow_studio import bgp, cml, mcp_lab
+from workflow_studio import bgp, cml, mcp_lab, mcp_metrics
 from workflow_studio.graph import require
 
 
@@ -62,8 +62,8 @@ def serve_cml(directory, spec):
 
 
 def testbed(directory, spec, work):
+    hosts = mcp_lab.reviewed_management(directory, spec)
     login = json.loads(cml.private_file(directory / "mcp-login.json"))
-    hosts = mcp_lab.management(directory, spec["routers"])
     known = work / "known_hosts"
     require(re.fullmatch(r"[/a-zA-Z0-9_.-]+", str(known)), "Unsafe SSH path.")
     known.write_text("".join(f'{v["ip"]} {v["host_key"]}\n' for v in hosts.values()))
@@ -89,7 +89,8 @@ def testbed(directory, spec, work):
 
 
 def serve_pyats(directory, spec, root, command):
-    require(command in (bgp.COMMAND, mcp_lab.BRIEF), "Unapproved command.")
+    require(command in (bgp.COMMAND, mcp_lab.BRIEF, *mcp_metrics.COMMANDS.values()), "Unapproved command.")
+    approved_command = command
     work = Path.cwd()
     os.environ.update(PYATS_TESTBED_PATH=str(testbed(directory, spec, work)),
                       PYATS_MCP_ARTIFACTS_DIR=str(work), PYATS_MCP_LOG_STDOUT="0",
@@ -106,7 +107,7 @@ def serve_pyats(directory, spec, root, command):
 
     @server.tool()
     async def pyats_run_show_command(device_name: str, command: str, timeout: int, retries: int) -> str:
-        require(command == os.environ["STUDIO_COMMAND"] and timeout == 30 and retries == 1
+        require(command == approved_command and timeout == 30 and retries == 1
                 and device_name in spec["routers"] and device_name not in claimed, "Out-of-scope read.")
         claimed.add(device_name)
         return await upstream.pyats_run_show_command(device_name, command, timeout=timeout, retries=1)

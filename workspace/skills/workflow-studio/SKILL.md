@@ -15,7 +15,9 @@ Use for saved reports, including “make this my daily BGP check”, “save tha
 
 ### CML MCP with direct pyATS SSH
 
-When the user explicitly requests MCP-based CML inventory and direct SSH, use `draft-mcp` and the literal source `mcp`. Require an approved private management inventory. Never substitute direct CML console reads or fixtures. Include node readiness and BGP. Add the management check on request. These three reads independently feed the assessment. The final numeric threshold is reserved for synthetic utilization and is ignored here. Copy the Review value before saving. Never collect credentials in chat. Use one invocation per action.
+When the user explicitly requests MCP-based CML inventory and direct SSH, use `draft-mcp` and the literal source `mcp`. Require an approved private management inventory. Never substitute direct CML console reads or fixtures. Include node readiness and BGP. Add the management check on request. All reads independently feed one assessment. Copy the Review value before saving. Never collect credentials in chat. Use one invocation per action.
+
+Optional reads are `pyats-health-check.cpu`, `pyats-health-check.memory`, `pyats-health-check.version` and `pyats-topology.cdp`. State the threshold for five-minute CPU and processor pool memory, default 75 percent. Version diversity and CDP counts are informational. Use only checks the operator requests. Always collect the remaining output if the shell returns an in-progress session. Wait on that process until completion. Never launch the workflow again to recover missing output.
 
 ```sh
 python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-mcp managed-edge new native R1,R2 ready:cml-node-operations.booted mgmt:pyats-network.management peers:pyats-routing.bgp check:studio.assess:ready,mgmt,peers:75 brief:studio.report:check why:pyats-troubleshoot.explain:brief

@@ -20,6 +20,7 @@ MCP_TOOLS = {
     "cml-node-operations.booted": ["get_nodes_for_cml_lab"],
     "pyats-routing.bgp": ["pyats_list_devices", "pyats_run_show_command"],
     "pyats-network.management": ["pyats_list_devices", "pyats_run_show_command"],
+    **{key: ["pyats_list_devices", "pyats_run_show_command"] for key in graph.mcp_metrics.COMMANDS},
 }
 
 

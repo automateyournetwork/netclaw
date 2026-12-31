@@ -16,6 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "mcp-servers/protocol-mcp")]
 from workflow_studio import bgp, cml, graph, mcp_lab as lab, mcp_provider, studio, swamp_graph
+from workflow_studio import swamp_evidence
 from workflow_studio.bgp import Refused
 
 ROUTERS = ["R1", "R2"]
@@ -159,6 +160,27 @@ class InventoryTests(ManagementCase):
         self.inventory.write_text(json.dumps(self.config))
         with self.assertRaises(Refused):
             self.verify()
+
+    def test_inventory_refresh_between_runtime_check_and_testbed_is_refused(self):
+        # Published versions must retain their original serialized pin.
+        approved = json.dumps([self.config["management"], lab.PINS], sort_keys=True).encode()
+        self.assertEqual(self.spec["mcp"], hashlib.sha256(approved).hexdigest())
+        self.assertEqual(self.verify(), self.root)
+        self.config["management"]["R1"] = host(3)
+        self.inventory.write_text(json.dumps(self.config))
+        with self.assertRaisesRegex(Refused, "binding changed"):
+            mcp_provider.testbed(self.directory, self.spec, self.work)
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_inventory_refresh_during_collection_cannot_relabel_results(self):
+        async def refresh(*args):
+            self.config["management"]["R1"] = host(3)
+            self.inventory.write_text(json.dumps(self.config))
+            return {"R1": brief(3), "R2": brief(2)}
+
+        with patch.object(cml, "capacity", return_value=2), patch.object(lab, "collect", side_effect=refresh):
+            with self.assertRaisesRegex(Refused, "binding changed"):
+                lab.read(self.directory, self.spec, "pyats-network.management", [], {}, None)
 
     def test_ambiguous_or_unsafe_targets(self):
         bad = [dict(ip=ip) for ip in ["127.0.0.1", "0.0.0.0", "169.254.1.2", "192.0.2.10",
@@ -367,7 +389,7 @@ class ProviderTests(ManagementCase):
                                    pyats_run_show_command=AsyncMock(side_effect=["ok", TimeoutError()]))
         os.environ["STUDIO_COMMAND"] = bgp.COMMAND
         with self.assertRaises(Refused):
-            mcp_provider.serve_pyats(self.directory, self.spec, self.root, "show version")
+            mcp_provider.serve_pyats(self.directory, self.spec, self.root, "show running-config")
         with patch.dict(sys.modules, {"pyats_mcp_server": upstream, "mcp.server.mcpserver": self.sdk}), \
                 patch.object(sys, "path", sys.path.copy()), patch.object(Path, "cwd", return_value=self.work):
             mcp_provider.serve_pyats(self.directory, self.spec, self.root, bgp.COMMAND)
@@ -438,6 +460,53 @@ class WorkflowTests(ManagementCase):
         self.assertIn('"failed": 2', result)
         self.assertIn("why=succeeded", result)
         self.assert_private(result)
+
+    def test_full_mcp_graph_uses_live_metric_routes_and_exports_counters(self):
+        extra = ("cpu:pyats-health-check.cpu mem:pyats-health-check.memory "
+                 "neighbors:pyats-topology.cdp image:pyats-health-check.version")
+        steps = STEPS.replace("check:studio.assess:ready,ports,peers:75",
+                              extra + " check:studio.assess:ready,ports,peers,cpu,mem,neighbors,image:75")
+        draft = self.ask("draft-mcp routers new native R1,R2 " + steps)
+        self.assertIn("threshold > 75%", draft)
+        self.ask("save routers " + re.search(r"Review ([a-f0-9]{16})", draft)[1])
+        self.launch.assert_not_called()
+        commands = ["show processes cpu", "show processes memory", "show cdp neighbors", "show version"]
+        wires = [Wire(self.spec, cmd) for cmd in (None, lab.BRIEF, bgp.COMMAND, *commands)]
+        for i in (1, 2):
+            used = 750 if i == 1 else 751
+            wires[3].calls[i]["output"] = dict(five_min_cpu=76 if i == 1 else 40)
+            wires[4].calls[i]["output"] = dict(processor_pool=dict(total=1000, used=used, free=1000-used))
+            neighbor = dict(device_id="private-neighbor", local_interface="Ethernet0/0")
+            wires[5].calls[i]["output"] = dict(cdp=dict(total_entries=1, index={"1": neighbor}))
+            wires[6].calls[i]["output"] = dict(version=dict(version=f"17.12.{i}", chassis_sn="private-serial"))
+        self.launch.side_effect = wires
+        with patch.object(cml, "capacity", return_value=2) as gate, \
+                patch.object(graph, "fixture", side_effect=AssertionError("unexpected fixture")), \
+                patch.object(cml, "collect", side_effect=AssertionError("unexpected console")):
+            result = self.ask("run routers v1 native mcp")
+        self.assertEqual(gate.call_count, 7)
+        self.assertEqual(self.launch.await_count, 7)
+        self.assertIn("WARNING", result)
+        self.assertIn("why=succeeded", result)
+        for command, wire in zip(commands, wires[3:]):
+            self.assertIn(command, draft)
+            calls = [message["params"]["arguments"] for message in wire.writes[4:]]
+            self.assertEqual(calls, [dict(device_name=r, command=command, timeout=30, retries=1)
+                                     for r in ROUTERS])
+        row, = swamp_evidence.snapshot(self.home, "routers", 1)
+        self.assertEqual(row["alerts"], 2)
+        self.assertEqual(row["providers"], dict(nodeReads=1, inventories=6, showReads=12))
+        self.assertEqual([s["role"] for s in row["steps"]], [
+            "nodes", "management", "peers", "cpu", "memory", "cdp", "version", "assess", "report", "advice"])
+        metrics = {entry["metric"]: entry["value"] for entry in row["metrics"]}
+        expected = {"cpu.maximum": 76, "memory.maximum": 76, "cdp.entries": 2,
+                    "cdp.devices_without_neighbors": 0, "version.distinct_versions": 2}
+        for key, value in expected.items():
+            self.assertEqual(metrics[key], value)
+        for text in (result, json.dumps(row)):
+            self.assert_private(text)
+            self.assertNotIn("private-neighbor", text)
+            self.assertNotIn("private-serial", text)
 
     def test_invalid_genie_results_do_not_commit_or_fall_back(self):
         self.publish()

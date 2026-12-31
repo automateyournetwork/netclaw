@@ -1,6 +1,6 @@
 # Review verified Workflow Studio runs in Swamp
 
-Use `@calcuttin/netclaw-evidence` to inspect completed native and Swamp runs for one published Composer version. The optional operator export works with retained evidence, even when the CML lab is stopped. None of the three review methods connects to the network, dispatches operations or asks a model to interpret the results.
+Use `@calcuttin/netclaw-evidence` to inspect completed native and Swamp runs for one published Composer version. The optional operator export works with retained evidence, even when the CML lab is stopped. All four review methods run locally without network calls, workflow dispatch or model requests.
 
 ## Stage a private snapshot
 
@@ -43,8 +43,23 @@ Look for the following fields.
 | `guard` | The optional advice step succeeded, was skipped for lack of alerts, or was absent from the graph. Gaps alone do not trigger advice. |
 | `steps` | Ordered step roles and durations. A skipped step has no duration. Custom labels remain private. |
 | `hasBaseline` | A prior complete snapshot was selected. Without a baseline, live missing peers cannot be inferred from the first read. |
+| `observedDigest` | Digest of the normalized BGP observations, including peer states and prefix counts. A fixture or an empty observation set yields `null`. The export omits the underlying names and addresses. |
 | `workflowMs` | Wall time inside the workflow, including orchestration. Step times exclude part of that overhead. |
 | `usage` | Reconciled Codex calls, cached and uncached inputs, output and total. Reasoning is a subset of output. `turnMs` is the Codex turn duration when available, distinct from gateway duration and workflow time. |
+
+### Interpret the optional MCP metrics
+
+Each requested [metric operation](README.md#choose-router-checks-in-chat) adds a step role and one or more entries to `metrics`. An omitted metric carries no observation. Treat a missing entry or a `null` value as unavailable.
+
+| Step role | Metric key | Meaning |
+| --- | --- | --- |
+| `cpu` | `cpu.maximum` | Highest five-minute device CPU percentage across the selected routers |
+| `memory` | `memory.maximum` | Highest percentage of the processor pool in use, rounded up to a whole percent |
+| `version` | `version.distinct_versions` | Number of distinct IOS XE releases. The export omits individual version strings. |
+| `cdp` | `cdp.entries` | Directed CDP entries. A link counts twice when both routers report it. |
+| `cdp` | `cdp.devices_without_neighbors` | Routers reporting a valid CDP table with zero entries |
+
+Check `scenario` before interpreting CPU and memory. These keys also appear in synthetic fixtures. On `mcp`, the saved assessment compares each maximum with the shared threshold. Equality does not trigger an alert. CDP counts and version diversity are informational. When comparing two live runs, a change in any of these aggregates can change the normalized result digest even if both verdicts are healthy.
 
 ## Compare one pair
 
@@ -59,8 +74,26 @@ The comparison includes both summaries and checks definition and version, scenar
 
 Read the matching resource only after its method succeeds. A failed invocation can leave a previous result visible.
 
+## Benchmark a set of matched pairs
+
+Use `benchmark` when you have checked the trial ledger and know exactly which two indexes correspond to each planned pair. Include warmups and retries in the snapshot window if you need to identify them. For twenty pairs plus a baseline, a limit of 40 would omit at least one run. Stage a larger window, inspect `history` and select the indexes from that export.
+
+For example, suppose index 1 established a baseline. Indexes 2 and 3 ran native then Swamp. Indexes 4 and 5 ran Swamp then native. Review these two pairs together.
+
+```sh
+swamp behavior run review benchmark --input 'pairs:json=[[2,3],[4,5]]' &&
+  swamp data query 'behaviorName == "review" && name == "benchmark" && isLatest' --single --select content --json
+```
+
+- Select 1 to 50 pairs of distinct indexes, in strictly increasing chronological order. Either engine may run first. You can leave out a warmup or a failed attempt, but record every exclusion and its reason in the trial ledger. The behavior never infers pairs from adjacency.
+- The full selection must use one definition, version, scenario and provider call mix. Each pair must contain one run per engine with matching report and BGP digests, verdict, guard and step outcomes. The step check compares roles and states independently of read order or timing.
+- Both runs need reconciled usage and complete evidence. Live CML and MCP runs also need prior baselines and nonempty BGP observations. Different baseline IDs are normal for successive live reads. Equality of the current observations does not establish equality of the baseline contents.
+- A missing counter, unknown index or any other failed check rejects the **entire selection** before writing a new benchmark resource. An older resource may still be visible. Inspect individual runs with `result` or `compare` before submitting another selection.
+
+The `benchmark` resource echoes `pairs`, `pairCount`, `scenario`, `version`, `nativeFirst` and `swampFirst`. The `native` and `swamp` objects sum `calls`, `cached`, `uncached`, `output`, `total` and `workflowMs`. The `swampMinusNative` object gives signed differences of these totals. A negative value means the selected Swamp runs consumed fewer units. Cached input counts once, and reasoning is already part of output. Only the workflow timer is summed. No chat duration or price is estimated. Review execution order, cache conditions and the complete ledger before interpreting a difference.
+
 ## Retention and trust
 
 Keep the generated `extensions/behaviors/evidence.ts` and its repository private. **Never publish a staged evidence file.** The static snapshot omits workflow and device names, addresses, user-defined step labels, lab and run identifiers, CLI output, audit IDs, traces and credentials. Metrics and digests can still be sensitive. Verification occurs during export. Anyone able to modify the local repository could change what Swamp displays. For a new review, stage again from trusted source into a fresh directory.
 
-The repository's [behavior template](evidence.ts) contains no run data. To check the implementation, run `python3 -I tests/workflow-studio/test_swamp_evidence.py` from the NetClaw checkout. Add `--swamp` for a separate opt-in CLI check using four fixture runs and synthetic usage records. Keep these test counters out of any live benchmark.
+The repository's [behavior template](evidence.ts) contains no run data. To check the implementation, run `python3 -I tests/workflow-studio/test_swamp_evidence.py` from the NetClaw checkout. Add `--swamp` for a separate opt-in CLI check with eight fixture runs, synthetic usage records and isolated control snapshots. It exercises both engine orders, the 50-pair limit and all-or-nothing rejection of inconsistent selections. Keep these test counters out of any live benchmark.

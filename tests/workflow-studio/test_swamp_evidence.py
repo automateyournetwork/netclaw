@@ -1,5 +1,6 @@
 """Private fixture library only. Add --swamp to exercise the real Swamp CLI."""
 from contextlib import closing
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -78,6 +79,7 @@ class EvidenceTests(unittest.TestCase):
         for private in (rid, "secret-label", "private-case", "private-trace", "Check peer reachability"):
             self.assertNotIn(private, staged)
         self.assertEqual(row["guard"], "succeeded")
+        self.assertIsNone(row["observedDigest"])
         self.assertEqual(row["usage"], dict(calls=1, total=10, cached=3, uncached=5, output=2,
                                             reasoning=1, turnMs=1234))
         with self.assertRaises(Refused):
@@ -110,11 +112,25 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn("private-", json.dumps(row))
         self.assertNotIn("sensitive-name", json.dumps(row))
         self.assertEqual(row["providers"]["showReads"], 1)
+        self.assertEqual(row["observedDigest"], studio.digest(report["observed"]))
+        report["observed"]["private-host"] = "new-private-ip"
+        revised = evidence._project(report, spec, 1, None)
+        self.assertNotEqual(row["observedDigest"], revised["observedDigest"])
+        self.assertEqual(row["resultDigest"], revised["resultDigest"])
+        self.assertNotIn("new-private-ip", json.dumps(revised))
         self.assertTrue(row["hasBaseline"])
         self.assertIn(dict(metric="management.verified", value=5), row["metrics"])
         values["management"]["failed"] = "private-data"
         with self.assertRaises(Refused):
             evidence._project(report, spec, 1, None)
+
+    def test_invalid_observation_structure(self):
+        sample(self.home)
+        with closing(sqlite3.connect(self.home / "workflow-studio/library.sqlite")) as db:
+            raw = db.execute("SELECT report FROM runs").fetchone()[0]
+            spec = db.execute("SELECT spec FROM compositions WHERE version=1").fetchone()[0]
+        with self.assertRaisesRegex(Refused, "normalized observations"):
+            evidence._project(dict(json.loads(raw), observed=["private"]), json.loads(spec), 1, None)
 
     def test_changed_run_rejected(self):
         sample(self.home)
@@ -171,7 +187,10 @@ def live():
             return proc.stdout
 
         def lookup(method, **params):
-            args = [arg for k, v in params.items() for arg in ("--input", f"{k}={v}")]
+            args = []
+            for k, v in params.items():
+                spec = f"{k}:json={json.dumps(v)}" if isinstance(v, list) else f"{k}={v}"
+                args.extend(["--input", spec])
             cli("behavior", "run", "review", method, *args)
             raw = cli("data", "query", f'behaviorName == "review" && name == "{method}" && isLatest',
                       "--single", "--select", "content")
@@ -185,10 +204,15 @@ def live():
             sample(home, "swamp", cached=5)
             sample(home, scenario="down")
             sample(home)
+            sample(home, "swamp", cached=7)
+            sample(home, cached=2)
+            sample(home, scenario="down", cached=1)
+            sample(home, "swamp", scenario="down", cached=2)
             evidence.stage(repo, home, "private-case", 1)
+            rows = evidence.snapshot(home, "private-case", 1)
         cli("behavior", "create", "@calcuttin/netclaw-evidence", "review")
         check = unittest.TestCase()
-        check.assertEqual(lookup("history")["total"], 4)
+        check.assertEqual(lookup("history")["total"], 8)
         check.assertEqual(lookup("result", index=3)["guard"], "succeeded")
         same = lookup("compare", left=2, right=1)
         check.assertTrue(same["sameVersion"] and same["sameScenario"] and same["sameResult"])
@@ -197,8 +221,71 @@ def live():
         check.assertIsNone(lookup("compare", left=2, right=3)["swampMinusNative"])
         check.assertIsNone(lookup("compare", left=2, right=4)["swampMinusNative"]["usage"])
         cli("behavior", "run", "review", "compare", "--input", "left=1", "--input", "right=3", ok=False)
-        cli("behavior", "run", "review", "result", "--input", "index=5", ok=False)
-        print("Swamp evidence contracts passed on four fixture runs with synthetic counters.")
+        cli("behavior", "run", "review", "result", "--input", "index=9", ok=False)
+
+        def refuse(pairs):
+            cli("behavior", "run", "review", "benchmark", "--input",
+                "pairs:json=" + json.dumps(pairs), ok=False)
+
+        pairs = [[1, 2], [5, 6]]
+        batch = lookup("benchmark", pairs=pairs)
+        check.assertEqual(batch["pairs"], pairs)
+        check.assertEqual((batch["pairCount"], batch["nativeFirst"], batch["swampFirst"]), (2, 1, 1))
+        check.assertEqual((batch["version"], batch["scenario"]), (1, "healthy"))
+        native_ms = round(rows[0]["workflowMs"] + rows[5]["workflowMs"], 3)
+        swamp_ms = round(rows[1]["workflowMs"] + rows[4]["workflowMs"], 3)
+        check.assertEqual(batch["native"], dict(calls=2, cached=5, uncached=11, output=4,
+                                                total=20, workflowMs=native_ms))
+        check.assertEqual(batch["swamp"], dict(calls=2, cached=12, uncached=4, output=4,
+                                               total=20, workflowMs=swamp_ms))
+        check.assertEqual(batch["swampMinusNative"], dict(calls=0, cached=7, uncached=-7,
+                                                         output=0, total=0,
+                                                         workflowMs=round(swamp_ms-native_ms, 3)))
+        check.assertEqual(lookup("benchmark", pairs=[[7, 8]])["scenario"], "down")
+        for invalid in ([], [[1]], [[1, 2, 3]], [[1, 1]], [[2, 1]], [[1, 6]], [[1, 9]],
+                        [[1, 2], [2, 6]], [[5, 6], [1, 2]], [[1, 2], [7, 8]], [[2, 4]],
+                        [[1, 2], [5, 7]], [[1, 2]] * 51):
+            refuse(invalid)
+
+        # Detached synthetic inputs exercise faults that would require falsifying an
+        # audited report or breaking a real lab. Keep them in a separate repository.
+        repo = home / "faults"
+        repo.mkdir(mode=0o700)
+        cli("repo", "init", ".", "--tool", "none")
+        controls = []
+        for number in range(1, 101):
+            row = deepcopy(rows[(number - 1) % 2])
+            row.update(index=number, scenario="mcp", hasBaseline=True, observedDigest="0"*64,
+                       providers=dict(nodeReads=1, inventories=1, showReads=6))
+            controls.append(row)
+        with patch.object(evidence, "snapshot", return_value=controls):
+            evidence.stage(repo, home, "private-case", 1)
+        cli("behavior", "create", "@calcuttin/netclaw-evidence", "review")
+        full = lookup("benchmark", pairs=[[i, i+1] for i in range(1, 100, 2)])
+        check.assertEqual(full["pairCount"], 50)
+        check.assertEqual(full["native"]["calls"], 50)
+
+        repo = home / "rejections"
+        repo.mkdir(mode=0o700)
+        cli("repo", "init", ".", "--tool", "none")
+        controls[3]["observedDigest"] = "1"*64
+        controls[5]["resultDigest"] = "2"*64
+        controls[7]["guard"] = "succeeded"
+        controls[9]["steps"][-1]["state"] = "succeeded"
+        controls[11]["providers"]["showReads"] = 5
+        controls[13]["definition"] = "3"*64
+        controls[15]["hasBaseline"] = False
+        controls[17]["gaps"] = 1
+        controls[19]["observedDigest"] = None
+        controls[21]["usage"]["total"] += 1
+        controls[23]["usage"] = None
+        with patch.object(evidence, "snapshot", return_value=controls):
+            evidence.stage(repo, home, "private-case", 1)
+        cli("behavior", "create", "@calcuttin/netclaw-evidence", "review")
+        check.assertEqual(lookup("benchmark", pairs=[[1, 2]])["pairCount"], 1)
+        for i in range(3, 24, 2):
+            refuse([[1, 2], [i, i+1]])
+        print("Swamp evidence contracts passed on eight fixture runs and detached synthetic controls.")
 
 
 if __name__ == "__main__":

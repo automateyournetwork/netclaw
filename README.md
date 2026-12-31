@@ -2287,8 +2287,12 @@ or the local `@calcuttin/netclaw` Swamp extension. Start with synthetic evidence
 explicitly select approved read-only CML node and BGP checks.
 
 For [direct SSH with CML MCP and pyATS MCP](docs/WORKFLOW-MCP.md), select
-the MCP source explicitly. The local Swamp package includes [skill discovery](extensions/swamp/netclaw/CATALOG.md),
-step execution and [review of verified history and usage](extensions/swamp/netclaw/EVIDENCE.md).
+the MCP source explicitly. Add management status, CPU, memory, IOS release
+diversity or CDP counts to the readiness and BGP checks. The optional Swamp
+package includes [skill discovery and planning](extensions/swamp/netclaw/CATALOG.md),
+step execution and [paired token and runtime comparisons](extensions/swamp/netclaw/EVIDENCE.md).
+See the [six-router lab results](specs/319-workflow-mcp/verification.md) for
+measured coverage, retries and limits.
 
 ### Daily BGP Health
 

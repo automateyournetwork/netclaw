@@ -36,6 +36,8 @@ const step = z.object({
     "management",
     "cpu",
     "memory",
+    "cdp",
+    "version",
     "assess",
     "report",
     "advice",
@@ -56,18 +58,22 @@ const observation = z.object({
     "management.unknown",
     "cpu.maximum",
     "memory.maximum",
+    "cdp.entries",
+    "cdp.devices_without_neighbors",
+    "version.distinct_versions",
   ]),
   value: count.nullable(),
 }).strict();
 const detail = summary.extend({
   definition: digest,
   resultDigest: digest,
+  observedDigest: digest.nullable(),
   providers: z.object({
     nodeReads: count,
     inventories: count,
     showReads: count,
   }).strict(),
-  metrics: z.array(observation).max(11),
+  metrics: z.array(observation).max(14),
   steps: z.array(step).min(1).max(16),
 });
 const history = z.object({
@@ -94,6 +100,35 @@ const comparison = z.object({
       turnMs: z.number().nullable(),
     }).strict().nullable(),
   }).strict().nullable(),
+}).strict();
+
+const selection = z.array(z.array(index).length(2)).min(1).max(50);
+const batchArgs = z.object({ pairs: selection }).strict();
+const totals = z.object({
+  calls: count,
+  cached: count,
+  uncached: count,
+  output: count,
+  total: count,
+  workflowMs: ms,
+}).strict();
+const benchmark = z.object({
+  pairs: selection,
+  pairCount: count,
+  scenario: summary.shape.scenario,
+  version: count,
+  nativeFirst: count,
+  swampFirst: count,
+  native: totals,
+  swamp: totals,
+  swampMinusNative: z.object({
+    calls: z.number().int(),
+    cached: z.number().int(),
+    uncached: z.number().int(),
+    output: z.number().int(),
+    total: z.number().int(),
+    workflowMs: z.number(),
+  }).strict(),
 }).strict();
 
 function runs() {
@@ -152,6 +187,109 @@ function compare(a: Row, b: Row) {
   });
 }
 
+function addRun(acc: z.infer<typeof totals>, row: Row) {
+  const usage = row.usage;
+  if (
+    !usage || !usage.calls || usage.reasoning > usage.output ||
+    usage.cached + usage.uncached + usage.output !== usage.total
+  ) {
+    throw new Error("Missing or inconsistent usage at index " + row.index);
+  }
+  acc.calls += usage.calls;
+  acc.cached += usage.cached;
+  acc.uncached += usage.uncached;
+  acc.output += usage.output;
+  acc.total += usage.total;
+  // Workflow durations in the run ledger have microsecond precision.
+  const micros = Math.round(acc.workflowMs * 1000) +
+    Math.round(row.workflowMs * 1000);
+  if (!Number.isSafeInteger(micros)) throw new Error("Timing overflow");
+  acc.workflowMs = micros / 1000;
+}
+
+function aggregate(rows: Row[], pairs: number[][]) {
+  const first = lookup(rows, pairs[0][0]);
+  const empty = {
+    calls: 0,
+    cached: 0,
+    uncached: 0,
+    output: 0,
+    total: 0,
+    workflowMs: 0,
+  };
+  const native = { ...empty };
+  const swamp = { ...empty };
+  let nativeFirst = 0;
+  let last = 0;
+  for (const [left, right] of pairs) {
+    if (left <= last || right <= left) {
+      throw new Error("Use unique snapshot indices in chronological order");
+    }
+    last = right;
+    const a = lookup(rows, left);
+    const b = lookup(rows, right);
+    if (a.engine === b.engine) throw new Error("Select one run per engine");
+    for (const row of [a, b]) {
+      if (
+        row.version !== first.version || row.definition !== first.definition ||
+        row.scenario !== first.scenario
+      ) {
+        throw new Error("Mixed versions or scenarios at index " + row.index);
+      }
+      if (row.gaps || row.status === "INCOMPLETE") {
+        throw new Error("Incomplete report at index " + row.index);
+      }
+      if (
+        (row.scenario === "cml" || row.scenario === "mcp") &&
+        (!row.hasBaseline || !row.observedDigest)
+      ) {
+        throw new Error("Missing live baseline or BGP at index " + row.index);
+      }
+      const counts = Object.values(row.providers);
+      if (
+        JSON.stringify(row.providers) !== JSON.stringify(first.providers) ||
+        (row.scenario === "mcp" ? counts.includes(0) : counts.some(Boolean))
+      ) {
+        throw new Error("Inconsistent provider calls at index " + row.index);
+      }
+    }
+    // Compare by role. Independent reads may finish in a different order.
+    const outcomes = (row: Row) =>
+      row.steps.map((s) => s.role + ":" + s.state).sort().join(",");
+    if (
+      a.resultDigest !== b.resultDigest ||
+      a.observedDigest !== b.observedDigest ||
+      a.guard !== b.guard || a.status !== b.status || a.alerts !== b.alerts ||
+      outcomes(a) !== outcomes(b)
+    ) {
+      throw new Error(
+        "Mismatched results or steps at indices " + left + ", " + right,
+      );
+    }
+    if (a.engine === "native") nativeFirst++;
+    addRun(native, a.engine === "native" ? a : b);
+    addRun(swamp, a.engine === "swamp" ? a : b);
+  }
+  return benchmark.parse({
+    pairs,
+    pairCount: pairs.length,
+    scenario: first.scenario,
+    version: first.version,
+    nativeFirst,
+    swampFirst: pairs.length - nativeFirst,
+    native,
+    swamp,
+    swampMinusNative: {
+      calls: swamp.calls - native.calls,
+      cached: swamp.cached - native.cached,
+      uncached: swamp.uncached - native.uncached,
+      output: swamp.output - native.output,
+      total: swamp.total - native.total,
+      workflowMs: Number((swamp.workflowMs - native.workflowMs).toFixed(3)),
+    },
+  });
+}
+
 async function save(
   context: Record<string, unknown>,
   method: string,
@@ -173,7 +311,7 @@ const retention = { lifetime: "infinite" as const, garbageCollection: 1 };
 
 export const behavior = {
   type: "@calcuttin/netclaw-evidence",
-  version: "2026.12.31.1",
+  version: "2026.12.31.3",
   globalArguments: z.object({}),
   resources: {
     history: {
@@ -189,6 +327,11 @@ export const behavior = {
     compare: {
       description: "One pair of runs with conditional descriptive deltas",
       schema: comparison,
+      ...retention,
+    },
+    benchmark: {
+      description: "Matched totals for explicitly selected pairs",
+      schema: benchmark,
       ...retention,
     },
   },
@@ -226,6 +369,14 @@ export const behavior = {
         const all = runs();
         const result = compare(lookup(all, left), lookup(all, right));
         return save(context, "compare", result);
+      },
+    },
+    benchmark: {
+      description: "Aggregate 1 to 50 chronological native and Swamp pairs",
+      arguments: batchArgs,
+      execute(args: unknown, context: Record<string, unknown>) {
+        const { pairs } = batchArgs.parse(args);
+        return save(context, "benchmark", aggregate(runs(), pairs));
       },
     },
   },

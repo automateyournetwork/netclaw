@@ -32,6 +32,8 @@ METRICS = {
     "management": ("verified", "failed", "unknown"),
     "cpu": ("maximum",),
     "memory": ("maximum",),
+    "cdp": ("entries", "devices_without_neighbors"),
+    "version": ("distinct_versions",),
 }
 
 
@@ -102,7 +104,10 @@ def _project(report, spec, index, counts):
                 val = values[field]
                 metrics.append(dict(metric=kind + "." + field, value=None if val is None else _number(val)))
     # No caller-defined labels, timestamps, identifiers, provider logs, commands or free text.
+    observed = report["observed"]
+    require(isinstance(observed, dict), "Invalid normalized observations.")
     return dict(index=index, version=spec["version"], definition=studio.digest(spec),
+                observedDigest=studio.digest(observed) if observed else None,
                 resultDigest=studio.digest(result), engine=report["engine"], scenario=report["scenario"],
                 status=status, hasBaseline=report["baseline"] is not None, guard=guard,
                 alerts=len(result["alerts"]), gaps=len(result["gaps"]), steps=steps, metrics=metrics,

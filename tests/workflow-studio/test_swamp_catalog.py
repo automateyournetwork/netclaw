@@ -33,7 +33,8 @@ class CatalogTests(unittest.TestCase):
     def test_only_reviewed_tools(self):
         routes = {op["operation"]: op for row in swamp_catalog.snapshot()
                   for op in row["operations"] if op["source"] == "mcp"}
-        for name in ("pyats-routing.bgp", "pyats-network.management"):
+        for name in ("pyats-routing.bgp", "pyats-network.management", "pyats-health-check.cpu",
+                     "pyats-health-check.memory", "pyats-health-check.version", "pyats-topology.cdp"):
             self.assertEqual(routes[name]["tools"], ["pyats_list_devices", "pyats_run_show_command"])
             self.assertEqual(routes[name]["provider"], "pyats-mcp")
         nodes = routes["cml-node-operations.booted"]
@@ -129,7 +130,8 @@ def live():
         check.assertEqual(lookup("search", page=2)["skills"], rows[10:20])
         expected_show = {row["id"] for row in rows if any(
             "pyats_run_show_command" in op["tools"] for op in row["operations"])}
-        check.assertTrue({"pyats-network", "pyats-routing"} <= expected_show)
+        check.assertTrue({"pyats-network", "pyats-routing", "pyats-health-check", "pyats-topology"}
+                         <= expected_show)
         matches = lookup("search", term="pyats_run_show_command", source="mcp")["skills"]
         check.assertTrue(expected_show <= {row["id"] for row in matches})
         check.assertEqual(lookup("search", term="no-such-catalog-item")["skills"], [])
@@ -158,6 +160,68 @@ def live():
             check.assertFalse(entry["compatible"])
             check.assertEqual(entry["unboundSkills"], ["slack-report-delivery"])
             check.assertTrue(entry["missingReads"])
+
+        def compiled(source, reads, *, advice=False, threshold=None):
+            ops = reads + ([graph.ADVICE] if advice else [])
+            options = {} if threshold is None else {"threshold": threshold}
+            draft = lookup("plan", source=source, operations=ops, **options)
+            check.assertEqual(draft["source"], source)
+            check.assertEqual(draft["digest"], overview["digest"])
+            check.assertTrue(draft["compatible"])
+            check.assertEqual(draft["blockers"], [])
+            result = graph.compile_plan(draft["tokens"], live=source != "fixture", mcp=source == "mcp")
+            check.assertEqual(result["blockers"], [])
+            steps = result["steps"]
+            expected = reads + [graph.ASSESS, graph.REPORT] + ([graph.ADVICE] if advice else [])
+            check.assertEqual([step["op"] for step in steps], expected)
+            join = steps[len(reads)]
+            check.assertEqual(join["after"], [step["id"] for step in steps[:len(reads)]])
+            check.assertEqual(join["threshold"], 75 if threshold is None else threshold)
+            if advice:
+                check.assertEqual(steps[-1]["when"], "exception")
+            return draft
+
+        nodes, peers = "cml-node-operations.booted", "pyats-routing.bgp"
+        cpu, ram = "pyats-health-check.cpu", "pyats-health-check.memory"
+        check.assertEqual(compiled("fixture", [ram, peers], threshold=0)["threshold"], 0)
+        check.assertEqual(compiled("fixture", [cpu], advice=True)["threshold"], 75)
+        check.assertIsNone(compiled("cml", [peers, nodes])["threshold"])
+        full = [nodes, "pyats-network.management", peers, cpu, ram,
+                "pyats-health-check.version", "pyats-topology.cdp"]
+        check.assertEqual(compiled("mcp", full, advice=True, threshold=100)["threshold"], 100)
+
+        for source, ops, options in (
+            ("mcp", full + ["slack-report-delivery"], {}),
+            ("mcp", [nodes, peers, "pyats-health-check"], {}),
+            ("cml", [nodes, peers, cpu], {}),
+            ("mcp", [peers], {}),
+            ("fixture", [graph.ADVICE], {}),
+            ("fixture", [cpu, cpu], {}),
+            ("fixture", [graph.ADVICE, cpu], {}),
+            ("fixture", [peers, "pyats-routing.unknown"], {}),
+            ("fixture", ["unknown-private-selection", peers], {}),
+            ("mcp", [nodes, peers], {"threshold": 75}),
+        ):
+            draft = lookup("plan", source=source, operations=ops, **options)
+            check.assertFalse(draft["compatible"])
+            check.assertTrue(draft["blockers"])
+            check.assertEqual(draft["tokens"], [])
+            check.assertNotIn("unknown-private-selection", json.dumps(draft))
+            with check.assertRaises(graph.Refused):
+                graph.compile_plan(draft["tokens"], live=source != "fixture", mcp=source == "mcp")
+
+        for source, ops, extra in (
+            ("fixture", [], []),
+            ("mcp", [nodes] * 15, []),
+            ("other", [peers], []),
+            ("fixture", [cpu + ":extra"], []),
+            ("fixture", [cpu], ["--input", "threshold=-1"]),
+            ("fixture", [cpu], ["--input", "threshold=101"]),
+            ("fixture", [cpu], ["--input", "threshold=1.5"]),
+        ):
+            cli("behavior", "run", "index", "plan", "--input", "source=" + source, "--input",
+                "operations:json=" + json.dumps(ops), *extra, success=False)
+
         for method, arg in (("describe", "skill=no-such-catalog-item"), ("search", "page=0"),
                             ("search", "source=unsupported"), ("compare", 'skills:json=[]'),
                             ("compare", 'skills:json=["pyats-routing","pyats-routing"]'),

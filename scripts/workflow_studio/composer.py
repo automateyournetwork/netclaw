@@ -58,12 +58,17 @@ def preview(spec, draft):
         source += " · CML MCP + pyATS MCP / SSH"
         if any(step["op"] == "pyats-network.management" for step in spec["graph"]["steps"]):
             source += " · show ip interface brief"
+        for node in spec["graph"]["steps"]:
+            if node["op"] in graph.mcp_metrics.COMMANDS:
+                source += " · " + graph.mcp_metrics.COMMANDS[node["op"]]
     result = [f'{label} {spec["name"]} v{spec["version"]} · {spec["engine"]} · {source}',
               "Private report · deterministic · no delivery, changes or timer",
               " ".join(spec["tokens"]), "Graph " + studio.digest(spec["graph"])]
     for node in spec["graph"]["steps"]:
         where = " after " + ", ".join(node["after"]) if node["after"] else ""
-        if "threshold" in node and "scope" not in spec:
+        if "threshold" in node and ("scope" not in spec or any(
+                s["op"] in ("pyats-health-check.cpu", "pyats-health-check.memory")
+                for s in spec["graph"]["steps"])):
             where += f' · threshold > {node["threshold"]}%'
         if node.get("when"):
             where += " · exceptions only"

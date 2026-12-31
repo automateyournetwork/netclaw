@@ -47,6 +47,14 @@ def send_step(conn, dispatcher, rid):
     conn.sendall((json.dumps(dict(item, exception=result)) + "\n").encode())
 
 
+def run_budget(dispatcher):
+    """Allow for serial provider batches, each bounded separately in mcp_lab."""
+    if dispatcher.scenario != "mcp":
+        return 90
+    reads = sum(node["op"] in graph.MCP_LIVE for node in dispatcher.nodes.values())
+    return 45 + 80 * reads
+
+
 def serve(command, repo, env, dispatcher, rid):
     folder = Path("/tmp") / ("nc-" + rid)
     folder.mkdir(mode=0o700)
@@ -56,7 +64,7 @@ def serve(command, repo, env, dispatcher, rid):
             listener.bind(str(endpoint))
             listener.listen(4)
             listener.settimeout(0.1)
-            deadline = time.monotonic() + (180 if dispatcher.scenario == "mcp" else 90)
+            deadline = time.monotonic() + run_budget(dispatcher)
             with subprocess.Popen(command, cwd=repo, env=env, stdin=subprocess.DEVNULL,
                                   stdout=log, stderr=subprocess.DEVNULL) as worker:
                 try:
@@ -68,6 +76,7 @@ def serve(command, repo, env, dispatcher, rid):
                             continue
                         with conn:
                             send_step(conn, dispatcher, rid)
+                        require(time.monotonic() < deadline, "Swamp run timed out.")
                     if worker.returncode:
                         raise Refused("Swamp graph failed. Inspect the private run history.")
                 finally:

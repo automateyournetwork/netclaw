@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import time
 
-from . import bgp, cml
+from . import bgp, cml, mcp_metrics
 from .bgp import Refused
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +17,7 @@ SCENARIOS = ("healthy", "down", "busy", "missing", "gap")
 READS = {"pyats-routing.bgp": "peers", "pyats-health-check.cpu": "cpu",
          "pyats-health-check.memory": "memory"}
 LIVE = {"pyats-routing.bgp": "peers", "cml-node-operations.booted": "nodes"}
-MCP_LIVE = {**LIVE, "pyats-network.management": "management"}
+MCP_LIVE = {**LIVE, "pyats-network.management": "management", **mcp_metrics.KINDS}
 ASSESS = "studio.assess"
 REPORT = "studio.report"
 ADVICE = "pyats-troubleshoot.explain"
@@ -65,7 +65,7 @@ def compile_plan(tokens, *, live=False, mcp=False):
         if op == ASSESS and len(parts) == 3 and parts[2].count("=") == 1:
             parts[2:] = parts[2].split("=")
         if mcp and op == ASSESS and len(parts) == 3:
-            # The live SSH profile has no utilization threshold.
+            # Default on live profiles. Only CPU and memory consume it.
             parts.append("75")
         after = parts[2].split(",") if len(parts) >= 3 else []
         require(len(after) == len(set(after)) and all(x in kinds for x in after),
@@ -153,7 +153,7 @@ def evaluate(node, inputs, scenario):
                     gaps.append(key)
                 if item["failed"]:
                     alerts.append(key)
-            elif key == "nodes":
+            elif key in ("nodes", "version", "cdp"):
                 continue
             elif item["maximum"] is None:
                 gaps.append(key)
@@ -197,7 +197,8 @@ class Dispatch:
         self.claimed.add(label)
         self.emit(label, "started")
         start = time.monotonic()
-        if self.live_reader and node["op"] in MCP_LIVE:
+        if self.scenario in ("mcp", "cml") and node["op"] in MCP_LIVE:
+            require(callable(self.live_reader), "Live provider required. No fixture fallback.")
             result = self.live_reader(node["op"])
         else:
             result = evaluate(node, [self.outputs[x] for x in node["after"]], self.scenario)

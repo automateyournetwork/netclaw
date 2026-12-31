@@ -29,6 +29,21 @@ There is one logical job per row. The three reads are independent inputs to the 
 
 A failed connection, unparsed CLI, refused tool, missing provider or changed binding stops the run. Use the audit trail to identify attempted steps. A failed read is not a clean bill of health. No fallback engine, fixture or console command is substituted. Deployment is restricted to one trusted local operator.
 
+## Add read-only checks
+
+Keep the required CML readiness and BGP steps. Add any of these steps before the assessment and include their IDs in its dependency list. Each extra read makes one inventory call followed by one structured pyATS show call per alias.
+
+| Example step | Approved command | Assessment input |
+| --- | --- | --- |
+| `cpu:pyats-health-check.cpu` | `show processes cpu` | Highest five-minute CPU percentage |
+| `mem:pyats-health-check.memory` | `show processes memory` | Highest processor pool usage, rounded up to the next whole percent |
+| `release:pyats-health-check.version` | `show version` | Distinct IOS release count |
+| `links:pyats-topology.cdp` | `show cdp neighbors` | Directed neighbor entries and devices reporting no neighbors |
+
+Use `check:studio.assess:ready,mgmt,peers,cpu,mem,release,links:75` when including all seven reads. Only CPU and memory use the threshold. They alert strictly above it. CDP and release diversity are informational. An entry at both ends of one link counts twice. A release count of one says nothing about whether that release is approved.
+
+Allow enough time for serial collection. Each provider exchange has a 75-second budget. Swamp checks an overall budget of 45 seconds plus 80 seconds per live read at dispatch boundaries. A chat client can time out first. Wait for the existing process and verify its receipt before considering another run.
+
 ## Install the optional MCP profile
 
 Start with the matching NetClaw checkout, its workflow-studio skill, a working Linux OpenClaw installation, Git, uv, OpenSSH and a configured GAIT workspace. Use a dedicated private path without spaces. From the checkout on Linux run:
@@ -95,9 +110,9 @@ Substitute the current 16-character review code. Direct CLI calls create workflo
 
 ### Swamp integration
 
-- [Discovery](../extensions/swamp/netclaw/CATALOG.md) provides coverage, search, description and comparison of selected skills across sources.
+- [Discovery and planning](../extensions/swamp/netclaw/CATALOG.md) provides coverage, search, description and comparison of selected skills across sources. The `plan` method turns an explicit operation list into a proposed step list or reports blockers.
 - [Execution](../extensions/swamp/netclaw/README.md) dispatches one admitted operation per job and checks Swamp history. Studio retains authority over the version, provider, operation arguments, step order and evidence.
-- [Evidence](../extensions/swamp/netclaw/EVIDENCE.md) shows history, results and paired usage from a private verified snapshot even when the lab is off.
+- [Evidence](../extensions/swamp/netclaw/EVIDENCE.md) shows history, results and paired usage from a private verified snapshot even when the lab is off. For a larger comparison, select chronological pairs explicitly with `benchmark`. Use snapshot-local indices and keep a separate log of exclusions and retries.
 
 The local extension trusts the operating system account, checkout, CLI and dependency environments. Running code under that same identity is not a security boundary. Keep the account private. Never distribute a staged evidence repository. Neither a catalog entry nor a Swamp approval grants permission to configure a device or deliver a message.
 

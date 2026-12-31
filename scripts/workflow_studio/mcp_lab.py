@@ -9,7 +9,7 @@ import re
 import tempfile
 import time
 
-from . import bgp, cml
+from . import bgp, cml, mcp_metrics
 from .graph import require
 
 SERVER = Path(__file__).with_name("mcp_provider.py")
@@ -44,12 +44,22 @@ def management(directory, routers):
     return bound
 
 
+def _management_pin(devices):
+    return hashlib.sha256(json.dumps([devices, PINS], sort_keys=True).encode()).hexdigest()
+
+
+def reviewed_management(directory, spec):
+    """Check the exact mapping the caller will use, even after an inventory refresh."""
+    devices = management(directory, spec["routers"])
+    require(_management_pin(devices) == spec.get("mcp"), "MCP binding changed. Review a new version.")
+    return devices
+
+
 def scope(directory, routers):
     try:
         binding = cml.scope(directory, routers, mcp=True)
         devices = management(directory, routers)
-        pin = hashlib.sha256(json.dumps([devices, PINS], sort_keys=True).encode()).hexdigest()
-        return dict(routers=routers, binding=binding, mcp=pin)
+        return dict(routers=routers, binding=binding, mcp=_management_pin(devices))
     except bgp.READ_ERRORS:
         raise bgp.Refused("Review the private management inventory and SSH host keys.") from None
 
@@ -176,15 +186,17 @@ async def collect(directory, spec, command, providers):
 
 def read(directory, spec, op, providers, evidence, baseline):
     commands = {"cml-node-operations.booted": None, "pyats-network.management": BRIEF,
-                "pyats-routing.bgp": bgp.COMMAND}
+                "pyats-routing.bgp": bgp.COMMAND, **mcp_metrics.COMMANDS}
     try:
-        count = cml.capacity(spec, directory)
         command = commands[op]
+        count = cml.capacity(spec, directory)
         data = asyncio.run(collect(directory, spec, command, providers))
+        if op in mcp_metrics.COMMANDS:
+            return mcp_metrics.summarize(op, data)
         if not command:
             return dict(kind="nodes", booted=count)
         if command == BRIEF:
-            addresses = management(directory, spec["routers"])
+            addresses = reviewed_management(directory, spec)
             good = 0
             for name, output in data.items():
                 target = addresses[name]

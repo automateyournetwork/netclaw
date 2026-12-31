@@ -67,12 +67,36 @@ const comparison = selection.extend({
   scope: z.string(),
   sources: z.array(availability),
 });
+const threshold = z.number().int().min(0).max(100);
+const selector = z.string().regex(
+  /^[a-z0-9][a-z0-9-]{0,95}(?:\.[a-z0-9][a-z0-9-]{0,95})?$/,
+);
+const request = z.object({
+  source,
+  operations: z.array(selector).min(1).max(14),
+  threshold: threshold.optional(),
+}).strict();
+const proposal = z.object({
+  digest,
+  source,
+  scope: z.string(),
+  compatible: z.boolean(),
+  threshold: threshold.nullable(),
+  blockers: z.array(z.string()),
+  tokens: z.array(z.string()).max(16),
+}).strict();
 
 function inventory() {
   if (!embedded.startsWith("{")) {
     throw new Error("Stage the catalog behavior using swamp_catalog.py");
   }
   return snapshot.parse(JSON.parse(embedded));
+}
+
+function requiredReads(profile: z.infer<typeof source>, kinds: Set<string>) {
+  return profile === "fixture"
+    ? (kinds.size ? [] : ["any fixture read"])
+    : ["nodes", "peers"].filter((kind) => !kinds.has(kind));
 }
 
 function compare(skills: string[]) {
@@ -94,9 +118,7 @@ function compare(skills: string[]) {
     });
     const kinds = new Set(operations.map((op) => op.output));
     kinds.delete("advice");
-    const missingReads = source === "fixture"
-      ? (kinds.size ? [] : ["any fixture read"])
-      : ["nodes", "peers"].filter((kind) => !kinds.has(kind));
+    const missingReads = requiredReads(source, kinds);
     return {
       source,
       compatible: !unboundSkills.length && !missingReads.length,
@@ -110,6 +132,73 @@ function compare(skills: string[]) {
     scope: "Binding coverage only. Studio validates the graph and access.",
     skills,
     sources,
+  });
+}
+
+function plan(input: z.infer<typeof request>) {
+  const data = inventory();
+  const blockers: string[] = [];
+  const reads = new Map<string, string>();
+  let advice = false;
+  for (const [i, id] of input.operations.entries()) {
+    const row = data.skills.find((s) => s.id === id.split(".")[0]);
+    const position = "Selection " + (i + 1) + " ";
+    if (!row) {
+      blockers.push(position + "is outside this catalog.");
+      continue;
+    }
+    if (row.id === id) {
+      blockers.push(
+        row.id + " - " + (row.blocker || "Select an exact operation."),
+      );
+      continue;
+    }
+    const op = row.operations.find((op) =>
+      op.source === input.source && op.operation === id
+    );
+    if (!op) {
+      blockers.push(position + "has no reviewed binding on this source.");
+      continue;
+    }
+    if (op.operation === "pyats-troubleshoot.explain") {
+      if (i !== input.operations.length - 1) {
+        blockers.push("Select advice only once, as the final operation.");
+      }
+      advice = true;
+      continue;
+    }
+    if (reads.has(op.output)) {
+      blockers.push(position + "duplicates a read kind.");
+      continue;
+    }
+    reads.set(op.output, op.operation);
+  }
+  for (const kind of requiredReads(input.source, new Set(reads.keys()))) {
+    blockers.push("Missing required read - " + kind + ".");
+  }
+  const utilization = reads.has("cpu") || reads.has("memory");
+  if (input.threshold !== undefined && !utilization) {
+    blockers.push("A threshold requires a CPU or memory read.");
+  }
+  // Studio's shared assessment syntax has a threshold slot even for BGP alone.
+  const percent = input.threshold ?? 75;
+  const tokens: string[] = [];
+  if (!blockers.length) {
+    for (const [kind, op] of reads) tokens.push(kind + ":" + op);
+    const dependencies = [...reads.keys()].join(",");
+    tokens.push("assess:studio.assess:" + dependencies + ":" + percent);
+    tokens.push("report:studio.report:assess");
+    if (advice) tokens.push("advice:pyats-troubleshoot.explain:report");
+  }
+  return proposal.parse({
+    digest: data.digest,
+    source: input.source,
+    scope:
+      "Offline draft only. Studio must review scope and authorize each run.",
+    compatible: blockers.length === 0,
+    threshold: utilization ? percent : null,
+    blockers,
+    tokens,
   });
 }
 
@@ -193,7 +282,7 @@ async function save(
 
 export const behavior = {
   type: "@calcuttin/netclaw-catalog",
-  version: "2026.12.31.1",
+  version: "2026.12.31.2",
   globalArguments: z.object({}),
   resources: {
     catalog: {
@@ -205,6 +294,12 @@ export const behavior = {
     comparison: {
       description: "Binding coverage for the selected skills by source",
       schema: comparison,
+      lifetime: "infinite" as const,
+      garbageCollection: 1,
+    },
+    plan: {
+      description: "Studio draft step tokens or a list of binding blockers",
+      schema: proposal,
       lifetime: "infinite" as const,
       garbageCollection: 1,
     },
@@ -238,6 +333,13 @@ export const behavior = {
       execute(args: unknown, context: Record<string, unknown>) {
         const result = compare(selection.parse(args).skills);
         return save(context, "comparison", "compare", result);
+      },
+    },
+    plan: {
+      description: "Draft ordered Studio steps without running any operation",
+      arguments: request,
+      execute(args: unknown, context: Record<string, unknown>) {
+        return save(context, "plan", "plan", plan(request.parse(args)));
       },
     },
   },
