@@ -103,7 +103,7 @@ def test_card_route_is_guarded_and_rows_are_signed_in_only(tmp_path, monkeypatch
     from test_chat import setup, login
     fresh()
     c, rt, gw = setup(tmp_path)
-    for p in ("/edge/api/endpoints", "/edge/api/endpoints/trace?ip=10.0.10.20", "/edge/api/endpoints/ask?q=x", "/edge/api/endpoints/moves"):
+    for p in ("/edge/api/endpoints", "/edge/api/endpoints/trace?ip=10.0.10.20", "/edge/api/endpoints/ask?q=x", "/edge/api/endpoints/moves", "/edge/api/endpoints/vlans", "/edge/api/endpoints/route?ip=10.0.0.1"):
         assert c.get(p).status_code in (401, 303)
     assert login(c, "admin").status_code == 303
     monkeypatch.setattr(X, "shared", lambda _rt: X._snapshot(FakeRT(over())))

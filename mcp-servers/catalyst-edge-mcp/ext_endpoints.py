@@ -96,7 +96,15 @@ def _snapshot(rt):
     trunks = {**trunks, **{E.canon(k): v for k, v in trunks.items()}}
     ec_txt, ec_st = _read(rt, "show etherchannel summary")
     bundles = E.parse_etherchannel(ec_txt) if ec_st == "ok" else None
-    snap = {"taken_at": now, "tables": {"mac": mac_t, "arp": arp_t, "nd": nd_t}, "ports": ports, "trunks": trunks, "bundles": bundles or {}, "neighbours": neigh,
+    vl_txt, vl_st = _read(rt, "show vlan brief")
+    sv_txt, sv_st = _read(rt, "show ip interface brief")
+    er_txt, er_st = _read(rt, "show interfaces counters errors")
+    st_txt, st_st = _read(rt, "show spanning-tree")
+    errors = E.parse_error_counters(er_txt) if er_st == "ok" else None
+    snap = {"vlans": E.parse_vlan_brief(vl_txt) if vl_st == "ok" else None, "svis": E.parse_svis(sv_txt) if sv_st == "ok" else None,
+            "errors": {E.canon(k): v for k, v in errors.items()} if errors is not None else None,
+            "stp": E.parse_stp(st_txt) if st_st == "ok" else None,
+            "taken_at": now, "tables": {"mac": mac_t, "arp": arp_t, "nd": nd_t}, "ports": ports, "trunks": trunks, "bundles": bundles or {}, "neighbours": neigh,
             "vrfs": ["default"] + vrfs, "ports_read": bool(ports), "bundles_read": bundles is not None}
     built = E.build(snap)
     h = _HIST.setdefault(id(rt), E.History())
@@ -278,3 +286,37 @@ if(!window.__epWired){window.__epWired=1;
  document.getElementById('ep_evb').onclick=async()=>{out.innerHTML='<span class=mut>Reading\u2026</span>';let r;try{r=await J('/edge/api/endpoints/moves')}catch(e){out.innerHTML='<span class=bad>Failed</span>';return}
   const m=r.moves||{};out.innerHTML='<h3>Evidence: what changed</h3>'+(m.available?'<p>'+m.moves.length+' moved, '+m.new+' new, '+m.gone+' gone between the last two samples. '+esc(m.note||'')+'</p>'+(m.moves.length?'<ul>'+m.moves.map(x=>'<li>VLAN '+esc(x.vlan)+' '+esc(x.mac)+': '+esc(x.from.join(', '))+' \u2192 '+esc(x.to.join(', '))+'</li>').join('')+'</ul>':''):'<p class=mut>'+esc(m.reason||'Not enough samples yet.')+'</p>')+((r.duplicates||[]).length?'<h3>Possible duplicate IPs</h3><ul>'+r.duplicates.map(x=>'<li>'+esc(x.ip)+' (VRF '+esc(x.vrf)+'): '+esc(x.macs.join(', '))+'</li>').join('')+'</ul>':'')}}
 load()}'''
+
+
+def vlans_view(rt, q) -> dict:
+    """VLAN and SVI view (signed-in route). VLAN names, member ports and MAC counts; no client addresses."""
+    s = shared(rt)
+    if s is None:
+        return {"available": False, "error": "the switch tables could not be read"}
+    try:
+        vlan = int(q.get("vlan")) if q.get("vlan") not in (None, "") else None
+    except (TypeError, ValueError):
+        vlan = None
+    return {"available": True, **E.vlan_view(s["snap"], vlan), "sampled_at": s["snap"]["taken_at"]}
+
+
+def route_view(rt, q) -> dict:
+    """The switch's own longest-prefix answer for one address in one VRF (`show ip route [vrf X] <addr>`). Input is validated; nothing else is run."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(str(q.get("ip") or "").strip())
+    except ValueError:
+        return {"available": False, "error": "enter a valid IP address"}
+    vrf = E.valid_vrf(q.get("vrf")) if q.get("vrf") not in (None, "", "default") else None
+    if q.get("vrf") not in (None, "", "default") and vrf is None:
+        return {"available": False, "error": "invalid VRF name"}
+    s = shared(rt)
+    if vrf and s is not None and vrf not in s["snap"]["vrfs"]:
+        return {"available": False, "error": "unknown VRF"}
+    fam = "ip" if ip.version == 4 else "ipv6"
+    cmd = f"show {fam} route " + (f"vrf {vrf} " if vrf else "") + str(ip)
+    txt, st = _read(rt, cmd)
+    if st != "ok":
+        return {"available": st != "failed", "state": st, "error": "the switch does not support this lookup" if st == "unsupported" else "could not be read"}
+    r = E.parse_route_lookup(txt)
+    return {"available": True, "vrf": vrf or "default", "ip": str(ip), "state": "ok" if r["found"] is not None else "unrecognised", "route": r, "source": cmd}

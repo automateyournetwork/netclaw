@@ -825,6 +825,12 @@ def build_app(rt: Runtime | None = None):
     async def api_endpoints_ask(request):
         return await _ep_route(request, lambda m, r: m.ask_view(rt, str(r.query_params.get("q") or "")[:200]))
 
+    async def api_endpoints_vlans(request):
+        return await _ep_route(request, lambda m, r: m.vlans_view(rt, dict(r.query_params)))
+
+    async def api_endpoints_route(request):
+        return await _ep_route(request, lambda m, r: m.route_view(rt, dict(r.query_params)))
+
     async def api_endpoints_moves(request):
         return await _ep_route(request, lambda m, r: m.moves_view(rt))
 
@@ -982,7 +988,7 @@ def build_app(rt: Runtime | None = None):
                 hb_task.cancel()
 
     routes = chat_app.build_routes(rt, sess) + [Route("/healthz", health), Route("/edge/api/ready", api_ready), Route("/edge-boot/{name}", boot_asset), Route("/", login_page), Route("/auth/login", login, methods=["POST"]),
-              Route("/auth/logout", logout), Route("/edge", edge_page), Route("/edge/classic", edge_classic), Route("/edge/api/state", api_state), Route("/edge/api/routing", api_routing), Route("/edge/api/posture", api_posture), Route("/edge/api/ext/{cid}", api_ext), Route("/edge/api/endpoints", api_endpoints), Route("/edge/api/endpoints/trace", api_endpoints_trace), Route("/edge/api/endpoints/ask", api_endpoints_ask), Route("/edge/api/endpoints/moves", api_endpoints_moves), Route("/edge/api/tests", api_tests, methods=["POST"]), Route("/edge/api/security/run", api_security_run, methods=["POST"]), Route("/edge/api/member/{name}/{action}", api_member, methods=["GET", "POST"]),
+              Route("/auth/logout", logout), Route("/edge", edge_page), Route("/edge/classic", edge_classic), Route("/edge/api/state", api_state), Route("/edge/api/routing", api_routing), Route("/edge/api/posture", api_posture), Route("/edge/api/ext/{cid}", api_ext), Route("/edge/api/endpoints", api_endpoints), Route("/edge/api/endpoints/trace", api_endpoints_trace), Route("/edge/api/endpoints/ask", api_endpoints_ask), Route("/edge/api/endpoints/moves", api_endpoints_moves), Route("/edge/api/endpoints/vlans", api_endpoints_vlans), Route("/edge/api/endpoints/route", api_endpoints_route), Route("/edge/api/tests", api_tests, methods=["POST"]), Route("/edge/api/security/run", api_security_run, methods=["POST"]), Route("/edge/api/member/{name}/{action}", api_member, methods=["GET", "POST"]),
               Route("/edge/api/events", api_events), Route("/edge/api/gnmi", api_gnmi), Route("/edge/api/federation", api_federation), Route("/edge/api/l3interfaces", api_l3interfaces), Route("/edge/api/ifcounters", api_ifcounters), Route("/edge/api/feeds", api_feeds),
               Route("/edge/api/change/{action}", api_change, methods=["POST"]), Route("/edge/api/diag/{kind}", api_diag, methods=["POST"]),
               Route("/edge/mcp/{action}", api_mcp, methods=["POST"]),

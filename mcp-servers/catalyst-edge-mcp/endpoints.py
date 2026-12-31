@@ -174,6 +174,15 @@ def classify_port(snap, port) -> dict:
     if tr and tr.get("status") == "trunking" and not p:       # e.g. AppGigabitEthernet is a trunk but is not in `show interfaces status`
         info["kind"] = "trunk" if info["kind"] == "unknown" else info["kind"]
         info["facts"].append(f"802.1q trunk, native VLAN {tr.get('native')}")
+    err = (snap.get("errors") or {}).get(c) or (snap.get("errors") or {}).get(canon(port))
+    if err:
+        info["errors"] = err
+        info["facts"].append("interface error counters are non-zero: " + ", ".join(f"{k} {v}" for k, v in sorted(err.items())))
+    stp = (snap.get("stp") or {}).get(c)
+    if stp:
+        info["stp"] = stp[:16]
+        bad = [f"VLAN {x['vlan']} {x['role']}/{x['state']}" for x in stp if x["state"] != "FWD"]
+        info["facts"].append("spanning tree not forwarding: " + ", ".join(bad[:6]) if bad else f"spanning tree forwarding in {len(stp)} VLAN instance(s)")
     nb = (snap.get("neighbours") or {}).get(c)
     if nb:
         info["neighbour"] = nb
@@ -357,6 +366,10 @@ def _chain(snap, e) -> dict:
     steps = [{"step": "ARP/ND", "detail": f"{e['ip']} -> {e['mac'] or 'unresolved'} on {e['l3_interface']} (VRF {e['vrf']}, {e['state']})", "source": "show ip arp" if e["family"] == 4 else "show ipv6 neighbors"}]
     if e["vlan"] is not None and e["mac"]:
         steps.append({"step": "MAC table", "detail": f"VLAN {e['vlan']} {e['mac']} -> " + (", ".join(e["ports"]) or "no entry"), "source": "show mac address-table"})
+    vinfo = next((v for v in (snap.get("vlans") or []) if v["vlan"] == e["vlan"]), None) if e["vlan"] is not None else None
+    if vinfo:
+        svi = (snap.get("svis") or {}).get(e["vlan"])
+        steps.append({"step": "VLAN", "detail": f"VLAN {e['vlan']} {vinfo['name']} ({vinfo['status']})" + (f", SVI {svi['status']}/{svi['protocol']}" if svi else ", no SVI read"), "source": "show vlan brief / show ip interface brief"})
     for p in e["ports"]:
         c = classify_port(snap, p)
         steps.append({"step": "port", "detail": f"{p}: {c['kind']}" + ("; " + "; ".join(c["facts"]) if c["facts"] else ""), "source": "show interfaces status / trunk / etherchannel / cdp / lldp"})
@@ -452,3 +465,90 @@ def answer(q, snap, built, hist) -> dict:
 
 def _gaps(snap) -> list:
     return [f"The {k} table was {v['state']}" + (f" ({v['error']})" if v.get("error") else "") + "." for k, v in snap["tables"].items() if v["state"] in ("failed", "unsupported", "truncated")]
+
+
+# ---- VLAN / SVI view, interface error counters, spanning-tree role per port, route lookup (spec 9003 T9-T11) ----
+def parse_vlan_brief(text) -> list | None:
+    """`show vlan brief` -> [{"vlan", "name", "status", "ports": [...]}]. Wrapped port lists continue on indented lines."""
+    rows, cur = [], None
+    for ln in str(text).splitlines():
+        m = re.match(r"^(\d{1,4})\s+(\S+)\s+(active|act/unsup|act/lshut|suspend|sus/lshut)\s*(.*)$", ln)
+        if m:
+            cur = {"vlan": int(m.group(1)), "name": m.group(2), "status": m.group(3), "ports": [x.strip() for x in m.group(4).split(",") if x.strip()]}
+            rows.append(cur)
+        elif cur and re.match(r"^\s{10,}\S", ln):
+            cur["ports"] += [x.strip() for x in ln.split(",") if x.strip()]
+        else:
+            cur = None
+    return rows if rows or re.search(r"VLAN\s+Name\s+Status", str(text)) else None
+
+
+def parse_svis(text) -> dict | None:
+    """`show ip interface brief` -> {vlan_id: {"ip", "status", "protocol"}} for Vlan interfaces only."""
+    out, seen = {}, False
+    for ln in str(text).splitlines():
+        if re.match(r"^Interface\s+IP-Address", ln):
+            seen = True
+        m = re.match(r"^Vlan(\d{1,4})\s+(\S+)\s+\S+\s+\S+\s+(.+?)\s+(up|down)\s*$", ln)
+        if m:
+            out[int(m.group(1))] = {"ip": None if m.group(2) == "unassigned" else m.group(2), "status": m.group(3).strip(), "protocol": m.group(4)}
+    return out if out or seen else None
+
+
+def parse_error_counters(text) -> dict | None:
+    """`show interfaces counters errors` -> {port: {column: int}} for ports with at least one non-zero counter."""
+    cols, out, seen = None, {}, False
+    for ln in str(text).splitlines():
+        if re.match(r"^Port\s+\S", ln):
+            cols = ln.split()[1:]
+            seen = True
+            continue
+        parts = ln.split()
+        if cols and len(parts) == len(cols) + 1 and re.match(r"^[A-Za-z]", parts[0]):
+            try:
+                vals = {c: int(v) for c, v in zip(cols, parts[1:])}
+            except ValueError:
+                continue
+            if any(vals.values()):
+                out[parts[0]] = {c: v for c, v in vals.items() if v}
+    return out if out or seen else None
+
+
+def parse_stp(text) -> dict | None:
+    """`show spanning-tree` -> {canon(port): [{"vlan", "role", "state"}]} for every VLAN instance the port is in."""
+    out, vlan, seen = {}, None, False
+    for ln in str(text).splitlines():
+        m = re.match(r"^(?:VLAN|MST)0*(\d+)\s*$", ln.strip())
+        if m:
+            vlan, seen = int(m.group(1)), True
+            continue
+        m = re.match(r"^(\S+)\s+(Root|Desg|Altn|Back|Mstr|Dis)\s+(FWD|BLK|LRN|LIS|BKN\*?|DIS)\b", ln)
+        if m and vlan is not None:
+            out.setdefault(canon(m.group(1)), []).append({"vlan": vlan, "role": m.group(2), "state": m.group(3)})
+    return out if out or seen else None
+
+
+def parse_route_lookup(text) -> dict:
+    """`show ip route [vrf X] <addr>` -> the switch's own longest-prefix answer. {"found": bool, "prefix", "via", "source"}."""
+    t = str(text)
+    if re.search(r"not in table|% Network not|% Subnet not|Network not in table", t, re.I):
+        return {"found": False}
+    m = re.search(r"Routing entry for\s+(\S+)", t)
+    if not m:
+        return {"found": None}
+    src = re.search(r'Known via "([^"]+)"', t)
+    via = re.findall(r"^\s*\*?\s*(?:directly connected, via\s+(\S+)|(\S+), from \S+.*?via\s+(\S+))", t, re.M)
+    hops = [a or c or b for a, b, c in via][:8]
+    return {"found": True, "prefix": m.group(1).rstrip(","), "source": src.group(1) if src else None, "via": hops}
+
+
+def vlan_view(snap, vlan=None) -> dict:
+    """VLAN list joined with SVIs, member ports and learned-MAC counts. No addresses of clients."""
+    vl, svis = snap.get("vlans"), snap.get("svis") or {}
+    if vl is None:
+        return {"state": "failed", "vlans": []}
+    per = {}
+    for r in (snap["tables"]["mac"].get("rows") or []):
+        per[r["vlan"]] = per.get(r["vlan"], 0) + 1
+    out = [{**v, "svi": svis.get(v["vlan"]), "macs": per.get(v["vlan"], 0)} for v in vl if vlan is None or v["vlan"] == vlan]
+    return {"state": "ok" if out else "empty", "vlans": out[:PAGE_MAX], "total": len(out), "svis_read": snap.get("svis") is not None}

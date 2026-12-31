@@ -9,3 +9,13 @@ Where is this endpoint, what did the switch actually learn, and what changed? Th
 **What it will not say.** A trunk, bundle or neighbour link means the device was learned *through* it, not that it is plugged in there. Incomplete, static, multicast and gateway rows are labelled, never counted as learned hosts. A row that disappears is not a move. A table that could not be read is `failed` or `unsupported`, never shown as empty.
 
 **Privacy.** The shared card route and posture hold counts only. Addresses and MACs travel only on the signed-in routes `/edge/api/endpoints`, `/trace`, `/ask`, `/moves` (no-store), and never to a model, federation or log. Moves and duplicate-IP evidence come from an in-memory history that starts when the app starts.
+
+## VLANs, spanning tree, error counters and route lookup (added in 2.2.9)
+
+Signed-in routes only, same read-only rules as above:
+
+- `/edge/api/endpoints/vlans[?vlan=N]` lists VLANs with names, member ports, SVI state and the number of learned MACs. Reads `show vlan brief` and `show ip interface brief`.
+- `/edge/api/endpoints/route?ip=A&vrf=V` runs the switch's own `show ip route [vrf V] A` (or the IPv6 form) and shows its answer. The VRF must be one the switch listed. The explorer does not calculate longest-prefix matches itself.
+- A trace's port facts now include non-zero interface error counters (`show interfaces counters errors`) and spanning-tree role and state (`show spanning-tree`), and each chain gets a VLAN step.
+
+These parsers follow the documented IOS XE layouts and are covered by fixture tests. They have not yet been compared with live output from the lab switch.
