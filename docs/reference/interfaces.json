@@ -6249,7 +6249,7 @@
       "coverage": "Node entry point; argument/source references only. npm wrapper commands are indexed separately."
     },
     {
-      "path": "scripts/build-catalog.py",
+      "path": "scripts/dev/build-catalog.py",
       "kind": "Python",
       "flags": [
         "--check"
@@ -6388,7 +6388,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-dependency-pins.py",
+      "path": "scripts/dev/check-dependency-pins.py",
       "kind": "Python",
       "flags": [
         "--json",
@@ -16660,23 +16660,6 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/peering-launch.py",
-      "kind": "Python",
-      "flags": [],
-      "declarations": [
-        {
-          "line": 22,
-          "declaration": "env = environment(sys.argv[1])"
-        },
-        {
-          "line": 25,
-          "declaration": "os.execve(sys.executable, [sys.executable, sys.argv[2]], env)"
-        }
-      ],
-      "sha256": "1588c457bde8bf502d7ed708b9e3caf400363c20befeb0ac7d9bfb98cdab7685",
-      "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
-    },
-    {
       "path": "scripts/peering-setup.sh",
       "kind": "Shell",
       "flags": [
@@ -18689,7 +18672,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/verify-inventory-counts.py",
+      "path": "scripts/dev/verify-inventory-counts.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],

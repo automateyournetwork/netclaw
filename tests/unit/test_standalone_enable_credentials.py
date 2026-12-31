@@ -81,19 +81,22 @@ def test_standalone_dependency_failure_stops_before_credentials(tmp_path,filenam
     assert path.read_text()=='UNRELATED=keep\n'
 
 
-def test_actual_mesh_launcher_preserves_json_and_spaces(tmp_path):
+def test_mesh_daemon_environment_preserves_json_and_spaces(tmp_path, monkeypatch):
     import json
-    path=tmp_path/'.env';value='name with spaces "quotes" $(false)'
+    spec=importlib.util.spec_from_file_location('federation_control',ROOT/'scripts/federation-control.py')
+    control=importlib.util.module_from_spec(spec);spec.loader.exec_module(control)
+    home=tmp_path/'openclaw';home.mkdir(mode=0o700)
+    path=home/'.env';value='name with spaces "quotes" $(false)'
     writer.update(path,'N2N_DISPLAY_NAME',value)
     writer.update(path,'NETCLAW_BGP_PEERS','[{"ip":"127.0.0.1","as":65000}]')
     writer.update(path,'UNRELATED_TOKEN','do-not-load')
-    daemon=tmp_path/'daemon.py';daemon.write_text('import os,json;print(json.dumps({k:os.environ.get(k) for k in ["N2N_DISPLAY_NAME","NETCLAW_BGP_PEERS","UNRELATED_TOKEN"]}))')
-    env=dict(os.environ);env.pop('UNRELATED_TOKEN',None)
-    proc=subprocess.run(['python3',str(ROOT/'scripts/peering-launch.py'),str(path),str(daemon)],env=env,capture_output=True,text=True)
-    assert proc.returncode==0,proc.stderr
-    data=json.loads(proc.stdout);assert data['N2N_DISPLAY_NAME']==value
+    monkeypatch.delenv('UNRELATED_TOKEN',raising=False)
+    runtime=control.selected({'HOME':str(tmp_path),'XDG_CONFIG_HOME':str(tmp_path/'config'),
+                              'NETCLAW_RUNTIME':'openclaw','OPENCLAW_STATE_DIR':str(home)})
+    data=control.environment(runtime)
+    assert data['N2N_DISPLAY_NAME']==value
     assert json.loads(data['NETCLAW_BGP_PEERS'])==[{'ip':'127.0.0.1','as':65000}]
-    assert data['UNRELATED_TOKEN'] is None
+    assert 'UNRELATED_TOKEN' not in data
 
 
 def test_checkpoint_pruning_decodes_empty_values_and_retains_private_original(tmp_path):

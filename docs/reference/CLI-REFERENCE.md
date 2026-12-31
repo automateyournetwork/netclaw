@@ -2646,7 +2646,7 @@ Flags mentioned: `--check`
 L26: if (process.argv.includes('--check')) {
 ```
 
-## scripts/build-catalog.py
+## scripts/dev/build-catalog.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -2723,7 +2723,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/check-dependency-pins.py
+## scripts/dev/check-dependency-pins.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 
@@ -6696,17 +6696,6 @@ L147: if [ -n "$daemon_key" ] && curl -s --noproxy '*' --max-time 3 -H @<(printf
 L148: curl -s --noproxy '*' -H @<(printf 'X-NetClaw-Daemon-Key: %s\n' "$daemon_key") http://127.0.0.1:${BGP_API_PORT:-8179}/n2n/certs | python3 -c "import json,sys; d=json.load(sys.stdin); print('  cert_mode:', d.get('cert_mode')); [print('  peer', p['identity'], p.get('trust_model'), p.get('verify_state')) for p in d.get('peers',[])]" 2>/dev/null || true
 ```
 
-## scripts/peering-launch.py
-
-Static source declarations; lexical flags may include delegated commands. No execution performed.
-
-Flags mentioned: none
-
-```text
-L22: env = environment(sys.argv[1])
-L25: os.execve(sys.executable, [sys.executable, sys.argv[2]], env)
-```
-
 ## scripts/peering-setup.sh
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
@@ -7568,7 +7557,7 @@ Flags mentioned: none
 ```text
 ```
 
-## scripts/verify-inventory-counts.py
+## scripts/dev/verify-inventory-counts.py
 
 Static source declarations; lexical flags may include delegated commands. No execution performed.
 

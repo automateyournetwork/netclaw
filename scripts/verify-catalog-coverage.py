@@ -15,7 +15,7 @@ Two ground-truth sources are checked against the catalog:
    (e.g. "checkpoint" covers every chkp-* server, "chrome-devtools" covers
    both the headless and Watch Mode registrations).
 
-2. scripts/verify-inventory-counts.py's EXTERNAL_INTEGRATIONS list --
+2. scripts/dev/verify-inventory-counts.py's EXTERNAL_INTEGRATIONS list --
    human-readable names for integrations NetClaw supports that are NOT
    registered as static config/openclaw.json entries (installed on demand,
    remote/OAuth, or bundled into an existing skill's runtime). Matched
@@ -40,7 +40,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG_SH = os.path.join(REPO_ROOT, "scripts", "lib", "catalog.sh")
 CANONICAL_CATALOG = os.path.join(REPO_ROOT, "config", "components", "catalog.json")
 OPENCLAW_CONFIG = os.path.join(REPO_ROOT, "config", "openclaw.json")
-VERIFY_INVENTORY = os.path.join(REPO_ROOT, "scripts", "verify-inventory-counts.py")
+VERIFY_INVENTORY = os.path.join(REPO_ROOT, "scripts", "dev", "verify-inventory-counts.py")
 
 # Catalog ids that intentionally cover every registered config/openclaw.json
 # key starting with the given prefix, rather than a single exact id match.
