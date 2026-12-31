@@ -22,3 +22,20 @@ Status key: DONE = built, offline-tested and (where noted) read live. OPEN = not
 - Deployed on 2026-12-30 (read-only card). Timings on the box: cold 3.3 s, warm 0.3 s. The statements below this line about the table were written before deployment.
 - Lab switch has no endpoints besides the Border, so DHCP-snooping, device-tracking and 802.1X correlation could not be exercised with real rows.
 - The VLAN/SVI, per-VRF routing and viz pieces are not built yet.
+
+## Live read-only parser check (2026-12-31, lab C9300, `show` commands only through the same `policy.check_show` gate)
+Raw row counts were compared with parsed counts. No addresses are recorded here.
+
+| Parser | Raw rows | Parsed |
+|---|---|---|
+| `show vlan brief` | 12 | 12 |
+| `show ip interface brief` (Vlan interfaces) | 2 | 2 |
+| `show spanning-tree` (port rows) | 2 | 2 |
+| `show interfaces counters errors` | 1 port with a non-zero counter | 1 |
+| `show ip route vrf Mgmt-vrf <addr>` | connected route | found, source connected, 1 next hop |
+| `show ip route <addr>` not in the table | not found | found = false |
+
+Limits of this check: the lab has only two SVIs and two spanning-tree ports, none blocking or learning, so non-forwarding spanning-tree states and wrapped VLAN port lists were not exercised live (they are covered by fixtures only). Row counts were checked, not every field value. IPv6 route lookup was not run.
+
+## Combined build proof (reported by Codex, 2026-12-31)
+The exact git merge of `9001-nexusclaw` at 1150b25e with this branch at 4feaf762 compiled, passed the Canvas size budget and passed all 82 viz-edge tests, using matching installed dependencies in a private scratch directory. That result is Codex's, not re-run here.
