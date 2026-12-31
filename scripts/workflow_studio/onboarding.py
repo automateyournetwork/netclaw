@@ -78,6 +78,8 @@ def catalog_entry(skill_id, row):
             prerequisites = ["Private analysis runtime"]
         elif registry.SUBNET in ops:
             prerequisites = ["Private bounded calculator runtime", "Canonical CIDR"]
+        elif all(op in registry.LOCAL for op in ops):
+            prerequisites = ["Reviewed local provider installation"]
         elif any(op in registry.OPERATIONS for op in ops):
             prerequisites = ["Approved CML inventory and provider installation for ops"]
             if any(registry.OPERATIONS[op].dependency == "status" for op in ops if op in registry.OPERATIONS):
@@ -188,6 +190,8 @@ def _names(names):
 
 
 def bindings():
+    if registry.packs.discover(registry.CORE) != registry.PACKS:
+        raise ValueError("Operation manifests changed. Refresh the checkout.")
     by_skill = {}
     for source, reads in (("fixture", graph.READS), ("cml", graph.LIVE), ("mcp", graph.MCP_LIVE)):
         for operation, output in sorted({**reads, graph.ADVICE: "advice"}.items()):
@@ -216,6 +220,7 @@ def bindings():
         registry.SUBNET: tuple(subnet_provider.TOOLS.values()),
         **export_provider.TOOLS,
         **{op: (mcp_lab.LIST, fleet_mcp.MULTI) for op in fleet.COMMANDS},
+        **{op: binding.tools for op, binding in registry.PACKS.items()},
     }
     if tools.keys() != registry.OPERATIONS.keys():
         raise ValueError("Review the tool mapping for the operation registry.")

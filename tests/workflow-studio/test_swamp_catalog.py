@@ -187,7 +187,7 @@ def live():
                           "cml-topology-builder")
         check.assertEqual(lookup("search", page=2)["skills"], rows[10:20])
         expected_show = {row["id"] for row in rows if any(
-            "pyats_run_show_command" in op["tools"] for op in row["operations"])}
+            op["source"] == "mcp" and "pyats_run_show_command" in op["tools"] for op in row["operations"])}
         check.assertTrue({"pyats-network", "pyats-routing", "pyats-health-check", "pyats-topology"}
                          <= expected_show)
         matches = lookup("search", term="pyats_run_show_command", source="mcp")["skills"]
@@ -299,6 +299,7 @@ def live():
             "net:subnet-calculator.summary=192.0.2.0/24", "power:cml-lab-lifecycle.status",
             "delta:pyats-state-compare.compare=bref:power", "r:studio.report:net,power,delta"])
         operations([power, registry.CAPACITY, registry.LINKS, *full])
+        operations([power, "pyats-config-mgmt.prechange-bgp", "pyats-config-mgmt.prechange-management"])
         check.assertEqual(operations([power, *fleet]), [
             "power:cml-lab-lifecycle.status", "fleetbgp:pyats-parallel-ops.bgp:power",
             "images:pyats-upgrade-readiness.images:power", "resources:pyats-platform-health.resources:power",

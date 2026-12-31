@@ -13,6 +13,20 @@ Use for saved reports, including “make this my daily BGP check”, “save tha
 
 ## Composer · synthetic by default
 
+### Standard reports and approval checks
+
+For “does my approval still work?” use `--chat compose impact` or `--chat compose impact NAME v1`. Preserve the original version on exact and compatible results. If an older version refuses CML ERROR, explain that it can be rerun after recovery or a successor can be reviewed for the new alert. Never auto-save or retry.
+
+For Workflow Reports requests, use the explicit UUID from history or a saved Composer version. For “latest report for NAME v1” use `reports NAME v1 --limit 1 --markdown`. Never fall back to the unversioned Daily BGP recipe. For several reports, choose the explicit version and count. Concurrency applies only to reading verified reports. Preserve the exact section order, gaps, unavailable values and GAIT references. Use one command per request. Comparisons require adjacent pairs of the same version and source. These lookups cannot run a workflow.
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-chat.py" report NAME RUN_UUID --markdown
+python3 -I "$NETCLAW_DIR/scripts/workflow-chat.py" reports NAME v1 --limit 2 --workers 2 --markdown
+python3 -I "$NETCLAW_DIR/scripts/workflow-chat.py" compare NAME v1 --pairs 20 --workers 2 --markdown
+```
+
+Use `--json` instead of `--markdown` for machine-readable output. For exact display in a configured private administrator webchat, the operator can type `/studio-report NAME RUN_UUID`. Live tool output precedes usage reconciliation. Never invent token totals, model accuracy or timing.
+
 ### Read-only IOS XE fleet
 
 For a scoped parallel fleet check, use `draft-ops` with the approved aliases, one `cml-lab-lifecycle.status` step, then each requested read depending on that step. Use `pyats-parallel-ops.bgp` for the current IPv4 BGP session counts, `pyats-upgrade-readiness.images` for IOS version diversity and boot image inventory, and `pyats-platform-health.resources` for peak five-minute CPU and processor pool memory across the routers. CPU or memory above 75 percent raises a warning. Never infer upgrade readiness, physical sensor health or disappeared peers from these measurements. License status requires a separate review.
@@ -24,6 +38,8 @@ python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-ops fl
 Show the planned scope, command budget and review code. Each command uses an inventory check and one bounded multi-device read. No raw commands or configuration changes. Refuse incomplete provider results and never retry an uncertain run. Use the composition save, run and rerun rules below.
 
 ### Reviewed operations
+
+For a read-only pre-change check use `pyats-config-mgmt.prechange-bgp` and/or `pyats-config-mgmt.prechange-management` on ops with a status dependency, e.g. `power:cml-lab-lifecycle.status bgp:pyats-config-mgmt.prechange-bgp:power port:pyats-config-mgmt.prechange-management:power r:studio.report:power,bgp,port`. These review current peers and management interfaces only. No configuration, backup or rollback.
 
 Use `compose coverage` to count reviewed and pending skills. Use `compose coverage SKILL` to explain prerequisites. A discovered tool or candidate never grants execution. Report the blocker for any unbound step. Never silently omit it.
 

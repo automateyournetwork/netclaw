@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NetClaw verified Composer run report v1",
+  "description": "One private GAIT-backed report. Presentation copies with redacted identifiers are outside this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "name", "version", "run", "at", "engine", "scenario", "status", "alerts", "gaps", "advice", "notes", "threshold", "steps", "providers", "elapsed_ms", "usage", "chat", "baseline", "definition", "result_digest", "gait_commit", "swamp_run"],
+  "properties": {
+    "schema": {"const": "netclaw.report.v1"},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$"},
+    "version": {"type": "integer", "minimum": 1},
+    "run": {"type": "string", "format": "uuid"},
+    "at": {"type": "string", "format": "date-time"},
+    "engine": {"enum": ["native", "swamp"]},
+    "scenario": {"enum": ["ops", "mcp", "cml", "healthy", "busy", "down", "missing", "gap"]},
+    "status": {"enum": ["HEALTHY", "WARNING", "INCOMPLETE", "CRITICAL"]},
+    "alerts": {"type": "array", "items": {"type": "string"}},
+    "gaps": {"type": "array", "items": {"type": "string"}},
+    "advice": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "threshold": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+    "steps": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/step"}},
+    "providers": {"type": "array", "items": {"$ref": "#/$defs/provider"}},
+    "elapsed_ms": {"type": "number", "minimum": 0},
+    "usage": {"$ref": "#/$defs/usage"},
+    "chat": {"$ref": "#/$defs/chat"},
+    "baseline": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "definition": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "result_digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "gait_commit": {"type": "string", "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"},
+    "swamp_run": {"anyOf": [{"type": "string", "format": "uuid"}, {"type": "null"}]}
+  },
+  "if": {"properties": {"engine": {"const": "native"}}},
+  "then": {"properties": {"swamp_run": {"type": "null"}}},
+  "else": {"properties": {"swamp_run": {"type": "string", "format": "uuid"}}},
+  "$defs": {
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "op", "after", "when", "state", "skip_reason", "ms", "value", "sample"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+        "op": {"type": "string"},
+        "after": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}
+        },
+        "when": {"enum": [null, "ready", "exception"]},
+        "state": {"enum": ["skipped", "succeeded"]},
+        "skip_reason": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "ms": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "value": {"anyOf": [{"$ref": "#/$defs/measurement"}, {"type": "null"}]},
+        "sample": {
+          "anyOf": [{"type": "object", "additionalProperties": false, "required": ["free_mib", "cpu_percent", "load1"], "properties": {"free_mib": {"type": "integer", "minimum": 0}, "cpu_percent": {"type": "number", "minimum": 0}, "load1": {"type": "number", "minimum": 0}}}, {"type": "null"}]
+        }
+      },
+      "if": {"properties": {"state": {"const": "skipped"}}},
+      "then": {
+        "properties": {
+          "skip_reason": {"type": "string"},
+          "ms": {"type": "null"},
+          "value": {"type": "null"},
+          "sample": {"type": "null"}
+        }
+      },
+      "else": {"properties": {"skip_reason": {"type": "null"}, "ms": {"type": "number", "minimum": 0}}}
+    },
+    "measurement": {
+      "type": "object",
+      "description": "Reviewed operation aggregates only. Field names depend on kind and source.",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": ["status", "capacity", "links", "nodes", "management", "peers", "cpu", "memory", "version", "cdp", "fleetbgp", "images", "resources", "snapshot", "comparison", "dataset", "limits", "subnet"]
+        }
+      },
+      "additionalProperties": {"type": ["string", "number", "boolean", "null"]}
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "tool", "command", "calls", "ms"],
+      "properties": {
+        "provider": {"type": "string"},
+        "tool": {"type": "string"},
+        "command": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "calls": {"type": "integer", "minimum": 1},
+        "ms": {"type": "number", "minimum": 0}
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calls", "total", "cached", "uncached", "output", "reasoning", "turnMs"],
+      "properties": {
+        "calls": {"type": ["integer", "null"], "minimum": 0},
+        "total": {"type": ["integer", "null"], "minimum": 0},
+        "cached": {"type": ["integer", "null"], "minimum": 0},
+        "uncached": {"type": ["integer", "null"], "minimum": 0},
+        "output": {"type": ["integer", "null"], "minimum": 0},
+        "reasoning": {"type": ["integer", "null"], "minimum": 0},
+        "turnMs": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}
+      }
+    },
+    "chat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_reply_exact", "ids_exact", "values_exact", "gateway_ms"],
+      "properties": {
+        "model_reply_exact": {"type": ["boolean", "null"]},
+        "ids_exact": {"type": ["boolean", "null"]},
+        "values_exact": {"type": ["boolean", "null"]},
+        "gateway_ms": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}
+      }
+    }
+  }
+}

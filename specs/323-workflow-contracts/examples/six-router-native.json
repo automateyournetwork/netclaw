@@ -1,0 +1,151 @@
+{
+  "advice": [],
+  "alerts": [],
+  "at": "2026-12-31T18:47:01+00:00",
+  "baseline": null,
+  "chat": {
+    "gateway_ms": null,
+    "ids_exact": null,
+    "model_reply_exact": null,
+    "values_exact": null
+  },
+  "definition": "redacted",
+  "elapsed_ms": 15577.418,
+  "engine": "native",
+  "gait_commit": "redacted",
+  "gaps": [],
+  "name": "six-router",
+  "notes": [
+    "Peer disappearance unassessed \u00b7 the peer summary has no previous-run baseline.",
+    "Image inventory only \u00b7 upgrade readiness unassessed."
+  ],
+  "providers": [
+    {
+      "calls": 1,
+      "command": null,
+      "ms": 10.923,
+      "provider": "cml-mcp",
+      "tool": "get_cml_labs"
+    },
+    {
+      "calls": 1,
+      "command": null,
+      "ms": 26.629,
+      "provider": "cml-mcp",
+      "tool": "get_nodes_for_cml_lab"
+    },
+    {
+      "calls": 2,
+      "command": null,
+      "ms": 326.552,
+      "provider": "pyats-mcp",
+      "tool": "pyats_list_devices"
+    },
+    {
+      "calls": 1,
+      "command": "show ip bgp summary",
+      "ms": 5427.093,
+      "provider": "pyats-mcp",
+      "tool": "pyats_run_show_command_multi"
+    },
+    {
+      "calls": 1,
+      "command": "show version",
+      "ms": 5583.165,
+      "provider": "pyats-mcp",
+      "tool": "pyats_run_show_command_multi"
+    }
+  ],
+  "result_digest": "redacted",
+  "run": "redacted",
+  "scenario": "ops",
+  "schema": "netclaw.report.v1",
+  "status": "HEALTHY",
+  "steps": [
+    {
+      "after": [],
+      "id": "power",
+      "ms": 951.192,
+      "op": "cml-lab-lifecycle.status",
+      "sample": null,
+      "skip_reason": null,
+      "state": "succeeded",
+      "value": {
+        "booted": 6,
+        "kind": "status",
+        "routers": 6,
+        "state": "STARTED"
+      },
+      "when": null
+    },
+    {
+      "after": [
+        "power"
+      ],
+      "id": "peers",
+      "ms": 7310.126,
+      "op": "pyats-parallel-ops.bgp",
+      "sample": null,
+      "skip_reason": null,
+      "state": "succeeded",
+      "value": {
+        "devices": 6,
+        "down": 0,
+        "empty": 0,
+        "established": 16,
+        "kind": "fleetbgp",
+        "unknown": 0,
+        "zero": 0
+      },
+      "when": "ready"
+    },
+    {
+      "after": [
+        "power"
+      ],
+      "id": "images",
+      "ms": 7073.167,
+      "op": "pyats-upgrade-readiness.images",
+      "sample": null,
+      "skip_reason": null,
+      "state": "succeeded",
+      "value": {
+        "bundle": 0,
+        "devices": 6,
+        "distinct_versions": 1,
+        "kind": "images",
+        "other": 0,
+        "packages": 0,
+        "virtual": 6
+      },
+      "when": "ready"
+    },
+    {
+      "after": [
+        "power",
+        "peers",
+        "images"
+      ],
+      "id": "r",
+      "ms": 0.031,
+      "op": "studio.report",
+      "sample": null,
+      "skip_reason": null,
+      "state": "succeeded",
+      "value": null,
+      "when": null
+    }
+  ],
+  "swamp_run": null,
+  "threshold": null,
+  "usage": {
+    "cached": 103319,
+    "calls": 4,
+    "output": 702,
+    "reasoning": 68,
+    "total": 125736,
+    "turnMs": 43889,
+    "uncached": 21715
+  },
+  "version": 1
+}

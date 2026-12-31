@@ -7,7 +7,7 @@ import re
 import time
 from types import MappingProxyType
 
-from . import graph, mcp_lab
+from . import graph, mcp_lab, packs
 from . import fleet
 from .graph import require
 
@@ -21,7 +21,6 @@ COMPARE = "pyats-state-compare.compare"
 ROWS = "network-data-analysis.rows"
 LIMITS = "result-analysis.limits"
 FLEET, IMAGES, RESOURCES = fleet.FLEET, fleet.IMAGES, fleet.RESOURCES
-LOCAL = frozenset((SUBNET, ROWS, LIMITS))
 
 
 @dataclass(frozen=True)
@@ -34,7 +33,7 @@ class Contract:
     version: int = 1
 
 
-OPERATIONS = MappingProxyType({
+CORE = MappingProxyType({
     FLEET: Contract("pyats-mcp", "fleetbgp", dependency="status"),
     IMAGES: Contract("pyats-mcp", "images", dependency="status"),
     RESOURCES: Contract("pyats-mcp", "resources", dependency="status"),
@@ -49,6 +48,12 @@ OPERATIONS = MappingProxyType({
     **{op: Contract("cml-mcp" if kind == "nodes" else "pyats-mcp", kind, dependency="status")
        for op, kind in graph.MCP_LIVE.items()},
 })
+PACKS = packs.discover(CORE, strict=False)
+OPERATIONS = MappingProxyType({
+    **CORE,
+    **{op: Contract(b.reader.PROVIDER, b.output, dependency=b.reader.DEPENDENCY) for op, b in PACKS.items()},
+})
+LOCAL = frozenset({SUBNET, ROWS, LIMITS} | {op for op, b in PACKS.items() if b.reader.DEPENDENCY == "none"})
 
 
 def _pin(skill):
@@ -73,7 +78,9 @@ def _parse(token):
 
 
 def _sources(ops):
-    files = {"registry.py", "mcp_lab.py", "cml.py"}
+    files = {"registry.py", "packs.py", "mcp_lab.py", "cml.py"}
+    for op in ops & PACKS.keys():
+        files.update(PACKS[op].reader.SOURCES)
     if SUBNET in ops:
         files.add("subnet_provider.py")
     if ops & {ROWS, LIMITS}:
@@ -124,6 +131,11 @@ def compile_plan(tokens, directory, scope):
             require(rule and pos < len(tokens)-1, "Only registered operations followed by a private report.")
             pins[key] = _pin(key)
             node["contract"] = asdict(rule)
+            if op in PACKS:
+                binding = PACKS[op]
+                node["binding"] = packs.selected(op, binding, CORE)
+                handler_skill = binding.handler.partition(".")[0]
+                pins[handler_skill] = _pin(handler_skill)
             if rule.dependency == "status":
                 require(len(after) == 1 and kinds[after[0]] == "status", "A device step needs one lab status.")
                 node["when"] = "ready"
@@ -147,7 +159,8 @@ def compile_plan(tokens, directory, scope):
                     inputs[label] = state_mcp.pin(directory, scope, arg)
             else:
                 require(not arg, "No parameter is allowed for this operation.")
-            require(op == SUBNET or op not in ops, "Select each controller or router operation only once.")
+            require(op == SUBNET or rule.output not in kinds.values(),
+                    "Select each controller or router operation only once.")
             ops.add(op)
             kinds[label] = rule.output
         steps.append(node)
@@ -160,12 +173,13 @@ def compile_plan(tokens, directory, scope):
 
 
 def validate(spec, directory):
-    from . import controller
+    from . import compatibility, controller
     scope = spec.get("scope")
-    require(spec["graph"] == compile_plan(spec["tokens"], directory, scope),
-            "Operation contracts, provider, baseline or skill changed. Review a new version.")
+    fresh = compile_plan(spec["tokens"], directory, scope)
+    verdict = compatibility.check(spec["graph"], fresh)
     if scope:
         controller.verify(directory, scope)
+    return verdict
 
 
 def ready(result):
@@ -216,6 +230,7 @@ class OperationDispatch(graph.Dispatch):
     def __init__(self, spec, directory, emit):
         super().__init__(spec["graph"], "ops", emit)
         self.scope = spec.get("scope")
+        self.registry_pin = spec["graph"]["sources"]["registry.py"]
         self.inputs = spec["graph"]["inputs"]
         self.directory = directory
         self.providers = []
@@ -229,6 +244,10 @@ class OperationDispatch(graph.Dispatch):
         from . import controller, state_mcp, subnet_provider
         op, key = node["op"], node["id"]
         folder, scope, markers = self.directory, self.scope, self.providers
+        if op in PACKS:
+            binding = PACKS[op]
+            require(node.get("binding") == binding.pin(), "Unverified operation handler.")
+            return binding.reader.read(folder, scope, binding.handler, markers, self.observed)
         if op in fleet.COMMANDS:
             return fleet.read(folder, scope, op, markers)
         if op in (ROWS, LIMITS):
@@ -238,6 +257,9 @@ class OperationDispatch(graph.Dispatch):
             return subnet_provider.read(folder, node["argument"], self.inputs[key], markers)
         if op in (CAPACITY, STATUS, LINKS):
             data = controller.read(folder, scope, op, markers)
+            if op == STATUS:
+                from . import compatibility
+                compatibility.guard(self.registry_pin, data)
             if op == CAPACITY:
                 # Samples vary between turns. Keep exact measurements in the signed report.
                 self.samples[key] = {k: data[k] for k in ("free_mib", "cpu_percent", "load1")}

@@ -74,30 +74,6 @@ def _number(value, *, elapsed=False):
     return value
 
 
-def _usage(db, home, rid, evaluation):
-    row = db.execute("SELECT turn_hash,counters,receipt FROM turn_usage WHERE run=?", (rid,)).fetchone()
-    if not row:
-        return None
-    key, raw, receipt = row
-    require(re.fullmatch("[a-f0-9]{40}(?:[a-f0-9]{24})?", receipt), "Invalid usage receipt.")
-    trail = Path(os.environ.get("N2N_GAIT_DIR", home / "n2n/gait")).expanduser()
-    event = json.loads(studio.gait_segments.trail_at(trail, receipt).splitlines()[-1])
-    counts = json.loads(raw)
-    checked = usage.counters(counts)
-    expected = dict(action="usage", phase="reconciled", evaluation=evaluation,
-                    usage=studio.digest(counts), total=checked["total_tokens"])
-    require(event["event"] == "workflow_studio" and event["subject"] == rid
-            and json.loads(event["target"]) == expected and counts["source"] == "codex-turn"
-            and key == counts["turn_hash"] and re.fullmatch("[a-f0-9]{64}", key)
-            and _number(counts["calls"]) > 0, "Unverified usage event.")
-    duration = counts.get("duration_ms")
-    cached = checked["cached_input_tokens"]
-    return dict(calls=counts["calls"], total=_number(checked["total_tokens"]),
-                cached=cached, uncached=checked["input_tokens"] - cached,
-                output=checked["output_tokens"], reasoning=checked["reasoning_output_tokens"],
-                turnMs=None if duration is None else _number(duration, elapsed=True))
-
-
 def _steps(report, expected, skipped):
     require(1 <= len(expected) == len(report["steps"]) <= 16, "Unexpected step count.")
     guard = "skipped" if skipped else "absent"
@@ -157,6 +133,9 @@ def _operations(report, spec):
                 and (op == registry.SUBNET or rule.output not in roles.values()),
                 "Unexpected operation contract.")
         roles[label] = kind = rule.output
+        if op in registry.PACKS:
+            require(node.get("binding") == registry.PACKS[op].pin() and "argument" not in node,
+                    "Unexpected operation manifest or argument.")
         if op in fleet.COMMANDS:
             require("argument" not in node, "Unexpected fleet parameter.")
         if op == registry.COMPARE:
@@ -315,7 +294,7 @@ def snapshot(home, name, version, limit=40):
         records = []
         for index, (rid,) in enumerate(reversed(rows), 1):
             report, evaluation = studio.verified_run(db, directory, key, rid)
-            records.append(_project(report, spec, index, _usage(db, home, rid, evaluation)))
+            records.append(_project(report, spec, index, usage.verified(db, home, rid, evaluation)))
         return records
 
 

@@ -5,27 +5,35 @@ import re
 import uuid
 
 from . import cml, fleet, graph, registry, studio
+from .bgp import Refused
 from .graph import require
 
 HELP = ("compose skills [term [page]] | coverage [SKILL] | list | draft NAME BASE ENGINE STEPS... | "
         "draft-cml|draft-mcp|draft-ops NAME BASE ENGINE ROUTERS_OR_LOCAL STEPS... | diff NAME VERSION VERSION_OR_DRAFT | "
-        "show NAME [draft|VERSION] | save NAME REVIEW | "
+        "show NAME [draft|VERSION] | impact [NAME VERSION] | save NAME REVIEW | "
         "run NAME [VERSION [ENGINE [SOURCE]]] | history NAME | receipt NAME [UUID] | usage NAME")
 ACTIONS = {"skills", "coverage", "list", "draft", "draft-cml", "draft-mcp", "draft-ops", "show", "diff", "save",
-           "run", "rerun", "history", "receipt", "usage"}
+           "run", "rerun", "history", "receipt", "usage", "impact"}
 
 
 def parse(text):
     words = text.split()[1:]
     require(len(text) <= 4096 and words and words[0] in ACTIONS, HELP)
     verb, *args = words
-    if verb in ("list", "skills", "coverage"):
+    if verb in ("list", "skills", "coverage", "impact"):
         return verb, "", args
     require(args and re.fullmatch(studio.NAME, args[0]), HELP)
     return verb, "@" + args[0], args[1:]
 
 
 def render(report, *, compact=False):
+    if "report_format" in report:
+        from . import reporting
+        require(report["report_format"] == reporting.SCHEMA, "Unsupported report format.")
+        plan = {"graph": {"steps": report["plan_steps"]}}
+        view = reporting.project(report["name"], report["version"], plan, report, None)
+        return reporting.chat(view, compact=compact)
+    # Historical chat turns and usage reconciliation depend on the original text.
     value = report["result"]
     values = value["values"]
     if compact:
@@ -96,6 +104,11 @@ def preview(spec, draft):
         if "contract" in node:
             contract = node["contract"]
             where += f' · {contract["provider"]} v{contract["version"]} · {contract["effect"]}'
+            if "binding" in node:
+                binding = node["binding"]
+                where += f' · {binding["handler"]} · {binding["command"]}'
+                if contract["dependency"] == "status":
+                    where += f' · {len(spec["scope"]["routers"])} device reads'
             if node["op"] in fleet.COMMANDS:
                 commands = fleet.COMMANDS[node["op"]]
                 where += " · " + ", ".join(commands)
@@ -129,10 +142,49 @@ def require_capture(db, directory, spec):
             require(False, "No verified capture receipt for this BGP baseline. Capture under a fresh name.")
 
 
+def impact(db, directory, args):
+    """Check saved contracts and their local bindings without dispatch or approval writes."""
+    require(not args or (len(args) == 2 and re.fullmatch(studio.NAME, args[0])
+                         and re.fullmatch(r"v[1-9][0-9]{0,7}", args[1])), HELP)
+    query = "SELECT name,version,spec,sha FROM compositions WHERE version>0"
+    if args:
+        query += " AND name=? AND version=?"
+    rows = db.execute(query + " ORDER BY name,version", ("@" + args[0], int(args[1][1:])) if args else ())
+    lines = []
+    for name, version, raw, sha in rows:
+        try:
+            spec = json.loads(raw)
+            require(studio.digest(spec) == sha and spec["name"] == name[1:] and spec["version"] == version,
+                    "Saved definition mismatch.")
+            if spec["graph"].get("schema") == registry.SCHEMA:
+                verdict = registry.validate(spec, directory)
+                require_capture(db, directory, spec)
+            else:
+                scope = spec.get("scope")
+                mcp = bool(scope and scope.get("mcp"))
+                require(spec["graph"] == graph.compile_plan(spec["tokens"], live=bool(scope), mcp=mcp),
+                        "Review changed skill bindings.")
+                if mcp:
+                    from . import mcp_lab
+                    mcp_lab.verify_runtime(directory, scope)
+                elif scope:
+                    require(cml.scope(directory, scope["routers"]) == scope["binding"], "CML binding changed.")
+                verdict = "exact"
+        except Refused as exc:
+            verdict = "blocked · " + str(exc)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+            verdict = "blocked · Check the saved definition and local provider installation."
+        lines.append(f"{name[1:]} v{version} · {verdict}")
+    require(lines or not args, "Version not found.")
+    return "\n".join(lines) or "No saved compositions."
+
+
 def perform(db, directory, operation, verb, name, args, audit, record):
     db.execute("""CREATE TABLE IF NOT EXISTS compositions(
                name TEXT, version INTEGER, spec TEXT NOT NULL, sha TEXT NOT NULL,
                PRIMARY KEY(name,version))""")
+    if verb == "impact":
+        return impact(db, directory, args), None
     if verb == "coverage":
         from . import onboarding
         require(len(args) <= 1, HELP)
@@ -314,7 +366,11 @@ def perform(db, directory, operation, verb, name, args, audit, record):
         report = graph.run(spec["graph"], engine, scenario, operation, emit, directory,
                            scope=spec.get("scope"), baseline=baseline)
         report["baseline"] = prior
-    report.update(name=name[1:], version=spec["version"], definition=studio.digest(spec))
+    from . import reporting
+    plan_steps = [{k: node[k] for k in ("id", "op", "after", "when") if k in node}
+                  for node in spec["graph"]["steps"]]
+    report.update(name=name[1:], version=spec["version"], definition=studio.digest(spec),
+                  report_format=reporting.SCHEMA, plan_steps=plan_steps)
     audit.update(report=studio.digest(report), status=report["status"], baseline=prior,
                  artifact=report["artifact"], swamp_run=report["swamp_run"])
     return render(report), report

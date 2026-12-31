@@ -105,3 +105,38 @@ def measured_turn(lines, run, receipt, at, *, rendered):
     if len(matches) != 1:
         raise Refused("Expected a single completed turn with matching runner output and GAIT commit.")
     return matches[0]
+
+
+def verified(db, home, rid, evaluation):
+    """Return aggregate counters only when the run's separate GAIT usage receipt agrees."""
+    import os
+    from pathlib import Path
+    from . import studio
+    from .graph import require
+
+    def _number(value, *, elapsed=False):
+        types = (int, float) if elapsed else (int,)
+        require(type(value) in types and 0 <= value < 2**53, "Invalid usage measurement.")
+        return value
+
+    row = db.execute("SELECT turn_hash,counters,receipt FROM turn_usage WHERE run=?", (rid,)).fetchone()
+    if not row:
+        return None
+    key, raw, receipt = row
+    require(re.fullmatch("[a-f0-9]{40}(?:[a-f0-9]{24})?", receipt), "Invalid usage receipt.")
+    trail = Path(os.environ.get("N2N_GAIT_DIR", home / "n2n/gait")).expanduser()
+    event = json.loads(studio.gait_segments.trail_at(trail, receipt).splitlines()[-1])
+    counts = json.loads(raw)
+    checked = counters(counts)
+    expected = dict(action="usage", phase="reconciled", evaluation=evaluation,
+                    usage=studio.digest(counts), total=checked["total_tokens"])
+    require(event["event"] == "workflow_studio" and event["subject"] == rid
+            and json.loads(event["target"]) == expected and counts["source"] == "codex-turn"
+            and key == counts["turn_hash"] and re.fullmatch("[a-f0-9]{64}", key)
+            and _number(counts["calls"]) > 0, "Unverified usage event.")
+    duration = counts.get("duration_ms")
+    cached = checked["cached_input_tokens"]
+    return dict(calls=counts["calls"], total=_number(checked["total_tokens"]),
+                cached=cached, uncached=checked["input_tokens"] - cached,
+                output=checked["output_tokens"], reasoning=checked["reasoning_output_tokens"],
+                turnMs=None if duration is None else _number(duration, elapsed=True))

@@ -32,7 +32,7 @@ The fleet BGP operation has no previous-run baseline. A neighbor disappearing fr
 
 Use the [CML MCP and pyATS MCP installation instructions](WORKFLOW-MCP.md#install-the-optional-mcp-profile) for pinned provider sources, dedicated read-only SSH access and a private static testbed. Verify the controller certificate, node IDs, management leases, host keys and access controls. An active GAIT session must exist at the OpenClaw workspace root. The pilot supports a trusted single local operator. Optional Swamp needs [the local behavior runtime](WORKFLOW-COMPOSER.md#optional-swamp-setup). No registry publication, startup hook or scheduler is needed.
 
-This checkout changes the registry implementation pin. Keep older receipts. To migrate a saved ops graph, start with `compose show NAME v1`, draft against v1, inspect `compose diff NAME v1 draft` and approve the new version. Adjust the version numbers for your library. A saved definition with a different pin is refused.
+Use [`compose impact`](WORKFLOW-REPORTS.md) to check older approvals. For a change that requires a new version, start with `compose show NAME v1`, draft against v1, inspect `compose diff NAME v1 draft` and approve the new version. Adjust the version numbers for your library. Keep older receipts.
 
 The chat skill executes these forms individually from the active workspace. Set `NETCLAW_DIR` to the trusted checkout path. For a fresh example, choose an unused workflow name. Bare `save` is reserved for the older daily BGP recipe.
 

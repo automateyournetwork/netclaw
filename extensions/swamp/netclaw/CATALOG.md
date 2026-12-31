@@ -32,14 +32,14 @@ swamp data query 'behaviorName == "netclaw-catalog" && name == "describe" && isL
 
 Each successful method saves a resource with the method name. Read the result immediately after success. A failed request can leave an older result visible. The same rules apply to the other filters.
 
-In this checkout, 16 of 277 skills have at least one reviewed binding. The other 261 are available for drafting only. The coverage counts below describe declared bindings. Use `coverage` to inspect your staged snapshot. Its `unboundReasons` list groups the draft-only skills by the reason each needs review.
+In this checkout, 17 of 277 skills have at least one reviewed binding. The other 260 are available for drafting only. The coverage counts below describe declared bindings. Use `coverage` to inspect your staged snapshot. Its `unboundReasons` list groups the draft-only skills by the reason each needs review.
 
 | Source | Bound skills | Skill operations | Scope |
 | --- | ---: | ---: | --- |
 | `fixture` | 3 | 4 | Synthetic BGP, CPU, memory and optional advice |
 | `cml` | 3 | 3 | CML readiness, console BGP and optional advice |
 | `mcp` | 6 | 8 | CML readiness, six pyATS reads and optional advice |
-| `ops` | 15 | 18 | Three local operations, three CML controller checks, seven readiness or device reads, three fleet operations and two private BGP state operations |
+| `ops` | 16 | 20 | Three local operations, three CML controller checks, seven readiness or device reads, three fleet operations, two private BGP state operations and two [pre-change reads](../../../docs/WORKFLOW-REPORTS.md) |
 
 The counts include the local advice operation and exclude Studio's assessment and private report. Sources share some skills. For example, `pyats-health-check` provides CPU and memory for fixtures and adds software version diversity on the MCP source.
 

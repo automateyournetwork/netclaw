@@ -1,12 +1,17 @@
-# Private Studio receipt lookup
+# Private Studio reports and receipts
 
-Use `/studio-receipt NAME RUN_UUID` in a private OpenClaw administrator webchat to copy an existing Workflow Studio composition report. For example, replace the example UUID with one from the local `compose history morning` listing.
+In a private OpenClaw administrator webchat, choose a saved Workflow Studio composition and copy a run UUID from `compose history morning`. Replace the example name and UUID in either command.
 
 ```text
+/studio-report morning 00000000-bbbb-4000-8aaa-001122334455
 /studio-receipt morning 00000000-bbbb-4000-8aaa-001122334455
 ```
 
-The command returns the verified report and its **original GAIT evaluation** in a copyable code block. It never starts a workflow, contacts a router, forwards a message or invokes a model. The text is visible in webchat history. Use only a trusted single-operator Linux installation.
+**`/studio-report`** displays a single verified Markdown report in the `netclaw.report.v1` format for native or Swamp runs. The same six sections show findings, workflow steps in saved order, measurements, provider calls, chat usage and evidence. A dash means unavailable or inapplicable. Chat usage and reply checks appear when recorded and verified. The command checks the requested name, run, evidence fields and report format before displaying the local renderer's Markdown.
+
+**`/studio-receipt`** returns the original verified report and its **GAIT evaluation** in a copyable code block. Use this for exact historical receipt text.
+
+Both commands read one existing run without starting a workflow, contacting routers, forwarding messages or invoking a model. The text is visible in webchat history. Use only a trusted single-operator Linux installation.
 
 ## Optional setup
 
@@ -26,9 +31,10 @@ This directory contains a local plugin. A checkout alone leaves it inactive. An 
 
 Use the matching trusted checkout and active workspace. The gateway account must own the canonical paths, including the checkout's `scripts` directory, `workflow-chat.py`, home directory and default `$HOME/.openclaw` state. Symlinks and group or world writes are refused. The child uses `/usr/bin/python3 -I` and a fixed environment. Protected and named installations are unsupported.
 
-The handler requires the gateway's authorized sender flag and `operator.admin` scope on internal webchat. It rejects external channel and non-main agent contexts. If the gateway lacks these fields or the plugin is inactive, use the following command at the trusted checkout instead of asking a model to copy long digests.
+Both commands require the gateway's authorized sender flag and `operator.admin` scope on internal webchat. They reject external channel and non-main agent contexts. If the gateway lacks these fields or the plugin is inactive, use the equivalent command at the trusted checkout.
 
 ```sh
+python3 -I scripts/workflow-chat.py report morning 00000000-bbbb-4000-8aaa-001122334455 --markdown
 python3 -I scripts/workflow-chat.py receipt morning 00000000-bbbb-4000-8aaa-001122334455
 ```
 

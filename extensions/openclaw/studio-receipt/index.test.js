@@ -20,6 +20,28 @@ const sha = "1".repeat(40);
 const report = "**HEALTHY** · 2026-12-31T09:00:01+00:00 · run " + run +
   "\nmorning v2 · swamp · REVIEWED OPERATIONS\nPrivate report · {}\n" +
   "GAIT commit " + sha + " · operation " + run + "\n";
+const external = "11111111-bbbb-4000-8aaa-001122334455";
+const markdown = [
+  "# morning v2 · HEALTHY", "", "2026-12-31T09:00:01+00:00 · swamp · REVIEWED OPERATIONS · 1203.5 ms", "",
+  "## Findings", "",
+  "- Alerts · none", "- Gaps · none", "- Advice · none", "- Notes · none", "- Assessment threshold (%) · —", "",
+  "## Workflow steps", "",
+  "| Step | Operation | After | Status | Time (ms) |", "|---|---|---|---|---:|",
+  "| power | `cml-lab-lifecycle.status` | none | succeeded | 100.1 |",
+  "| r | `studio.report` | power | succeeded | 0.5 |", "",
+  "## Measurements", "", "- **power** · state STARTED · routers 6 · booted 6", "",
+  "## Provider calls", "", "| Provider and tool | Calls | Total time (ms) |", "|---|---:|---:|",
+  "| cml-mcp · get_cml_labs | 1 | 50.5 |", "| cml-mcp · get_nodes_for_cml_lab | 1 | 40.2 |", "",
+  "## Chat usage", "",
+  "| Model calls | Cached input | Uncached input | Output | Reasoning within output | Total | Turn (ms) |",
+  "|---:|---:|---:|---:|---:|---:|---:|", "| 1 | 1200 | 304 | 100 | 10 | 1604 | 5098 |", "",
+  "| Exact model reply | All IDs present | Key lines present | Gateway (ms) |",
+  "|---|---|---|---:|", "| True | True | True | 5102 |", "",
+  "A dash indicates unavailable or inapplicable data.", "", "## Evidence", "",
+  "- Run · `" + run + "`", "- Swamp run · `" + external + "`", "- Baseline · `—`",
+  "- Definition · `" + "d".repeat(64) + "`", "- Result · `" + "c".repeat(64) + "`",
+  "- GAIT commit · `" + sha + "`", "- Format · `netclaw.report.v1`", "",
+].join("\n");
 
 function fixture(t) {
   const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "studio-receipt-"));
@@ -45,8 +67,9 @@ function fixture(t) {
   });
   const commands = [];
   plugin.register({ pluginConfig: { workspace, checkout }, registerCommand: cmd => commands.push(cmd) });
-  assert.equal(commands.length, 1);
-  return { command: commands[0], handler: commands[0].handler, home, state, workspace, entry, calls, result };
+  assert.deepEqual(commands.map(cmd => cmd.name), ["studio-receipt", "studio-report"]);
+  return { command: commands[0], handler: commands[0].handler, structured: commands[1],
+           home, state, workspace, entry, calls, result };
 }
 
 test("registers only the authorized internal lookup and returns the original bytes in a code block", async t => {
@@ -81,6 +104,7 @@ test("rejects external or unproven callers before argument or storage checks", a
   ]) {
     const answer = await f.handler({ ...ctx, ...change });
     assert.match(answer.text, /require a private administrator webchat/);
+    assert.match((await f.structured.handler({ ...ctx, ...change })).text, /require a private administrator webchat/);
   }
   assert.equal(f.calls.length, 0);
 });
@@ -94,6 +118,7 @@ test("refuses noncanonical names, UUIDs, flags and extra arguments", async t => 
     "morning " + run.replace("-8", "-7"), "morning " + run + "\n", "morning;id " + run,
   ]) {
     assert.match((await f.handler({ ...ctx, args })).text, /Use \/studio-receipt/);
+    assert.match((await f.structured.handler({ ...ctx, args })).text, /Use \/studio-report/);
   }
   assert.equal(f.calls.length, 0);
 });
@@ -131,14 +156,62 @@ test("refuses protected, alternate and unsafe runtime locations before launching
     const prior = process.env[key];
     process.env[key] = "1";
     assert.match((await f.handler(ctx)).text, /^Receipt unavailable\./);
+    assert.match((await f.structured.handler(ctx)).text, /^Report unavailable\./);
     if (prior === undefined) delete process.env[key];
     else process.env[key] = prior;
   }
   fs.chmodSync(f.entry, 0o666);
   assert.match((await f.handler(ctx)).text, /^Receipt unavailable\./);
+  assert.match((await f.structured.handler(ctx)).text, /^Report unavailable\./);
   fs.renameSync(f.entry, f.entry + ".saved");
   fs.chmodSync(f.entry + ".saved", 0o600);
   fs.symlinkSync(f.entry + ".saved", f.entry);
   assert.match((await f.handler(ctx)).text, /^Receipt unavailable\./);
+  assert.match((await f.structured.handler(ctx)).text, /^Report unavailable\./);
   assert.equal(f.calls.length, 0);
+});
+
+test("returns one verified Markdown document with the same isolated process and scope", async t => {
+  const f = fixture(t);
+  assert.equal(f.structured.requireAuth, true);
+  assert.equal(f.structured.acceptsArgs, true);
+  assert.deepEqual(f.structured.requiredScopes, ["operator.admin"]);
+  assert.deepEqual(f.structured.channels, ["webchat"]);
+  await f.handler(ctx);
+  f.result.stdout = markdown;
+  assert.deepEqual(await f.structured.handler(ctx), { text: markdown });
+  assert.deepEqual(f.calls[1], { ...f.calls[0], argv: ["-I", f.entry, "report", "morning", run, "--markdown"] });
+  const native = markdown.replace(" · swamp · ", " · native · ").replace(external, "—")
+    .replace(sha, "e".repeat(64)).replace("REVIEWED OPERATIONS", "READ-ONLY CML MCP + pyATS MCP / SSH");
+  f.result.stdout = native;
+  assert.deepEqual(await f.structured.handler(ctx), { text: native });
+  assert.equal(f.calls.length, 3);
+});
+
+test("withholds incomplete, unrelated, unsafe and ambiguous Markdown and child diagnostics", async t => {
+  const f = fixture(t);
+  const unavailable = { text: "Report unavailable. Check the saved run and local Studio setup." };
+  for (const stdout of [
+    report, markdown.slice(0, -1), markdown + markdown, markdown + "private output\n",
+    markdown.replace(run, external), markdown.replace("morning", "morning2"), markdown.replace("v2 ", "v0 "),
+    markdown.replace("HEALTHY", "UNKNOWN"), markdown.replace(sha, "0"), markdown.replace(external, "—"),
+    markdown.replace(" · swamp · ", " · native · "), markdown.replace("Baseline · `—`", "Baseline · `private`"),
+    markdown.replace("d".repeat(64), "a"), markdown.replace("c".repeat(64), "b"),
+    markdown.replace("netclaw.report.v1", "netclaw.report.v2"), markdown.replace("## Findings", "## Chat usage"),
+    markdown.replace("## Measurements", "## Measurements\n# other v2 · WARNING"),
+    markdown.replace("## Evidence", "- Run · `" + run + "`\n## Evidence"),
+    markdown.replace("## Evidence", "- GAIT commit · `" + sha + "`\n## Evidence"),
+    ...["[click](https://example.test)", "![image](file:///secret)", "<img>", "@everyone", "https://example.test",
+        "\x1b[31m", FENCE, "\u202e", "\nprivate diagnostic"].map(text => markdown.replace("none", text)),
+  ]) {
+    f.result.stdout = stdout;
+    assert.deepEqual(await f.structured.handler(ctx), unavailable);
+  }
+  f.result.stdout = markdown;
+  assert.match((await f.handler(ctx)).text, /^Receipt unavailable\./);
+  f.result.stderr = "private diagnostics";
+  assert.deepEqual(await f.structured.handler(ctx), unavailable);
+  f.result.stderr = "";
+  f.result.error = Error("private details");
+  assert.deepEqual(await f.structured.handler(ctx), unavailable);
 });

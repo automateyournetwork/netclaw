@@ -2,7 +2,7 @@
 
 A skill can describe dozens of actions. Workflow Studio runs individual reviewed operations. Ask “Which Workflow Studio operations can I use for network-data-analysis?” or “Why can’t I run pyats-license-status yet?” The chat skill uses `compose coverage SKILL` to show the available operations, prerequisites or blocker. `compose coverage` lists the overall counts. Installation and data access are checked separately.
 
-**This checkout has 277 skills.** Sixteen have at least one workflow operation across all sources. The `ops` source supports 18 operations from 15 skills. The other 261 skills are available for discovery and draft planning. A blocked draft cannot be saved for execution. See [the original onboarding validation](../specs/321-workflow-onboarding/verification.md) and the [pyATS extension](WORKFLOW-PYATS-FLEET.md).
+**This checkout has 277 skills.** Seventeen have at least one workflow operation across all sources. The `ops` source supports 20 operations from 16 skills. The other 260 skills are available for discovery and draft planning. A blocked draft cannot be saved for execution. See [standard reports and approvals](WORKFLOW-REPORTS.md), [the original onboarding validation](../specs/321-workflow-onboarding/verification.md) and the [pyATS extension](WORKFLOW-PYATS-FLEET.md).
 
 ## Try both engines from chat
 
@@ -67,7 +67,7 @@ python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose history pine
 python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose usage pine-review
 ```
 
-**Upgrade note.** This registry revision changes the implementation pins of earlier `ops` graphs. Their original receipts remain readable. Review the old version with `compose show NAME v1`, draft using `draft-ops NAME v1` and the original arguments, compare with `compose diff NAME v1 draft`, then approve and save v2. Adjust numbers for later versions. Preserve the original library and GAIT trail. Reuse of a snapshot name for a new capture is refused.
+**Upgrade note.** Check [`compose impact`](WORKFLOW-REPORTS.md) first. Unrelated operation additions preserve approvals. For a changed selected contract, inspect the old version with `compose show NAME v1`, draft using `draft-ops NAME v1` and the original arguments, compare with `compose diff NAME v1 draft`, then approve and save v2. Adjust numbers for later versions. Preserve the original library and GAIT trail. Reuse of a snapshot name for a new capture is refused.
 
 ## Scale by provider
 
@@ -87,20 +87,20 @@ python3 -I scripts/workflow-onboard.py review proposal.json --discover
 
 | Queue | Skills | Engineering work |
 | --- | ---: | --- |
-| Single declared server | 180 | Reuse one reviewed launcher, identity, scope and output validation across narrow operations for that provider. |
+| Single declared server | 179 | Reuse one reviewed launcher, identity, scope and output validation across narrow operations for that provider. |
 | Multiple servers | 25 | Specify each dependency, data allowed across providers and behavior on partial failure. |
 | Component only | 29 | Identify a bounded entry point and verify the component before selecting a tool. |
 | External | 24 | Obtain an installed provider, compatible test target and reviewed access scope. |
 | Local procedure | 3 | Model inputs, local effects and outputs explicitly. |
 
-The first fleet adapter supports three [bounded pyATS operations](WORKFLOW-PYATS-FLEET.md). The remaining queue includes 23 skills that use pyATS, 22 as the only server. License status, physical hardware and stack checks require suitable targets. Keep configuration, capture, arbitrary commands and shell access outside this read-only rollout.
+The fleet adapter supports three [bounded pyATS operations](WORKFLOW-PYATS-FLEET.md). Two [pre-change checks](WORKFLOW-REPORTS.md) reuse approved pyATS reads. The remaining queue includes 22 skills that use pyATS, 21 as the only server. License status, physical hardware and stack checks require suitable targets. Keep configuration, capture, arbitrary commands and shell access outside this read-only rollout.
 
-The provider export sorts by single-server coverage first. Its 133 declared servers overlap because one skill can depend on several. The 180 single-server skills use 92 distinct servers. Keep the chat prompt small by looking up only the requested skill and its operations. The shipped skill index already uses 117,551 of 122,000 configured prompt characters. Before adding many more provider families, separate shared registry validation from per-provider pins so an unrelated adapter addition need not invalidate every reviewed graph.
+The provider export sorts by single-server coverage first. Its 133 declared servers overlap because one skill can depend on several. The 179 single-server skills use 92 distinct servers. Keep the chat prompt small by looking up only the requested skill and its operations.
 
 For each supported provider family, implement one adapter and review each operation separately.
 
 1. Identify the exact tool, pinned provider code, schema, runtime and skill. Define an argument grammar, scope, effect, timeout, call budget, typed output and incomplete-data behavior.
-2. Add the operation to [the registry](../scripts/workflow_studio/registry.py), its source pins, input validation and dispatcher. Reject unknown operations before inventory or provider access. Share the contract through [onboarding](../scripts/workflow_studio/onboarding.py).
+2. For supported no-argument reads add an [operation manifest](../scripts/workflow_studio/operations/) and select a [reviewed adapter](../scripts/workflow_studio/adapters/). Keep the registry stable. Reject unknown operations before inventory or provider access. Share the contract through [onboarding](../scripts/workflow_studio/onboarding.py).
 3. Extend [Swamp planning](../extensions/swamp/netclaw/CATALOG.md) and [evidence](../extensions/swamp/netclaw/EVIDENCE.md) for new output types. Keep device access in the shared dispatcher. The two engines should never maintain separate device implementations.
 4. Test malformed input, denied scope, drift, absent providers, partial results, interrupted turns and both engine orders. Qualify a real supported target. Compare normalized results, call counts, GAIT and independent Swamp history. Measure separate chat turns with complete counters before making efficiency claims.
 5. Document the exact enabled subset and verify draft, save, run, rerun, usage and receipt through chat. Treat broader effects as a separate review.

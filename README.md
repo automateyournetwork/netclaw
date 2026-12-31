@@ -2281,6 +2281,11 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ## Workflow Studio pilot
 
+[Check saved approvals and generate standard reports](docs/WORKFLOW-REPORTS.md).
+Add reviewed read operations independently. Retrieve one verified report or a batch
+in saved step order. Compare paired native and Swamp runs, including cached
+and uncached input, time and measured chat accuracy.
+
 [Run parallel pyATS checks through chat](docs/WORKFLOW-PYATS-FLEET.md).
 Use the same saved version on native NetClaw and optional Swamp to check
 IPv4 BGP, image inventory or CPU and memory across approved IOS XE routers.

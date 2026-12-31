@@ -18,6 +18,9 @@ def main(args):
     home = Path(runtime["home"]).resolve()
     if len(args) == 3 and args[0] == "receipt":
         return delivery.receipt(home, *args[1:])
+    if args and args[0] in ("report", "reports", "compare"):
+        from workflow_studio import reports
+        return reports.execute(home, args)
     if runtime["kind"] != "openclaw":
         raise Refused("The gateway relay requires OpenClaw.")
     if len(args) == 2 and args[0] == "_claim":
@@ -26,7 +29,7 @@ def main(args):
         text, audit = delivery.deliver(home, args)
         print(json.dumps(audit, sort_keys=True), file=sys.stderr)
         return text
-    raise Refused("Use receipt NAME RUN_UUID or run|rerun NAME vN native|swamp SOURCE.")
+    raise Refused("Use receipt|report NAME RUN_UUID, reports|compare NAME vN or run|rerun NAME vN native|swamp SOURCE.")
 
 
 if __name__ == "__main__":

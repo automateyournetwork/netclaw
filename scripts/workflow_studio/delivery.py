@@ -197,6 +197,12 @@ def deliver(home, args):
                              ids_exact=all(x in reply for x in (run, evaluation, report["swamp_run"] or "")),
                              values_exact=all(line in reply.splitlines() for line in expected.splitlines()
                                               if line.startswith(("Private report · ", "Alerts · ", "Steps · "))))
+        from . import fidelity
+        try:
+            fidelity.record(home, run, evaluation, audit)
+        except (OSError, ValueError, TypeError, KeyError, Refused, sqlite3.Error, subprocess.SubprocessError):
+            # A missing secondary measurement cannot undo an evaluated workflow.
+            audit["chat_checks_saved"] = False
         return studio.render(report) + tail, audit
     except (OSError, ValueError, TypeError, KeyError, AttributeError, sqlite3.Error, subprocess.SubprocessError):
         raise Refused(UNCERTAIN) from None
