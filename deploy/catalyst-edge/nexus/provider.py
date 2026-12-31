@@ -5,16 +5,17 @@ The member and device are assigned by its client certificate. There are no
 arbitrary targets, CLI, URL, secret, prompt, credentials or write parameters.
 """
 
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import json
 import os
-from pathlib import Path
 import re
 import ssl
 import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
@@ -24,6 +25,7 @@ from verify_genie import COMMANDS
 HERE = Path(__file__).resolve().parent
 PSIRT = (HERE / "../../../mcp-servers/cisco-psirt-mcp").resolve()
 CVE = r"CVE-[0-9]{4}-[0-9]{4,11}"
+KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 VERSION = r"[0-9]{1,2}\.[0-9]{1,2}\([0-9]{1,3}[A-Za-z0-9.]*\)[A-Za-z0-9.]{0,12}"
 
 
@@ -93,27 +95,51 @@ def advisory(version):
         sys.path.insert(0, str(PSIRT))
     from server import check_version
 
+    observed = time.time()
     response = check_version("nxos", version)
     if response["outcome"] not in ("advisories_found", "none_published"):
         raise ValueError("Cisco PSIRT unavailable")
+    if response["cache"] == "hit":
+        age = response["cache_age_seconds"]
+        if type(age) is not int or not 0 <= age < 86400:
+            raise ValueError("Invalid Cisco cache age")
+        # The disk cache rounds elapsed seconds down. Use the older bound.
+        observed -= age + 1
+    elif response["cache"] not in ("miss", "refreshed"):
+        raise ValueError("Unknown Cisco cache state")
+    records = response["advisories"]
+    if (
+        not isinstance(records, list)
+        or (response["outcome"] == "advisories_found") != bool(records)
+        or response["advisory_count"] != len(records)
+    ):
+        raise ValueError("Inconsistent Cisco results")
     items = []
-    for a in response["advisories"][:36]:
+    truncated = len(records) > 36
+    seen = set()
+    for a in records[:36]:
         if not re.fullmatch(r"cisco-sa-[A-Za-z0-9_-]{2,92}", a["advisory_id"]):
             raise ValueError
+        if a["advisory_id"] in seen or not isinstance(a["cves"], list):
+            raise ValueError("Invalid Cisco advisory")
+        seen.add(a["advisory_id"])
+        refs = [s for s in a["cves"] if isinstance(s, str) and re.fullmatch(CVE, s)][:30]
+        truncated |= len(refs) != len(a["cves"])
         items.append(
             dict(
                 id=a["advisory_id"],
                 title=clipped(a["title"]),
                 severity=clipped(a["severity"]),
-                cves=[s for s in a["cves"] if re.fullmatch(CVE, s)][:30],
+                cves=refs,
                 updated=clipped(a.get("last_updated", "")),
             )
         )
     return dict(
         state=response["outcome"],
-        count=len(response["advisories"]),
+        count=len(records),
         advisories=items,
-        truncated=len(items) < len(response["advisories"]),
+        truncated=truncated,
+        observed=observed,
         source="Cisco PSIRT openVuln",
         applicability="Release match only. Check model, features and vendor conditions.",
     )
@@ -136,10 +162,12 @@ def nvd(ids):
         r.raise_for_status()
         data = r.json()
     rows = []
+    seen = set()
     for record in data["vulnerabilities"]:
         c = record["cve"]
-        if c["id"] not in ids:
+        if c["id"] not in ids or c["id"] in seen:
             raise ValueError
+        seen.add(c["id"])
         metric = next(
             (
                 m["cvssData"]
@@ -158,7 +186,7 @@ def nvd(ids):
                 cvss=metric.get("version"),
             )
         )
-    missing = sorted(set(ids) - {r["id"] for r in rows})
+    missing = sorted(set(ids) - seen)
     return dict(
         state="partial" if missing else "verified",
         source="NVD · Cisco PSIRT references",
@@ -166,6 +194,68 @@ def nvd(ids):
         missing=missing,
         count=len(rows),
     )
+
+
+def kev(ids):
+    """Compare locally. Neither the query nor any provider credential goes to CISA."""
+    body = bytearray()
+    started = time.monotonic()
+    with (
+        httpx.Client(timeout=4, trust_env=False, follow_redirects=False) as client,
+        client.stream("GET", KEV_URL, headers={"Accept-Encoding": "identity"}) as response,
+    ):
+        if response.status_code != 200:
+            raise ValueError("Incomplete CISA catalog")
+        for chunk in response.iter_raw():
+            if len(body) + len(chunk) > 6 * 1024 * 1024 or time.monotonic() - started > 5:
+                raise ValueError("CISA catalog exceeds budget")
+            body.extend(chunk)
+    catalog = json.loads(body)
+    release = catalog["dateReleased"]
+    if not isinstance(release, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z", release
+    ):
+        raise ValueError("Invalid CISA date")
+    stamp = datetime.fromisoformat(release)
+    rows = catalog["vulnerabilities"]
+    if (
+        not isinstance(rows, list)
+        or not rows
+        or type(catalog["count"]) is not int
+        or catalog["count"] != len(rows)
+        or not re.fullmatch(r"[0-9]{4}\.[0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?", catalog["catalogVersion"])
+        or stamp.timestamp() > time.time() + 5
+        or stamp.year < 2021
+    ):
+        raise ValueError("Invalid CISA catalog")
+    listed = {r["cveID"] for r in rows}
+    if len(listed) != len(rows) or not all(re.fullmatch(CVE, x) for x in listed):
+        raise ValueError("Invalid CISA identifiers")
+    return {"date": stamp.date().isoformat(), "checked": len(ids), "ids": sorted(listed.intersection(ids))}
+
+
+def enrich(ids):
+    if not ids:
+        return nvd([])
+    failures = (
+        httpx.HTTPError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        OverflowError,
+        RecursionError,
+    )
+    try:
+        result = nvd(ids)
+    except failures:
+        result = {"state": "partial", "count": 0, "records": [], "missing": ids, "source": "NVD unavailable"}
+    try:
+        result["kev"] = kev(ids)
+    except failures:
+        # An absent catalog is unknown. Keep any NVD evidence.
+        result["kev"] = None
+    return result
 
 
 class Provider:
@@ -181,20 +271,28 @@ class Provider:
             def cached(key, fetch):
                 now = time.time()
                 old = self.cache.get(key)
-                if old and old["observed"] > now - 3600:
+                if old and 0 <= now - old["observed"] < 3600:
                     return old
-                result = dict(fetch(), observed=now)
+                result = fetch()
+                result.setdefault("observed", now)
                 if len(self.cache) > 8:
                     self.cache.clear()
-                self.cache[key] = result
+                if result["state"] != "partial" and result.get("kev", True) is not None:
+                    self.cache[key] = result
                 return result
 
             found = cached(("psirt", version), lambda: advisory(version))
             if member == "psirt":
                 return found
             ids = sorted({cve for r in found["advisories"] for cve in r["cves"]})
-            out = cached(("cve", version, tuple(ids)), lambda: nvd(ids))
-            return dict(out, state="partial") if found["truncated"] else out
+            limited = found["truncated"] or len(ids) > 100
+            ids = ids[:100]
+            out = cached(("cve", version, tuple(ids)), lambda: enrich(ids))
+            return dict(
+                out,
+                state="partial" if limited else out["state"],
+                observed=min(found["observed"], out["observed"]),
+            )
 
     def check(self, member, request):
         expected = {"device", "version", "at"}

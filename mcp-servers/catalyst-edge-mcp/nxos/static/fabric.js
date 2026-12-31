@@ -1625,7 +1625,7 @@ const agentNames = {
   netbox: 'NetBox',
   pyats: 'pyATS · Genie',
   psirt: 'Cisco PSIRT',
-  cve: 'CVE · NVD',
+  cve: 'CVE · NVD and CISA KEV',
   compare: 'Compare switches',
 };
 const roleHelp = {
@@ -1635,7 +1635,7 @@ const roleHelp = {
     'Independently parses the same NX-OS sample with Genie. Compare rows to identify parser gaps. A difference alone does not prove a network fault.',
   psirt:
     'Looks up Cisco advisories for the NX-OS release. A release match still needs an affected platform and configuration.',
-  cve: 'Checks the CVE identifiers referenced by Cisco against NVD. Missing records and missing scores stay visible.',
+  cve: 'Looks up Cisco references in NVD and the CISA Known Exploited Vulnerabilities catalog. Unlisted references still need review.',
   compare:
     'Requests one current observation from the pinned peer. Both devices must be fresh, distinct and within 90 seconds of each other. Checks assume two directly connected independent VTEPs and a common core.',
 };
@@ -1750,7 +1750,7 @@ function checkInfo(row, r) {
   if (!r) return '<p class="empty">No task result yet.</p>';
   const observed = ['cve', 'psirt'].includes(row) ? (r.observed ?? r.at) : r.at;
   const at = Number.isFinite(observed) ? new Date(observed * 1000).toLocaleString() : 'unknown';
-  let body = `<div class="agent-foot">${chip(r.state)}<span>NX-OS ${esc(r.version)}</span><span>Observed ${esc(at)}</span></div>`;
+  let body = `<div class="agent-foot">${specialistBadge(row, r)}<span>NX-OS ${esc(r.version)}</span><span>Observed ${esc(at)}</span></div>`;
   if (row === 'pyats') {
     body += table(r.checks, { key: 'Table', edge: 'Edge', genie: 'Genie', state });
     for (const c of r.checks) {
@@ -1792,7 +1792,9 @@ function checkInfo(row, r) {
     if (r.truncated)
       body += '<div class="alert">Cisco results truncated. Review the remaining advisories.</div>';
   } else {
-    if (r.missing?.length) body += `<div class="alert">Missing ${esc(r.missing.join(', '))}</div>`;
+    body += kevCoverage(r.kev);
+    if (r.kev?.ids?.length) body += `<div class="alert">Listed in KEV · ${esc(r.kev.ids.join(', '))}</div>`;
+    if (r.missing?.length) body += `<div class="alert">Missing from NVD · ${esc(r.missing.join(', '))}</div>`;
     body += table(r.records, {
       id: [
         'CVE',
@@ -1803,6 +1805,10 @@ function checkInfo(row, r) {
       score: 'Base',
       severity: 'Rating',
       status: 'NVD status',
+      kev: [
+        'KEV',
+        (a) => (r.kev?.ids ? (r.kev.ids.includes(a.id) ? chip('Listed', 'warning') : 'Unlisted') : 'Unknown'),
+      ],
     });
   }
   return body;

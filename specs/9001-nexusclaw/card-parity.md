@@ -23,7 +23,7 @@ Open the named tab under `/edge` using the fragment in the table. The traffic, m
 | Temperature (`vitals.temperature`) | Conditional | `#operations` · Chassis and sensors | The virtual chassis can omit physical sensor readings. |
 | Feeds (`feeds`) | Live | `#telemetry` · Management feeds | Each source has its own status and receipt time. An idle feed cannot prove delivery. |
 | Security · PSIRT advisories (`psirtcard`) | Live | `#security` · Cisco PSIRT | Inspect advisory candidates for the measured release. Review applicability independently. |
-| Security · CVE check (`cvecard`) | Live | `#security` · CVE · NVD | Version matches are candidates for triage. |
+| Security · CVE check (`cvecard`) | Live | `#security` · CVE · NVD and CISA KEV | Live NVD references require applicability review. Dated KEV coverage was verified on the provider and awaits a fresh on-switch receipt. |
 | NetBox (`nbcard`) | Live | `#members` · NetBox | Both peers returned no matching inventory entry. The preview has no inventory side effects. |
 | Checks · on-demand tests (`testcard`) | Adapted | `#diagnostics` · Independent checks | Operators can run a parser check or a paired read. The builder runs the lab cases separately. |
 | Last test results (`testlast`) | Adapted | `#agents` · Fabric comparison | Last comparison with observation times. Member results retain their own source and age. |

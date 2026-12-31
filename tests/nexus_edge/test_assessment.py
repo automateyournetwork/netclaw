@@ -160,6 +160,24 @@ def test_provider_cache_is_not_a_new_clean_result():
         assert indexed(payload(f))["result-cve"]["status"] != "ok"
 
 
+@pytest.mark.parametrize("missing", ["truncated", "observed", "advisories"])
+def test_no_advisory_pass_requires_complete_coverage_and_source_time(missing):
+    f = inputs()
+    result = f["reports"]["psirt"]["result"]
+    result.update(state="none_published", count=0, advisories=[], observed=NOW)
+    result.pop(missing)
+    assert indexed(payload(f))["result-psirt"]["status"] == "unknown"
+
+
+def test_incomplete_list_retains_known_cisco_findings():
+    f = inputs()
+    result = f["reports"]["psirt"]["result"]
+    result.update(truncated=True, count=49)
+    check = indexed(payload(f))["result-psirt"]
+    assert check["status"] == "warn"
+    assert "Partial list includes 5 Critical" in check["evidence"]
+
+
 def test_gauges_bound_and_independent_of_container_resources():
     t = {"resources": {"cpu": 0, "memory": 92.5}, "environment": {"temperatures": []}}
     s = a.system_sample(t)

@@ -64,6 +64,34 @@ async function readDirectory(refresh = false) {
     scheduleReads();
   }
 }
+function specialistBadge(role, result) {
+  if (role === 'cve' && result.state === 'verified') return chip('NVD records retrieved', '');
+  if (role === 'psirt' && result.state === 'advisories_found')
+    return chip('Review release matches', 'warning');
+  return chip(result.state);
+}
+function kevCoverage(kev) {
+  const listed = Array.isArray(kev?.ids) ? kev.ids.length : kev?.listed;
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(kev?.date) ||
+    !Number.isInteger(kev.checked) ||
+    kev.checked < 1 ||
+    kev.checked > 100 ||
+    !Number.isInteger(listed) ||
+    listed < 0 ||
+    listed > kev.checked
+  )
+    return '<p class="pad">CISA KEV coverage unknown.</p>';
+  return (
+    '<p class="pad"><strong>CISA KEV · ' +
+    esc(kev.date) +
+    '</strong> · ' +
+    esc(listed) +
+    ' of ' +
+    esc(kev.checked) +
+    ' listed. Check applicability on this switch.</p>'
+  );
+}
 function remoteReceipt(job) {
   if (!job) return '';
   const jobState = job.state;
@@ -82,7 +110,7 @@ function remoteReceipt(job) {
   if (jobState !== 'completed')
     return `<p class="pad" role="status">${esc(labels[jobState] || jobState)}</p>`;
   const r = job.result;
-  let body = `<div class="agent-foot">${chip(r.state)}<span>${esc(job.ref)} · ${esc(when(r.at ?? job.received))}</span></div>`;
+  let body = `<div class="agent-foot">${specialistBadge(r.member, r)}<span>${esc(job.ref)} · ${esc(when(r.at ?? job.received))}</span></div>`;
   if (r.advisory_only) {
     if (r.state === 'ready' || r.state === 'not_ready')
       return (
@@ -137,6 +165,8 @@ function remoteReceipt(job) {
         : 'Unknown',
       ...(r.missing == null ? {} : { Missing: r.missing }),
     }) +
+    (r.member === 'cve' ? kevCoverage(r.kev) : '') +
+    (r.truncated ? '<p class="pad">The advisory or CVE list is incomplete.</p>' : '') +
     (r.state === 'no references'
       ? '<p class="pad">No Cisco references to check. Vulnerability status is unknown.</p>'
       : '') +

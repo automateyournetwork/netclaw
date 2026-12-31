@@ -6,6 +6,7 @@ import json
 import re
 import time
 
+from .assessment import kev_detail
 from .fabric import CARDS, PLATFORM
 from .operations import WHY as OP_WHY
 from .paths import IP, VRF, path_answer
@@ -190,6 +191,8 @@ def delegated_answer(directory, q):
         return "No current remote inventory is verified. Check the pinned connections in Agents."
     advice = "jev" in q
     role = next((k for k in NEXUS_SKILLS if k in q), None)
+    if not role and re.search(r"\b(kev|cisa|nvd)\b", q):
+        role = "cve"
     visible = [
         r
         for r in directory["rows"]
@@ -210,7 +213,8 @@ def delegated_answer(directory, q):
                 line += f" · {r['probability']:.1%} probability of yes"
             output.append("- " + line)
         else:
-            line = f"- {r['device']} · {code} · {r['state']} · {r['count']} " + (
+            state = "records retrieved" if code == "cve" and r["state"] == "verified" else r["state"]
+            line = f"- {r['device']} · {code} · {state} · {r['count']} " + (
                 "parser comparisons"
                 if code == "pyats"
                 else "release references"
@@ -224,6 +228,10 @@ def delegated_answer(directory, q):
                 at = r.get("provider_at")
                 stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(at)) if at else "unknown"
                 output.append(f"  Provider observation · {stamp}. Device applicability unconfirmed.")
+                if code == "cve":
+                    output.append("  " + kev_detail(r.get("kev"), time.time()))
+                elif r.get("truncated"):
+                    output.append("  The advisory or CVE list is incomplete.")
             if code == "pyats":
                 output.extend(
                     f"  {row['key']} · Edge {row['edge']} · Genie {row['genie']} · {row['state']}"
@@ -327,7 +335,7 @@ def answer(s, message):
             q,
         )
         or (re.search(r"\bgreen\b", q) and not re.search(r"\b(vrf|tenant|vlan|vni)\b", q))
-        or (re.search(r"\b(psirt|advisories)\b", q) and re.search(r"\b(cves?|nvd)\b", q))
+        or (re.search(r"\b(psirt|advisories)\b", q) and re.search(r"\b(cves?|nvd|kev|cisa)\b", q))
     ):
         return summary(s)
     reply = telemetry_answer(s, q) or member_answer(s, q)

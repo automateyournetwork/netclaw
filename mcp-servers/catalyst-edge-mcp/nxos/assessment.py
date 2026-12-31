@@ -8,8 +8,10 @@ import hashlib
 import json
 import math
 import os
+import re
 import stat
 import tempfile
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 ROLES = {"psirt": "Cisco PSIRT", "cve": "NVD references", "netbox": "NetBox", "pyats": "pyATS Genie"}
@@ -164,10 +166,53 @@ def _system_sample(t):
     return {"gauges": gauges, "states": states}
 
 
+def kev_date(value, now):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return False
+    try:
+        return date(2021, 1, 1) <= date.fromisoformat(value) <= datetime.fromtimestamp(now + 5, UTC).date()
+    except (ValueError, OverflowError, OSError, TypeError):
+        return False
+
+
+def kev_summary(result):
+    """Validate catalog coverage against the exact NVD inputs, including missing records."""
+    data = result.get("kev")
+    if not isinstance(data, dict) or not kev_date(data.get("date"), result.get("at")):
+        return None
+    matches = data.get("ids")
+    records, missing = result.get("records"), result.get("missing")
+    if not all(isinstance(v, list) for v in (matches, records, missing)) or not all(
+        isinstance(r, dict) for r in records
+    ):
+        return None
+    refs = [r.get("id") for r in records] + missing
+    if (
+        not count(data.get("checked"))
+        or not 1 <= len(refs) == data["checked"] <= 100
+        or not all(
+            isinstance(x, str) and re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,11}", x) for x in refs + matches
+        )
+        or len(set(refs)) != len(refs)
+        or len(set(matches)) != len(matches)
+        or not set(matches).issubset(refs)
+    ):
+        return None
+    return {"date": data["date"], "checked": len(refs), "listed": len(matches)}
+
+
+def kev_detail(brief, now):
+    if isinstance(brief, dict) and kev_date(brief.get("date"), now):
+        checked, listed = brief.get("checked"), brief.get("listed")
+        if count(checked) and count(listed) and 1 <= checked <= 100 and listed <= checked:
+            return f"CISA KEV {brief['date']} · {listed} of {checked} listed."
+    return "CISA KEV coverage unknown."
+
+
 def report(name, result):
     state = result.get("state")
     if name == "psirt":
-        rows = result.get("advisories", [])
+        rows = result.get("advisories")
         if (
             state not in ("advisories_found", "none_published")
             or not count(result.get("count"))
@@ -176,10 +221,16 @@ def report(name, result):
         ):
             return {}
         n = result["count"]
-        if (state == "none_published") != (n == 0) or len(rows) != n or result.get("truncated"):
+        partial = result.get("truncated") is True
+        if (state == "none_published") != (n == 0) or len(rows) > n:
+            return {}
+        if n and (not rows or (len(rows) < n and not partial)):
+            return {}
+        if not n and (result.get("truncated") is not False or "observed" not in result):
             return {}
         return dict(
             total=n,
+            partial=partial,
             **{
                 k: sum(str(v.get("severity", "")).lower() == k for v in rows)
                 for k in ("critical", "high", "medium")
@@ -193,7 +244,11 @@ def report(name, result):
             return {}
         if "count" in result and (not count(result["count"]) or result["count"] != len(rows)):
             return {}
-        return {"total": len(rows), "partial": state == "partial" or bool(result.get("missing"))}
+        return {
+            "total": len(rows),
+            "partial": state == "partial" or bool(result.get("missing")),
+            "kev": kev_summary(result),
+        }
     if name == "netbox":
         if state == "matched" and (
             result.get("count") != 1 or not count(result.get("observed")) or result.get("missing") != []
@@ -352,21 +407,33 @@ def assessment(name, row, now):
         sizes = [row.get(k) for k in ("critical", "high", "medium")]
         if all(count(n) for n in sizes) and sum(sizes) <= total:
             if total:
+                if row.get("partial") is True:
+                    return (
+                        "warn",
+                        note
+                        + f"{total} release candidates. Partial list includes {sizes[0]} Critical. Review on the switch.",
+                    )
                 return (
                     "warn",
                     note
                     + f"{total} release candidates. {sizes[0]} Critical, {sizes[1]} High, {sizes[2]} Medium. Device applicability unconfirmed.",
                 )
+            if row.get("partial") is not False:
+                return "unknown", "Cisco advisory coverage is incomplete."
             return (
                 "unknown" if stale else "ok"
             ), note + "Cisco reported no published advisories for this release in the last query."
     if name == "cve" and count(total) and type(row.get("partial")) is bool:
+        coverage = kev_detail(row.get("kev"), now)
         if row["partial"]:
-            return "warn", note + f"{total} NVD records returned. The reference lookup was incomplete."
+            return (
+                "warn",
+                note + f"{total} NVD records. Lookup incomplete. {coverage} Applicability unconfirmed.",
+            )
         if total:
             return (
                 "warn",
-                note + f"{total} NVD records for Cisco advisory references. Applicability needs review.",
+                note + f"{total} NVD records for Cisco references. {coverage} Applicability needs review.",
             )
         return (
             "unknown",

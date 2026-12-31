@@ -11,6 +11,8 @@ import secrets
 import threading
 import time
 
+from .assessment import kev_summary
+
 NEXUS_SKILLS = {
     "netbox": "nexus-netbox-inventory",
     "pyats": "nexus-pyats-verify",
@@ -195,11 +197,20 @@ def specialist(code, device, text, now):
             if len(items) > min(result["count"], 100):
                 raise ValueError
             ids = [r["id"] for r in items]
-            if any(not re.fullmatch(pattern, x) for x in ids):
+            if any(not isinstance(x, str) or not re.fullmatch(pattern, x) for x in ids) or len(ids) != len(
+                set(ids)
+            ):
                 raise ValueError
             result["ids"] = ids[:36]
+            if code == "psirt" and (obj.get("truncated") or len(ids) != result["count"]):
+                if not result["count"]:
+                    raise ValueError
+                result["truncated"] = True
             if code == "cve":
                 result["missing"] = count(len(obj["missing"]))
+                if len(ids) != result["count"] or not isinstance(obj["missing"], list):
+                    raise ValueError
+                result["kev"] = kev_summary(obj)
         elif obj["state"] in ("matched", "drift"):
             for k in ("observed", "documented"):
                 if k in obj:

@@ -27,6 +27,7 @@ function renderers(ports) {
       fabric.slice(fabric.indexOf('function rows('), fabric.indexOf('function table(')),
       fabric.slice(fabric.indexOf('const subtitle ='), fabric.indexOf('\n', fabric.indexOf('const subtitle ='))),
       fabric.slice(fabric.indexOf('function ospfInterfaces('), fabric.indexOf('function routing(')),
+      fabric.slice(fabric.indexOf('function checkInfo('), fabric.indexOf('function rolePanel(')),
     ].join('\n'),
     view,
   );
@@ -65,6 +66,41 @@ test('traffic overview includes quiet ports and keeps missing observations disti
   const missing = renderers([{ state: 'unavailable', format: 'IPFIX' }]).trafficPulse();
   assert.match(missing, /IPFIX ↗<\/span><strong>—</);
   assert.match(missing, /Capture ↗<\/span><strong>—</);
+});
+
+test('CVE lookup success never draws a green verification badge on either switch', () => {
+  const view = renderers();
+  const id = 'CVE-2025-1234';
+  const result = {
+    member: 'cve',
+    version: '10.6(2)',
+    at: 1798675200,
+    state: 'verified',
+    count: 1,
+    ids: [id],
+    records: [{ id, status: 'Modified' }],
+    missing: [],
+  };
+  for (const listed of [0, 1, null]) {
+    const catalog = { date: '2026-12-30', checked: 1 };
+    const local = view.checkInfo('cve', {
+      ...result,
+      kev: listed == null ? null : { ...catalog, ids: listed ? [id] : [] },
+    });
+    const remote = view.remoteReceipt({
+      state: 'completed',
+      ref: 'read',
+      result: { ...result, missing: 0, kev: listed == null ? null : { ...catalog, listed } },
+    });
+    for (const body of [local, remote]) {
+      assert.match(body, /NVD records retrieved/);
+      assert.doesNotMatch(body, /\[verified\]|undefined|NaN/);
+      if (listed == null) assert.match(body, /CISA KEV coverage unknown/);
+      else assert.ok(body.includes(listed + ' of 1 listed') && body.includes(catalog.date));
+    }
+    if (listed === 1) assert.match(local, /Listed in KEV · CVE-2025-1234/);
+    else assert.doesNotMatch(local, /Listed in KEV/);
+  }
 });
 
 test('a completed remote comparison still presents each individual check state', () => {

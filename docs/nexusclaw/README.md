@@ -105,7 +105,7 @@ The parent separates **open incidents** from **checks needing review**. A health
 | 16 switch | CPU, memory, sensors, modules, interfaces, counters, time, CoPP, SSH, AAA, CDP, LLDP, gateways, EVPN routes, MAC and ARP |
 | 10 feeds | Both NX-API paths, NETCONF, RESTCONF, gNMI, syslog, SNMPv3, on-box software IPFIX and NetFlow v9, local log |
 | 4 member heartbeats | Is the expected scoped member available? |
-| 4 member results | Cisco PSIRT release candidates, NVD references, NetBox inventory and pyATS Genie comparisons |
+| 4 member results | Cisco PSIRT release candidates, NVD references with CISA KEV coverage, NetBox inventory and pyATS Genie comparisons |
 
 To include feed and specialist evidence, provision the following **new** directory under the existing private Edge data directory, on a filesystem supporting Linux ownership and the setgid bit. Set `NETCLAW_NXOS_HUD_DETAIL=1` in the same private `peer.env` before starting the peer. Keep the existing origin setting.
 
@@ -118,6 +118,14 @@ The Edge process writes up to 4 KiB of typed summaries here. Only this directory
 Use each switch’s member actions for new checks. Opening the HUD does not call providers. An available member may have no recent result. The card uses the provider observation time when present, labels previous findings and drops results after 24 hours or earlier on loss of authority, failed reads or app restart. Cisco release matches require an applicability review. The NVD count covers records referred to by the Cisco advisories and can overlap them. Never add the two counts or treat zero references as a clean scan.
 
 The parent labels older six-check reports as limited. A disconnected channel, expired observation or unavailable Gateway changes the badge to **Stale**. The previous evidence remains readable. A Nexus observation expires after at most 150 seconds. For older Catalyst agents whose report ages past five minutes on an otherwise connected channel, choose **Read latest report**. The HUD asks the previously verified, pinned Catalyst peer for its current inventory. It verifies the peer again and checks the version and timestamp before refreshing the page. This action never runs a switch command or a specialist check.
+
+### Interpret security results
+
+**NVD records retrieved** means the CVE member obtained records for Cisco's references. The member also checks the same identifiers against the [CISA Known Exploited Vulnerabilities catalog](https://github.com/cisagov/kev-data). A result such as “0 of 18 listed” applies to that dated catalog and those 18 references. It leaves platform applicability and exposure unresolved. Review the Cisco advisory, exact model, enabled features and applicable fixes before making a change.
+
+The leaf shows listed identifiers even when NVD is missing a record. The parent sees a date and counts. If the catalog is missing or invalid, coverage is unknown. If only part of a reference list is available, the card labels the lookup incomplete. Older providers supply no KEV evidence.
+
+The provider preserves the age of a Cisco disk cache hit across restarts. A CVE result uses the oldest observation among its inputs. Running a member again can return earlier evidence. A previous warning still needs review, and an old clean result cannot pass a current check.
 
 ### Reconcile a green fabric with unresolved findings
 
@@ -276,6 +284,8 @@ provider-env/bin/python "$ROLE/provider_tls.py" "$TRUST" "$RELAY_IP" "$LEAF"
 The helper issues device-specific certificates for 180 days. Plan replacement before expiry. Transfer only `ca.pem`, `member.pem` and `member.key` from each role's directory to the corresponding `members/<role>/` on that leaf. Maintain UID 10002 ownership and private modes. Keep `provider/` and its key on the management host. Never copy a member's `home/` between switches.
 
 Supply `NETBOX_URL` and a read token in `NETBOX_TOKEN`, Cisco openVuln credentials in `CISCO_CLIENT_ID` and `CISCO_CLIENT_SECRET`, a private `CISCO_PSIRT_CACHE_DIR` and optionally `NVD_API_KEY` through a protected service environment. Set a separate loopback `NEXUS_PROVIDER_PORT` for each instance. Start and supervise the [provider](../../deploy/catalyst-edge/nexus/provider.py) with those settings.
+
+For KEV coverage, allow the provider host to read the [public CISA catalog](https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json) over HTTPS. On an explicit CVE request with Cisco references, the provider downloads the catalog without credentials or query parameters and compares the IDs locally. NVD receives CVE identifiers. Cisco receives the release. The switch needs no new internet access. Update the provider from the matching kit to get the cache timing correction and KEV support.
 
 ```sh
 export NETCLAW_NXOS_DEVICE="$LEAF"

@@ -7,7 +7,7 @@ import re
 import threading
 import time
 
-from .assessment import observed_at
+from .assessment import kev_detail, kev_summary, observed_at
 from .directory import TARGETS, TICKET
 from .guidance import GUIDE
 from .insights import compare
@@ -211,6 +211,8 @@ class Federation:
                     or not recent(result["at"], time.time())
                 ):
                     raise ValueError
+                if action == "cve" and data.get("kev") is not None and not kev_summary(data):
+                    result = dict(result, result=dict(data, kev=None))
             again = self.status(force=True)
             with self.lock:
                 if action == "compare":
@@ -328,16 +330,19 @@ def member_answer(s, q):
         if unseen:
             lines.append("Also needs review · " + ", ".join(unseen[:4]))
         return "\n".join(lines)[:4200]
-    match = re.search(r"\b(netbox|pyats|genie|psirt|cves?|advisories|nvd)\b", q)
+    match = re.search(r"\b(netbox|pyats|genie|psirt|cves?|advisories|nvd|cisa|kev|known[ -]exploited)\b", q)
     if match:
-        name = {"genie": "pyats", "advisories": "psirt", "nvd": "cve", "cves": "cve"}.get(match[1], match[1])
+        name = {"genie": "pyats", "advisories": "psirt"}.get(match[1], match[1])
+        if name not in ROLES:
+            name = "cve"
         saved = f.get("reports", {}).get(name)
         row = next((r for r in s.get("specialists", []) if r["role"] == name), None)
         if not saved or saved.get("stale") or saved.get("failed") or (row and not row["observed_at"]):
             prior = row["detail"] + " " if row and row["observed_at"] else ""
             return prior + f"Run the {name} member check in Members for a current, authenticated result."
         r = saved["result"]
-        lines = [saved["member"] + " · " + r["state"] + " · " + r["version"]]
+        state = "NVD records retrieved" if name == "cve" and r["state"] == "verified" else r["state"]
+        lines = [saved["member"] + " · " + state + " · " + r["version"]]
         if name == "netbox":
             if r["state"] == "absent":
                 lines.append(
@@ -369,11 +374,17 @@ def member_answer(s, q):
             lines.append(
                 f"{r['count']} Cisco release matches. Check model and enabled features before assessing exposure."
             )
+            if r.get("truncated"):
+                lines.append("The advisory or CVE list is incomplete.")
             lines.extend(f"- {c['severity']} · {c['id']}" for c in r["advisories"][:10])
         if name == "cve":
             lines.append(
                 f"{len(r['records'])} NVD records for Cisco references. {len(r['missing'])} missing. Applicability requires review."
             )
+            coverage = kev_summary(r)
+            lines.append(kev_detail(coverage, time.time()))
+            if coverage and coverage["listed"]:
+                lines.append("Listed references · " + ", ".join(r["kev"]["ids"]))
             lines.extend(
                 f"- {c['id']} · {c['severity']} · {c['score']}" for c in r["records"] if c["id"].lower() in q
             )

@@ -26,7 +26,7 @@ class Delegations:
 
     async def add_context(self, snapshot, who, message):
         if re.search(
-            r"\b(jev|remote (?:risk |member |peer )?(?:members?|checks?|netbox|pyats|cves?|psirt)|paired (?:leaf|switch) (?:netbox|pyats|cves?|psirt))\b",
+            r"\b(jev|remote (?:risk |member |peer )?(?:members?|checks?|netbox|pyats|cves?|psirt|kev|cisa|nvd)|paired (?:leaf|switch) (?:netbox|pyats|cves?|psirt|kev|cisa|nvd))\b",
             message,
             re.I,
         ):
