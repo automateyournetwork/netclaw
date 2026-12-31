@@ -40,7 +40,7 @@ jobs:
           python-version: '3.12'
       - run: npm --prefix extensions/netclaw-vscode ci --ignore-scripts
       - run: node scripts/dev/build-catalog.mjs --check
-      - run: python3 scripts/build-catalog.py --check
+      - run: python3 scripts/dev/build-catalog.py --check
       - run: python3 scripts/dev/check-catalog-metadata.py
       - run: python3 scripts/verify-catalog-coverage.py
       - run: python3 -m unittest discover -s tests -p test_setup_catalog.py

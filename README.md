@@ -4,11 +4,11 @@
 
 # NetClaw
 
-A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://github.com/openclaw/openclaw) or [Hermes](https://github.com/NousResearch/hermes-agent), with **276 skills and 199 MCP integrations** (142 registered MCP servers plus 57 optional external integrations in its catalog). Investigate live networks, learn from your own documentation, coordinate specialist agents, and carry out approved changes with baselines, verification and an immutable audit trail. Available tools and HUD controls depend on the selected runtime and installed components.
+A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://github.com/openclaw/openclaw) or [Hermes](https://github.com/NousResearch/hermes-agent), with **277 skills and 199 MCP integrations** (142 registered MCP servers plus 57 optional external integrations in its catalog). Investigate live networks, learn from your own documentation, coordinate specialist agents, and carry out approved changes with baselines, verification and an immutable audit trail. Available tools and HUD controls depend on the selected runtime and installed components.
 
 Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one NetClaw, or build [a risk of specialist NetClaws](#a-risk-of-netclaws-in2n) behind a single Border.
 
-**[NexusClaw preview](docs/releases/2.2.7.md)** brings NetClaw Edge to NX-OS. Follow a tenant across VXLAN and EVPN, compare observations from two switches, and review a proposed lab change with the switch login.
+**[NexusClaw for NX-OS](docs/nexusclaw/README.md)** runs NetClaw Edge on both Nexus leaves. Trace a MAC or IP through a tenant, inspect sampled IPFIX and NetFlow v9, and compare the local answer with the other leaf and the Itential Gateway. [2.2.8 notes](docs/releases/2.2.8.md) · [Card and Viz comparison](specs/9001-nexusclaw/card-parity.md)
 
 **[AristaClaw preview](docs/aristaclaw/README.md)** brings NetClaw Edge to Arista EOS. It runs in containers on the switch, shows live OSPF, EVPN and VXLAN state, and can add a read-only AI agent to chat. Qualified on two virtual switches (vEOS-lab) only. [What was tested](specs/9002-aristaclaw/verification.md)
 
@@ -37,7 +37,7 @@ appear with their eligible owners and separate prerequisites. See the
 [setup guide](docs/COMMS-SETUP.md) and [current installer evidence](specs/155-border-channel-setup/verification.md).
 Discovery, saved configuration, authentication, connection and delivery are separate results.
 
-**Reference:** [Architecture](#architecture) · [MCP servers](#mcp-servers-199) · [Skills](#skills-276) · [Workflows](#standard-workflows) · [Safety](#safety)
+**Reference:** [Architecture](#architecture) · [MCP servers](#mcp-servers-199) · [Skills](#skills-277) · [Workflow Studio](#workflow-studio-pilot) · [Workflows](#standard-workflows) · [Safety](#safety)
 
 ## NetClaw 2.0 — one NetClaw for the whole team
 
@@ -461,6 +461,18 @@ Reconfigure anytime:
 
 ---
 
+## NetClaw on a Nexus switch
+
+During a virtual data center test one leaf reported 98% CPU. Its neighbor independently saw a capacity problem when it compared the two switches. Both sent their observations to the existing Itential Gateway. The traffic probes still passed. After two distinct clean samples, both agents recorded recovery and kept the unrelated clock and control-plane warnings open.
+
+**NexusClaw** runs a Border and four Risk members on each leaf for NetBox, Cisco PSIRT, CVE and pyATS. Sign in with switch AAA at `/edge`. Follow a MAC, ARP or EVPN binding, inspect QoS and on-box header samples, or request an independent read from a pinned peer. The existing Itential Gateway receives bounded incident reports and offers Jev advice. Use `/viz` for the flow river and fabric views, `/chat` for local questions and `/chat/canvas` for the workspace. Reviewed changes follow a separate proposal, approval, apply and verification workflow.
+
+The [parent health card](docs/nexusclaw/README.md#interpret-the-40-checks) separates fabric incidents from specialist findings. Its 40 checks include switch gauges, routing, telemetry, member availability and evidence from Cisco PSIRT, NVD, NetBox and pyATS. The [CVE result](docs/nexusclaw/README.md#interpret-security-results) includes dated CISA KEV coverage when available. A successful lookup leaves device applicability open. The operator can open the named switch over HTTPS. Expired reports display as stale. In the [two-leaf verification](specs/9001-nexusclaw/verification.md#live-parent-verification-on-december-31) both cards stayed yellow with no open fabric incidents because each had four specialist results to review.
+
+The CML lab used two Nexus 9300v switches, an IOS core and four logical endpoints. Software on the switches exported sampled records from explicitly selected fabric ports. Private HTTPS transport, external credentials and full Genie parsing ran off the switches. The [measured comparison](specs/9001-nexusclaw/card-parity.md) identifies unsupported hardware signals, direct Slack delivery and browser enrollment limits.
+
+[Install and operate NexusClaw](docs/nexusclaw/README.md) · [MCP tools](mcp-servers/catalyst-edge-mcp/README.md) · [Compare with CatClaw](specs/9001-nexusclaw/parity.md) · [Review the evidence](specs/9001-nexusclaw/verification.md)
+
 ## NetClaw on a Catalyst 9300 (Edge Border, under development)
 
 A NetClaw Border can run **on the switch itself** as an IOx app: it speaks BGP, OSPF and IS-IS, takes syslog, SNMP traps, NetFlow and gNMI, and a small set of read-only members
@@ -557,7 +569,7 @@ claw
   <img src="ui/netclaw-visual/logos/netclawvisualhud.png" alt="NetClaw Visual HUD — operations workspace" width="800">
 </p>
 
-The capability catalogue covers currently 199 MCP integrations and 276 skills; configured entries are not proof of live connectivity.
+The capability catalogue covers currently 199 MCP integrations and 277 skills; configured entries are not proof of live connectivity.
 
 The function-first HUD opens on standard Chat, with an operations dashboard and a preserved, branching
 **Canvas** workspace. Inspect internal Claws, mobile edges and external neighbours;
@@ -604,7 +616,7 @@ security modes and Canvas storage; it does not pull Git or restart services.
 <details>
 <summary>Full platform capability overview</summary>
 
-A CCIE-level AI network engineering coworker. Built on [OpenClaw](https://github.com/openclaw/openclaw) with Anthropic Claude, 276 skills, and 199 MCP integrations for complete network automation with ITSM gating, source-of-truth reconciliation, immutable audit trails, gNMI streaming telemetry, NetFlow/IPFIX flow telemetry, Canvas/A2UI inline network visualizations, packet capture analysis, GitHub config-as-code, GitLab DevOps (issues, merge requests, pipelines, repositories, wikis), Jenkins CI/CD (job monitoring, build triggering, log analysis, SCM tracking), Chrome DevTools browser automation (visualization render QA, controller GUI gap-filling, undocumented API discovery, headless or watchable-headed), Computer Use full-desktop automation (legacy desktop-only tools with no browser or API path, virtual XFCE desktop with VNC/noVNC Watch Mode), Cisco CML lab simulation, ContainerLab containerized network labs, Cisco NSO orchestration, Cisco SD-WAN vManage monitoring, Grafana observability (dashboards, Prometheus, Loki, alerting, incidents), Prometheus direct PromQL monitoring, Kubeshark Kubernetes traffic analysis, Cisco Meraki Dashboard management, Cisco ThousandEyes network intelligence, AWS and Azure cloud networking, Cisco Secure Firewall policy auditing, Check Point Security (15 MCPs: policy, threat intel, gateway, SASE, malware), Itential network orchestration, Juniper JunOS device automation, Arista CloudVision Portal monitoring, F5 BIG-IP pyATS iControl REST coverage, Infoblox DDI, Palo Alto Panorama, FortiManager, Batfish offline configuration analysis, UML diagram generation, EVPN/VXLAN fabric workflows, live BGP/OSPF control-plane participation, OSPF/IS-IS link-state and BGP topology analysis over stored Topolograph snapshots, nmap network scanning, gtrace path analysis and IP enrichment, Slack-native operations, Cisco WebEx-native operations, Microsoft 365 integration, Twilio voice/SMS, Twitter/X integration, Claroty OT/IoT asset management, Forward Networks digital twin, Ollama local LLM routing, an offline agentic RAG document knowledge base (cited answers from user-uploaded vendor guides and standards), layered Memory MCP, MemPalace persistent AI memory, and Lantronix Percepxion/SLC out-of-band console-server management (fleet-wide and direct single-device), and Tines automation stories (read, build, change and run, gated and confirmed).
+A CCIE-level AI network engineering coworker. Built on [OpenClaw](https://github.com/openclaw/openclaw) with Anthropic Claude, 277 skills, and 199 MCP integrations for complete network automation with ITSM gating, source-of-truth reconciliation, immutable audit trails, gNMI streaming telemetry, NetFlow/IPFIX flow telemetry, Canvas/A2UI inline network visualizations, packet capture analysis, GitHub config-as-code, GitLab DevOps (issues, merge requests, pipelines, repositories, wikis), Jenkins CI/CD (job monitoring, build triggering, log analysis, SCM tracking), Chrome DevTools browser automation (visualization render QA, controller GUI gap-filling, undocumented API discovery, headless or watchable-headed), Computer Use full-desktop automation (legacy desktop-only tools with no browser or API path, virtual XFCE desktop with VNC/noVNC Watch Mode), Cisco CML lab simulation, ContainerLab containerized network labs, Cisco NSO orchestration, Cisco SD-WAN vManage monitoring, Grafana observability (dashboards, Prometheus, Loki, alerting, incidents), Prometheus direct PromQL monitoring, Kubeshark Kubernetes traffic analysis, Cisco Meraki Dashboard management, Cisco ThousandEyes network intelligence, AWS and Azure cloud networking, Cisco Secure Firewall policy auditing, Check Point Security (15 MCPs: policy, threat intel, gateway, SASE, malware), Itential network orchestration, Juniper JunOS device automation, Arista CloudVision Portal monitoring, F5 BIG-IP pyATS iControl REST coverage, Infoblox DDI, Palo Alto Panorama, FortiManager, Batfish offline configuration analysis, UML diagram generation, EVPN/VXLAN fabric workflows, live BGP/OSPF control-plane participation, OSPF/IS-IS link-state and BGP topology analysis over stored Topolograph snapshots, nmap network scanning, gtrace path analysis and IP enrichment, Slack-native operations, Cisco WebEx-native operations, Microsoft 365 integration, Twilio voice/SMS, Twitter/X integration, Claroty OT/IoT asset management, Forward Networks digital twin, Ollama local LLM routing, an offline agentic RAG document knowledge base (cited answers from user-uploaded vendor guides and standards), layered Memory MCP, MemPalace persistent AI memory, and Lantronix Percepxion/SLC out-of-band console-server management (fleet-wide and direct single-device), and Tines automation stories (read, build, change and run, gated and confirmed).
 
 </details>
 
@@ -881,7 +893,7 @@ Optional [Convergence](docs/CONVERGENCE.md) connects a separately operated obser
 > Adding one? Follow **[docs/ADDING-AN-MCP.md](docs/ADDING-AN-MCP.md)** and run
 > `python3 scripts/dev/reconcile-mcp.py` before pushing — CI enforces it.
 
-> Adding a new MCP server or skill? Run `python3 scripts/verify-inventory-counts.py` before opening your PR — it computes the true skill/MCP counts from the codebase and flags any documentation that has drifted out of sync, so these numbers don't need to be manually recounted (see [spec 047](specs/047-docs-inventory-reconciliation/quickstart.md) for details).
+> Adding a new MCP server or skill? Run `python3 scripts/dev/verify-inventory-counts.py` before opening your PR — it computes the true skill/MCP counts from the codebase and flags any documentation that has drifted out of sync, so these numbers don't need to be manually recounted (see [spec 047](specs/047-docs-inventory-reconciliation/quickstart.md) for details).
 
 | # | MCP Server | Repository | Transport | Function |
 |---|------------|------------|-----------|----------|
@@ -1082,7 +1094,7 @@ flowchart LR
 
 The six controls prepare, start, inspect, request one fictional event, stop and retrieve evidence. Google credentials, budget reservations and termination stay backend-owned. Recording playback needs no provider API. [Genie setup](docs/GENIE-WORLDS.md).
 
-## Skills (276)
+## Skills (277)
 
 ### Migration conversion and rehearsal (1)
 
@@ -1121,6 +1133,7 @@ Questions are authored dynamically; none of these skills executes a network chan
 | **pyats-packet-capture** | Small packet captures on a Cisco IOS XE port or its control plane, saved as a pcap. Time and packet limits, approval first, and nothing left on the device. |
 | **pyats-guest-shell** | Run a short, approved Python script on an IOS XE device itself, in Guest Shell. Checks first which apps are running, and returns output, errors and exit status. |
 | **pyats-health-check** | 8-step health procedure with threshold tables and severity ratings. Cross-references NetBox for expected vs actual interface state. Fleet-wide parallel execution via pCall. GAIT audit trail. |
+| **[workflow-studio](docs/WORKFLOW-STUDIO.md)** | Create, save and rerun a Daily BGP Health report in chat. Local demo or allowlisted IOS XE lab reads, GAIT receipts and optional Swamp checks. |
 | **pyats-routing** | Full routing table analysis with route source codes and ECMP. OSPF: neighbor states, LSA types 1-7, LSDB analysis, SPF runs. BGP: 11-step best path selection, NOTIFICATION error codes, policy verification. EIGRP: DUAL states, SIA detection. Redistribution audit. |
 | **pyats-security** | 9-step CIS-style audit: management plane, AAA, ACLs, CoPP, routing auth, infrastructure security, encryption, SNMP. Integrates ISE NAD verification and NVD CVE vulnerability scanning (CVSS >= 7.0). Fleet-wide pCall. GAIT audit trail. |
 | **pyats-topology** | 7-step discovery via CDP/LLDP/ARP/routing peers/interface mapping/VRF/FHRP. Reconciles against NetBox cables (DOCUMENTED/UNDOCUMENTED/MISSING/MISMATCH). Color-coded Draw.io diagrams. Fleet-wide pCall. GAIT audit trail. |
@@ -2278,6 +2291,40 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ---
 
+## Workflow Studio pilot
+
+Save a Daily BGP Health report in chat and reuse it across sessions. This pilot supports one local operator and one IPv4 BGP recipe. Start with the demo in a private NetClaw conversation with the `workflow-studio` skill and GAIT session tracking enabled. Send one message at a time.
+
+```text
+Create a demo daily BGP health report called morning using native.
+Save morning.
+Run morning.
+Rerun morning and show me what changed.
+Show the last morning report.
+Show the verified receipt for morning.
+```
+
+Review the draft before saving it. **The demo intentionally reports CRITICAL.** One synthetic peer is down and another has zero prefixes. No router access or Swamp account is required. A rerun collects fresh evidence and compares it with the previous complete report. Asking for the last report reads stored results.
+
+For live reads, name approved routers and the source explicitly. For example, ask “Create a BGP report called lab-morning on CML routers NC-R1 and NC-R2 using native.” The only router command is `show ip bgp summary`. Choose a new name and say “using Swamp” to evaluate the four health checks with a configured Swamp CLI. NetClaw still collects the data, compares peers and saves the report.
+
+“Daily” describes the report. Scheduling is separate. Ask “Show token usage for morning” after an operator imports the turn counters. Missing measurements appear as unknown.
+
+### Optional Swamp integration
+
+The default engine runs the checks in Python. To try [Swamp](https://swamp-club.com/what-is-swamp), first [set up its CLI and local repository](docs/WORKFLOW-STUDIO.md#optional-swamp-checks) on the NetClaw host. Then use a **new workflow name** in chat.
+
+```text
+Create a demo daily BGP health report called morning-swamp using Swamp.
+Save morning-swamp.
+Run morning-swamp and show the Swamp run ID.
+Rerun morning-swamp and compare it with its previous report.
+```
+
+Both demos should show the same BGP findings. The Swamp report also includes an execution ID for `swamp workflow history get`. NetClaw sends four counts to the [reviewed Swamp workflow](scripts/workflow_studio/workflow-86c277d9-819b-46ca-a3f6-96a21d7def09.yaml) and verifies each assertion. No Swamp extension is required. If Swamp fails, the run stops. Your native workflow remains available.
+
+[Setup, sample output and troubleshooting](docs/WORKFLOW-STUDIO.md) · [Validation and known limits](specs/316-workflow-studio/verification.md)
+
 ## Standard Workflows
 
 ### Health Check
@@ -2877,7 +2924,7 @@ netclaw/
 ├── MISSION01.md                          # Completed — core pyATS + 11 skills
 ├── MISSION02.md                          # Completed — full platform, 78 skills, 32 MCP
 ├── workspace/
-│   └── skills/                           # 276 skill definitions (source of truth)
+│   └── skills/                           # 277 skill definitions (source of truth)
 │       ├── pyats-network/                # Core device automation (8 MCP tools)
 │       ├── pyats-health-check/           # Health + NetBox cross-ref + pCall
 │       ├── pyats-routing/                # OSPF, BGP, EIGRP, IS-IS analysis
@@ -3428,11 +3475,11 @@ See `examples/` for detailed workflow walkthroughs.
 | MISSION01 | Complete | Core pyATS agent, 7 skills, Markmap, Draw.io, RFC, NVD CVE, SOUL v1 |
 | MISSION02 | Complete | Full platform — 37 MCP servers, 82 skills (18 pyATS, 9 domain, 3 F5, 3 CatC, 3 M365, 1 GitHub, 1 packet analysis, 5 CML, 1 ContainerLab, 2 NSO, 1 Itential, 1 FMC, 1 SD-WAN, 1 Grafana, 1 Prometheus, 1 Kubeshark, 1 RADKit, 5 Meraki, 2 ThousandEyes, 5 AWS, 3 GCP, 1 JunOS, 1 Arista CVP, 1 UML, 1 protocol participation, 6 utility, 4 Slack), 6 workspace files, SOUL v2 |
 | [038-docs-hud-refresh](specs/038-docs-hud-refresh/) | Superseded | First attempt at reconciling drifted skill/MCP counts (targeted 179 skills / 43 MCP servers as of 2026-06-23). Never re-run after 8 later feature branches merged, so counts drifted again — superseded by 047 below. |
-| [047-docs-inventory-reconciliation](specs/047-docs-inventory-reconciliation/) | Complete | Reconciled all skill/MCP counts to ground truth (186 skills, 108 MCP integrations) across README/SOUL/SOUL-SKILLS/mcp-servers docs; added `scripts/verify-inventory-counts.py` so this doesn't drift silently again; confirmed Azure, Batfish, GitLab, and NetFlow/IPFIX were already shipped but undocumented in the MCP Servers table. |
-| [048-chrome-devtools-browser-inspection](specs/048-chrome-devtools-browser-inspection/) | Complete | Integrated the official `chrome-devtools-mcp` server (Chrome DevTools team) with two new skills — `browser-viz-verify` (screenshot/console QA on NetClaw's own generated visualizations) and `browser-gui-inspect` (controller-agnostic GUI gap-filling, undocumented vendor API discovery via network-request capture, general web-GUI automation, Watch Mode). Registered twice — `chrome-devtools-mcp` (headless, default) and `chrome-devtools-mcp-visible` (headed, per FR-015 — a real Chrome window an operator can watch live, platform-agnostic). Auth via one-time manual sign-in into a persistent Chrome profile — NetClaw never touches credentials. Counts now 188 skills, 110 MCP integrations (verified via `scripts/verify-inventory-counts.py`). |
+| [047-docs-inventory-reconciliation](specs/047-docs-inventory-reconciliation/) | Complete | Reconciled all skill/MCP counts to ground truth (186 skills, 108 MCP integrations) across README/SOUL/SOUL-SKILLS/mcp-servers docs; added `scripts/dev/verify-inventory-counts.py` so this doesn't drift silently again; confirmed Azure, Batfish, GitLab, and NetFlow/IPFIX were already shipped but undocumented in the MCP Servers table. |
+| [048-chrome-devtools-browser-inspection](specs/048-chrome-devtools-browser-inspection/) | Complete | Integrated the official `chrome-devtools-mcp` server (Chrome DevTools team) with two new skills — `browser-viz-verify` (screenshot/console QA on NetClaw's own generated visualizations) and `browser-gui-inspect` (controller-agnostic GUI gap-filling, undocumented vendor API discovery via network-request capture, general web-GUI automation, Watch Mode). Registered twice — `chrome-devtools-mcp` (headless, default) and `chrome-devtools-mcp-visible` (headed, per FR-015 — a real Chrome window an operator can watch live, platform-agnostic). Auth via one-time manual sign-in into a persistent Chrome profile — NetClaw never touches credentials. Counts now 188 skills, 110 MCP integrations (verified via `scripts/dev/verify-inventory-counts.py`). |
 | [306-community-security-hardening](specs/306-community-security-hardening/) | Complete | Integrates Bobby G Roberts' ([@BobbyGR](https://github.com/BobbyGR)) eight reviewed security, runtime and installer hardening PRs: verified installer sources, locked AWS MCP runtimes, isolated MCP environments, multivendor command authorization, HUD session binding, reduced container privileges and a locked-down Blender MCP (sub-specs 307–312). Applied with `cherry-pick -x`, so Bobby is the Git author of every change. Thank you, Bobby. |
 | [049-merge-modular-installer](specs/049-merge-modular-installer/) | Complete | Merged a community-contributed modular TUI installer (PR #96 by @calcuttin) — `scripts/lib/catalog.sh` (component catalog) + `scripts/lib/tui.sh` + `scripts/lib/install-steps.sh`, replacing the monolithic `install.sh` with a thin dispatcher. Retrofitted spec 048's Chrome DevTools component into the new catalog, backfilled 9 previously undocumented catalog gaps, added `scripts/verify-catalog-coverage.py`, and amended the constitution to 1.2.0 (Principle XI now references the modular installer files). Pushed directly to the contributor's fork branch to preserve attribution. |
-| [050-computer-use-desktop](specs/050-computer-use-desktop/) | Complete | Integrated OpenClaw's own ClawHub `computer-use` skill (Xvfb+XFCE virtual desktop, 17 xdotool-driven actions) as a full-desktop automation capability for legacy tools with no browser or API path — new `desktop-gui-inspect` skill (read/confirm only, VNC/noVNC Watch Mode) plus a `computer-use` installer catalog entry. Live testing caught and fixed two real upstream/environment bugs: generated VNC/noVNC systemd units were not loopback-only by default (now patched and verified via `ss -tlnp` on every install, per FR-004) and the installed skill's action scripts were non-executable (`chmod +x` now applied automatically). Counts now 189 skills, 111 MCP integrations (verified via `scripts/verify-inventory-counts.py`). |
+| [050-computer-use-desktop](specs/050-computer-use-desktop/) | Complete | Integrated OpenClaw's own ClawHub `computer-use` skill (Xvfb+XFCE virtual desktop, 17 xdotool-driven actions) as a full-desktop automation capability for legacy tools with no browser or API path — new `desktop-gui-inspect` skill (read/confirm only, VNC/noVNC Watch Mode) plus a `computer-use` installer catalog entry. Live testing caught and fixed two real upstream/environment bugs: generated VNC/noVNC systemd units were not loopback-only by default (now patched and verified via `ss -tlnp` on every install, per FR-004) and the installed skill's action scripts were non-executable (`chmod +x` now applied automatically). Counts now 189 skills, 111 MCP integrations (verified via `scripts/dev/verify-inventory-counts.py`). |
 | [062-rag-mcp](specs/062-rag-mcp/) | Complete | Added the Agentic RAG Knowledge Base: a fully offline `rag-mcp` FastMCP server (10 tools) where users teach NetClaw by uploading documents via Slack attachment, the new HUD Knowledge panel, or URL (confirmed depth-1 crawl). Structure-aware chunking with breadcrumbs, hybrid dense (bge-small) + BM25 retrieval fused by RRF and reranked by a local cross-encoder, mandatory citations on every retrieved claim, honest-miss behavior with a 3-rounds-per-sub-query budget, HIIL-gated delete/re-index, and opt-in secret-scrubbed snapshots with always-visible staleness. SOUL.md/TOOLS.md/memory-skill updates encode the four-source knowledge hierarchy (parametric / Memory / RAG / live MCP) — the RAG store at `~/.openclaw/rag/` is strictly separate from Memory MCP. 65 offline tests; golden-set evaluation harness ships with the format only (operator supplies real documents). Counts now 191 skills, 113 MCP integrations. |
 
 ## Asynchronous MCP Tasks

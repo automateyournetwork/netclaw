@@ -7,23 +7,29 @@ raw configuration, console, shell, telemetry selector or enrollment routes.
 import asyncio
 import json
 import re
-from policy import PolicyError
-from .changes import Changes, exact
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-import time
 
+import chat_app
+import mcp_bridge
+from policy import PolicyError
 from starlette.applications import Starlette
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-import chat_app
-import mcp_bridge
-from .answer import answer, card, context, facts, local_turn, summary
+from .answer import WHY, answer, card, context, facts, local_turn, summary
+from .assessment import edge_payload, local_results, write_edge
+from .changes import Changes, exact
+from .delegation import Delegations
+from .directory import TARGETS, TICKET
 from .fabric import CARDS, PLATFORM
-from .management import Management
+from .federation import ROLES, Federation
+from .hud import device_path
 from .ingress import EventIngress
-from .federation import Federation, ROLES
+from .management import Management
+from .operations import container_usage, visualization
+from .traffic import Traffic, flow_feeds, project
 
 STATIC = Path(__file__).parent / "static"
 HEADERS = {
@@ -49,6 +55,8 @@ def static(name):
 def build_nexus(rt, sess, login, logout, token):
     management = Management(rt)
     federation = Federation(rt.env)
+    traffic = Traffic(rt.nexus.path.parent / "traffic", rt.nexus.identity)
+    remote = Delegations(federation, rt.audit)
     rt.nexus_ingress = EventIngress(rt)
     rt.nexus_changes = Changes(rt)
     if PLATFORM == "eos":
@@ -56,11 +64,26 @@ def build_nexus(rt, sess, login, logout, token):
 
         rt.nexus_wording = localize   # chat_app.py must not import device code
 
-    def snapshot():
+    def snapshot(operator=False, visual=False):
         s = rt.nexus.view()
+        if s["state"] in ("current", "partial") and s["tables"].get("host") == rt.nexus.identity:
+            s["traffic"] = project(traffic.view(), operator=operator, visual=visual)
+        else:
+            s["traffic"] = {"state": "unavailable"}
         s["feeds"] = management.status()
+        if s["state"] in ("current", "partial"):
+            s["feeds"].update(flow_feeds(s["traffic"]))
+        if "local_log" in s["tables"]:
+            s["feeds"]["NX-OS log"] = dict(
+                state="current" if s["state"] in ("current", "partial") else "stale",
+                last=s.get("finished"),
+                detail="Local read · operational metadata from the last 64 messages",
+            )
+        s["runtime"] = dict(container_usage(), uptime_s=max(0, int(time.time() - rt.started)), mode=rt.mode)
         s["chat"] = rt.nexus_chat
         s["federation"] = federation.view()
+        if PLATFORM == "nxos":
+            s["specialists"] = local_results(s, rt.nexus.identity, time.time())
         s["cards"] = [
             dict(c, state=management.verdict(s["feeds"])) if c["id"] == "telemetry" else c
             for c in s["cards"]
@@ -75,14 +98,52 @@ def build_nexus(rt, sess, login, logout, token):
     rt.nexus_snapshot = snapshot
     rt.nexus_turn = local_turn
     rt.nexus_context = context
+    rt.nexus_delegations = remote
+
+    handoff = Path(rt.env.get("NETCLAW_EDGE_DATA", "/var/lib/netclaw")) / "nexus-hud"
+
+    def share_readings(window):
+        # A provisioned, group-isolated directory is the opt-in. Never put
+        # events, endpoint rows or raw member responses on this mount.
+        if PLATFORM != "nxos" or not federation.enabled or not handoff.is_dir():
+            return
+        sample = rt.nexus.view()
+        if (
+            sample["state"] not in ("current", "partial")
+            or sample["tables"].get("host") != rt.nexus.identity
+            or sample["tables"]["version"]["name"] != rt.nexus.identity
+        ):
+            return
+        feeds = management.status()
+        feeds.update(flow_feeds(window))
+        if "local_log" in sample["tables"]:
+            feeds["NX-OS log"] = dict(state="current", last=sample["finished"])
+        version = sample["tables"]["version"]["version"]
+        payload = edge_payload(rt.nexus.identity, version, feeds, federation.view(), time.time())
+        write_edge(handoff, payload)
+
+    async def collect_flows():
+        # Read atomically replaced windows even with the dashboard closed.
+        while True:
+            window = await asyncio.to_thread(traffic.view)
+            try:
+                await asyncio.to_thread(share_readings, window)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RuntimeError):
+                # A failed publication expires independently. Keep sampling.
+                pass
+            await asyncio.sleep(10)
 
     @asynccontextmanager
     async def lifespan(app):
         await rt.start_listeners()
         await management.start()
+        flows = asyncio.create_task(collect_flows())
         try:
             yield
         finally:
+            flows.cancel()
+            await asyncio.gather(flows, return_exceptions=True)
+            await remote.stop()
             await management.stop()
             for transport in rt._udp:
                 transport.close()
@@ -98,20 +159,31 @@ def build_nexus(rt, sess, login, logout, token):
             or req.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")
         ):
             return j({"ok": False, "error": "Use HTTPS from the switch sign-in page."}, 403)
-        return await login(req)
+        response = await login(req)
+        if req.query_params.get("view") == "viz" and response.status_code == 303:
+            destination = response.headers.get("location")
+            if destination == "/edge":
+                response.headers["location"] = "/viz"
+            elif destination in ("/?e=1", "/?e=2"):
+                response.headers["location"] = destination + "&view=viz"
+        return response
 
     async def home(req):
         if sess(req):
-            return RedirectResponse("/edge", 303)
+            return RedirectResponse("/viz" if req.query_params.get("view") == "viz" else "/edge", 303)
         return static("login.html")
 
     viz_root = Path(rt.env.get("NETCLAW_EDGE_VIZ_DIST") or "/opt/netclaw/catalyst-edge-viz")
-    if not rt.env.get("NETCLAW_EDGE_VIZ_DIST") and not viz_root.is_dir():
+    bundled = STATIC.parent / "viz-dist"
+    if bundled.is_dir() and not bundled.is_symlink():
+        # A versioned application overlay carries its matching hashed assets.
+        viz_root = bundled
+    elif not rt.env.get("NETCLAW_EDGE_VIZ_DIST") and not viz_root.is_dir():
         viz_root = STATIC.parents[3] / "deploy/catalyst-edge/viz-dist"
 
     async def viz(req):
         if not sess(req):
-            return RedirectResponse("/", 303)
+            return RedirectResponse("/?view=viz", 303)
         name = req.path_params.get("name")
         if name is None:
             html = viz_root / "nexus-viz.html"
@@ -132,7 +204,21 @@ def build_nexus(rt, sess, login, logout, token):
 
     async def asset(req):
         name = req.path_params["name"]
-        if name not in ("fabric.css", "fabric.js", "chat.js", "chat.css", "login.js", "icon.svg"):
+        if PLATFORM == "nxos" and "/edge/nexus/" + name == device_path(rt.nexus.identity):
+            # Only the configured switch alias can redirect, and its destination
+            # is the same local dashboard with the usual switch sign-in.
+            return RedirectResponse("/edge", 303, headers=HEADERS)
+        if name not in (
+            "fabric.css",
+            "fabric.js",
+            "layout.js",
+            "observations.js",
+            "delegation.js",
+            "chat.js",
+            "chat.css",
+            "login.js",
+            "icon.svg",
+        ):
             return j({"ok": False}, 404)
         return static(name)
 
@@ -141,7 +227,7 @@ def build_nexus(rt, sess, login, logout, token):
         return j(
             dict(
                 ok=True,
-                version="2.2.7",
+                version="2.2.8",
                 platform=PLATFORM,
                 phase="ready",
                 mode=rt.mode,
@@ -182,13 +268,34 @@ def build_nexus(rt, sess, login, logout, token):
             )
         )
 
+    def public_events(events):
+        return [
+            {
+                k: e.get(k)
+                for k in (
+                    "received_at",
+                    "source_feed",
+                    "severity",
+                    "severity_name",
+                    "component",
+                    "message",
+                    "trap_oid",
+                )
+            }
+            for e in reversed(events)
+        ]
+
     async def api(req):
         who = sess(req)
         if not who:
             return j({"ok": False, "error": "Sign in required"}, 401)
         path = req.url.path
-        s = await asyncio.to_thread(snapshot)
+        # This count lives on the browser session only. No prompts, task IDs,
+        # installation-wide totals or inferred provider costs cross this boundary.
+        chat_usage = dict(answers=who.get("_nexus_answers", 0), last=who.get("_nexus_answered"))
+        s = await asyncio.to_thread(snapshot, who["role"] == "approver", path == "/edge/viz/api/snapshot")
         if path == "/edge/viz/api/snapshot":
+            members = s["federation"].get("members") or {}
             return j(
                 dict(
                     name=s["tables"].get("host"),
@@ -196,8 +303,26 @@ def build_nexus(rt, sess, login, logout, token):
                     age=s["age"],
                     finished=s["finished"],
                     facts=facts(s),
+                    layers=visualization(
+                        s, rt.events.search(since=time.time() - 3600, limit=500), time.time()
+                    ),
                     history=s["history"],
                     feeds=s["feeds"],
+                    traffic=s["traffic"],
+                    chat_mode=rt.nexus_chat,
+                    chat_usage=chat_usage,
+                    specialists=s.get("specialists", []),
+                    risk_status=[
+                        dict(
+                            {k: r.get(k) for k in ("name", "state", "live", "scoped")},
+                            heartbeat_age_s=r.get("heartbeat_age_s")
+                            if r.get("scoped") and r.get("live") and r.get("state") == "active"
+                            else None,
+                        )
+                        for r in members.get("rows", [])
+                    ]
+                    if members.get("enabled")
+                    else None,
                     federation={
                         k: v
                         for k, v in s["federation"].items()
@@ -222,22 +347,79 @@ def build_nexus(rt, sess, login, logout, token):
         if path.endswith("/feeds"):
             return j(s["feeds"])
         if path.endswith("/timeline"):
-            return j({"changes": s["changes"], "history": s["history"]})
+            try:
+                level = int(req.query_params.get("severity", "7"))
+                window = int(req.query_params.get("seconds", "86400"))
+                text = req.query_params.get("q", "")
+                if not 0 <= level <= 7 or not 60 <= window <= 86400 or len(text) > 120:
+                    raise ValueError
+            except ValueError:
+                return j({"error": "Invalid event filter"}, 400)
+            selected = rt.events.search(
+                text=text, min_severity=level, since=time.time() - window, limit=200
+            )
+            return j(
+                {
+                    "changes": s["changes"],
+                    "history": s["history"],
+                    "events": public_events(selected),
+                    "stats": rt.events.stats(),
+                }
+            )
         if path.endswith("/explain"):
             cid = req.query_params.get("card", "")
             return j(card(s, cid), 200 if cid in CARDS else 404)
-        events = rt.events.search(limit=30)
-        s["events"] = [
-            {
-                k: e.get(k)
-                for k in ("received_at", "source_feed", "severity_name", "component", "message", "trap_oid")
-            }
-            for e in reversed(events)
-        ]
+        s["events"] = public_events(rt.events.search(limit=60))
+        s["event_stats"] = rt.events.stats()
+        s["scope"] = rt.nexus_account(who)
         s["user"] = who["user"]
         s["role"] = who["role"]
+        s["native_clients"] = rt.env.get("NETCLAW_NXOS_CLIENTS") == "1"
+        s["chat_usage"] = chat_usage
+        # Render an evidence dialog against the sample the operator clicked,
+        # without a second round trip or a race with a newer collection.
+        s["cards"] = [
+            dict(
+                c,
+                why=WHY[c["id"]],
+                freshness=s["state"],
+                findings=[i for i in s["findings"] if i["card"] == c["id"]][:10],
+            )
+            for c in s["cards"]
+        ]
         s["control"] = await asyncio.to_thread(rt.nexus_changes.view, who)
         return j(s)
+
+    async def delegation(req):
+        who = sess(req)
+        if not who:
+            return j({"ok": False}, 401)
+        name = req.path_params.get("name")
+        digest = req.path_params.get("digest")
+        if req.method == "POST":
+            if (
+                req.url.scheme != "https"
+                or req.headers.get("origin") != "https://" + req.headers.get("host", "")
+                or req.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+                or req.headers.get("x-edge-action") != "delegate-" + (name or "refresh")
+                or req.headers.get("content-length", "0") != "0"
+                or req.headers.get("transfer-encoding")
+                or req.url.query
+            ):
+                return j({"ok": False}, 403)
+            async for part in req.stream():
+                if part:
+                    return j({"ok": False}, 400)
+            if name and (name not in TARGETS or not re.fullmatch(TICKET, digest or "")):
+                return j({"ok": False}, 404)
+        try:
+            if name:
+                return j(remote.start(who, name, digest), 202)
+            return j(await remote.directory(who, req.method == "POST"))
+        except PermissionError:
+            return j({"ok": False}, 403)
+        except Exception:
+            return j({"ok": False, "error": "Check the current peer, inventory and pending work."}, 503)
 
     async def agent(req):
         who = sess(req)
@@ -383,6 +565,8 @@ def build_nexus(rt, sess, login, logout, token):
         Route("/edge/viz/assets/{name}", viz),
         Route("/edge/mcp/{action}", mcp, methods=["POST"]),
         Route("/edge/api/compare", agent, methods=["POST"]),
+        Route("/edge/api/remote", delegation, methods=["GET", "POST"]),
+        Route("/edge/api/remote/{name}/{digest}", delegation, methods=["POST"]),
         Route("/edge/api/member/{name}/check", agent, methods=["POST"]),
         Route("/edge/api/change/{action}", change, methods=["POST"]),
     ]

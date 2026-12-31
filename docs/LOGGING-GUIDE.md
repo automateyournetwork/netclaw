@@ -60,7 +60,7 @@ argument declarations. Search Documentation → CLI reference for:
 - `scripts/dev/measure-turn-latency.py`: gateway-log turn latency measurements;
   `MEASURE_LOG_SOURCE=file` selects its documented file mode.
 - `scripts/in2n-services.py`: service status and generated service configuration.
-- `scripts/peering-setup.sh` and `scripts/peering-launch.py`: daemon lifecycle and
+- `scripts/peering-setup.sh` and `scripts/federation-control.py`: daemon lifecycle and
   log location. Start/stop actions are mutations, not log reads.
 - `scripts/cloudflared-transport.sh`: transport status and journal commands.
 - `scripts/install.sh`: per-component installer logs (distinct from runtime logs).

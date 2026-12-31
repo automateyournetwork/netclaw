@@ -52,6 +52,7 @@ class InternalChannel(FederationChannel):
         self.member_id = member_id
         self.peer_identity = member_id or "<unauthenticated-member>"
         self.is_border_side = is_border_side
+        self.last_member_heartbeat_monotonic = None
         self.trusted = False          # set True once the member authenticates
         self.strict = False
         self.auth_attempted = False
@@ -63,6 +64,12 @@ class InternalChannel(FederationChannel):
         self.admission_deadline = None
         self.nonce = nonce            # Border-issued challenge (border side)
         self.logger = logging.getLogger(f"n2n.in2n[{self.peer_identity}]")
+
+    def _received_empty_heartbeat(self):
+        # A channel owns its own clock. A replacement must receive a new
+        # heartbeat before the Border can report a transport heartbeat age.
+        if self.is_border_side and self.trusted and self.member_id and not self._closed:
+            self.last_member_heartbeat_monotonic = self.last_frame_monotonic
 
     async def refuse(self, reason):
         """Record one fixed reason per channel, then close even if audit fails."""

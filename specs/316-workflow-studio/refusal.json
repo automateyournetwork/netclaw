@@ -1,0 +1,15 @@
+{
+  "input_tokens": 204251,
+  "cached_input_tokens": 198246,
+  "output_tokens": 1086,
+  "reasoning_output_tokens": 304,
+  "total_tokens": 205337,
+  "uncached_input_tokens": 6005,
+  "calls": 6,
+  "wall_ms": 52762.835599,
+  "workflow_ms": 911.531204,
+  "pair": 8,
+  "engine": "swamp",
+  "status": "refused",
+  "reason": "GAIT workspace mismatch"
+}

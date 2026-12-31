@@ -13,7 +13,9 @@ seconds apart can honestly disagree. Reported as "endpoints contradicting each
 other" in a defect report; the heartbeat age is what actually distinguishes
 "briefly between sockets" from "gone".
 """
+import asyncio
 import json
+import struct
 import os
 import sys
 import time
@@ -61,6 +63,51 @@ def test_edge_and_agent_registries_are_both_consulted():
     s = _svc(member_channels=["a"], edge_channels=["b"])
     assert s.member_liveness(_member("a"))["live"] is True
     assert s.member_liveness(_member("b"))["live"] is True
+
+
+def test_agent_age_requires_a_real_heartbeat_on_this_trusted_channel():
+    from bgp.federation.channel import NCFED_FLAG_CONTINUATION
+    from bgp.federation.internal_channel import InternalChannel
+
+    async def check():
+        mid = "risk/reader"
+        member = _member(mid)
+        service = _svc()
+        reader = asyncio.StreamReader()
+        channel = InternalChannel(reader, None, local_identity="border", member_id=mid,
+                                  is_border_side=True)
+        service.member_channels[mid] = channel
+        loop = asyncio.create_task(channel._read_loop())
+        heartbeat = struct.pack("!IB", 0, 0)
+        try:
+            reader.feed_data(heartbeat)
+            await asyncio.sleep(0)
+            assert channel.last_frame_monotonic is not None
+            assert service.member_liveness(member)["heartbeat_age_s"] is None
+            channel.trusted = True
+            assert service.member_liveness(member)["heartbeat_age_s"] is None
+            reader.feed_data(heartbeat)
+            await asyncio.sleep(0)
+            stamp = channel.last_member_heartbeat_monotonic
+            assert stamp is not None
+            assert 0 <= service.member_liveness(member)["heartbeat_age_s"] < 2
+            channel.member_id = "risk/another"
+            assert service.member_liveness(member)["heartbeat_age_s"] is None
+            channel.member_id = mid
+            reader.feed_data(struct.pack("!IB", 1, NCFED_FLAG_CONTINUATION) + b"{")
+            await asyncio.sleep(0)
+            assert channel.last_member_heartbeat_monotonic == stamp
+            # An illegal heartbeat in a fragmented message cannot refresh age.
+            reader.feed_data(heartbeat)
+            await asyncio.wait_for(loop, timeout=2)
+            assert channel.last_member_heartbeat_monotonic == stamp
+            assert channel._closed
+            assert service.member_liveness(member)["heartbeat_age_s"] is None
+        finally:
+            reader.feed_eof()
+            await loop
+
+    asyncio.run(check())
 
 
 def test_heartbeat_age_is_reported():

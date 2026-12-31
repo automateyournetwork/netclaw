@@ -15,7 +15,7 @@ Everything else is grouped by purpose:
 | `dev/` | Repository checks, CI gates, contract and isolation suites, release preparation, MCP scanners and probes. Nothing an installation runs. |
 | `genie-worlds/`, `jev-audit/`, `patches/`, `systemd/`, `workspace-runtime/` | Feature-specific helpers. |
 
-The installer loads `mcp-probe.py` by name from `installer-readiness.py`. Keep both in the top-level directory. Other runtime dependencies include `build-catalog.py` (the installer and the HUD), `build-hud-reference.py` (the HUD), `check-dependency-pins.py` (`lib/pip-helper.sh`), `verify-catalog-coverage.py` and `verify-inventory-counts.py` (the VS Code extension), `claw-control.mjs` (the VS Code extension) and `install-pyats-genie.py` (`Install-NetClaw-pyATS.ps1`).
+The installer loads `mcp-probe.py` by name from `installer-readiness.py`. Keep both in the top-level directory. Other runtime dependencies include `verify-catalog-coverage.py` (`install-mcp-config.py` and the VS Code extension), `build-hud-reference.py` (`upgrade-hud.sh`), `claw-control.mjs` (the VS Code extension) and `install-pyats-genie.py` (`Install-NetClaw-pyATS.ps1`).
 
 Four wrappers in `integrations/` hand off to a server that stays at the top level, because installed MCP configs point at it: `cisco-iq-enable.sh` (`cisco_iq.py`), `elastic-enable.sh` (`elastic_mcp.py`), `netapi-enable.sh` (`netapi.py`) and `qualys-admin.sh` (`qualys_netclaw.py`). The services that the Proxmox and UniFi enablers write start the downloaded server binary, so no installed unit names an `integrations/` path.
 

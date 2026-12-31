@@ -1,5 +1,16 @@
 # TOOLS.md — Local Infrastructure Notes
 
+## Edge on Nexus
+
+Use the [NexusClaw guide](docs/nexusclaw/README.md) for the independently deployed NX-OS profile. Each switch has its own evidence, browser session, agent and optional Risk members. Read `edge_status` and `edge_posture` before describing a device. Compare two fresh, authenticated observations before using peer evidence. Inventory acknowledgements establish machine receipt only.
+
+## Workflow Studio pilot
+
+The [operator guide](docs/WORKFLOW-STUDIO.md) covers the local chat runner,
+managed pyATS inventory and IPv4 BGP reads, private per-installation state,
+GAIT references and optional Swamp assertions. The native demo needs Python
+and Git. No timer, device authorization or external service is enabled by default.
+
 ## Protected Foundry pilot
 
 The [operator guide](docs/FOUNDRY-QUALIFICATION.md) covers reproducible Linux amd64 inputs, temporary credential mounts, verified TLS and per-user grants. A protected IOS XE binding needs an independently trusted host key and the exact CLI hostname. Keep a failed step with an unknown outcome in the audit record.

@@ -98,7 +98,8 @@ class ConsolePortTests(unittest.TestCase):  # F-012
 
     def test_existing_node_without_port_uses_formula(self):
         client = FakeClient([("/api/labs/demo.unl/nodes/3",
-                              _resp(200, {"status": "success", "data": {"name": "R3", "console": "telnet"}}))])
+                              _resp(200, {"status": "success", "data": {"name": "R3", "console": "telnet"}})),
+                             ("/api/status", _resp(200, {"status": "success", "data": {"version": "6.2.0-4"}}))])
         self.assertEqual(eve_client.get_console_port(client, "/demo.unl", "3"), 32771)
         with self.assertRaises(eve_client.EVEError):
             eve_client.get_console_port(client, "/demo.unl", "../3")

@@ -26,8 +26,8 @@ FIELDS = {
     "received": "type count",
     "vroutes": "vrf prefix protocol hop metric interface",
     "ports": "id interface state protocol members group port flags",
-    "hsrp": "interface group state active standby priority vip virtual addresses",
-    "vrrp": "interface group state master priority vip virtual addresses",
+    "hsrp": "interface vrf group state active standby priority vip virtual addresses",
+    "vrrp": "interface vrf group state master priority vip virtual addresses",
     "bfd": "peer address state interface",
     "pim": "neighbor peer address state interface",
 }
@@ -71,7 +71,7 @@ def observation(s):
     if "resources" in t:
         data["resources"] = {k: t["resources"][k] for k in ("cpu", "memory")}
     if "vpc" in t:
-        data["vpc"] = {k: t["vpc"].get(k) for k in ("domain", "state", "role", "keepalive", "consistency")}
+        data["vpc"] = {k: t["vpc"].get(k) for k in ("domain", "peer", "role", "keepalive", "consistency")}
     if len(json.dumps(out, separators=(",", ":")).encode()) > 19000:
         out.pop("tables")
         out.update(state="unavailable", errors=["oversize"])

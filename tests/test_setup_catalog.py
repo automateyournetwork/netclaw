@@ -42,7 +42,7 @@ class CatalogTests(unittest.TestCase):
             self.assertTrue(skill['reason'])
 
     def test_generator_and_metadata_checks(self):
-        for command in (["python3", "scripts/build-catalog.py", "--check"],
+        for command in (["python3", "scripts/dev/build-catalog.py", "--check"],
                         ["python3", "scripts/dev/check-catalog-metadata.py"]):
             result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

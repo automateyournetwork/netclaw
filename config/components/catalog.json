@@ -33583,13 +33583,13 @@
     {
       "id": "edge-overview",
       "title": "edge-overview",
-      "description": "Index and router for the NetClaw Edge Border on a Catalyst 9300. Use FIRST on any question about the switch it runs on: it says which skill, tool, dashboard card or RISK member answers protocols, hardware, STP, CDP/LLDP, QoS, NetFlow, packet capture, tokens, NetBox, CVE/PSIRT and Jev decisions, and when to look an RFC up.",
+      "description": "Choose an on-switch NetClaw Edge profile. Use NexusClaw for NX-OS, CatClaw for IOS XE and AristaClaw for EOS. Check evidence freshness, capabilities and approval scope.",
       "path": "workspace/skills/edge-overview/SKILL.md",
-      "sha256": "1b5e8b40c919954cb0922ba39951f1af67c30f6b6b9e39e56ddd53cdf8184e35",
+      "sha256": "187b91b16262a1ea87f063a91afab9108cc2b598c7a058f49b6e208b601ff86e",
       "components": [],
       "servers": [],
       "availability": "external",
-      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "reason": "Install the Edge backend separately using scripts/catclaw-install.sh or scripts/catalyst-edge/nexusclaw_kit.py.",
       "links": [
         {
           "role": "skill",
@@ -33748,6 +33748,30 @@
         "mode": "unknown",
         "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
         "source": "workspace/skills/pyats-edge-aetest/SKILL.md"
+      }
+    },
+    {
+      "id": "workflow-studio",
+      "title": "workflow-studio",
+      "description": "Create, preview, save, list and rerun Daily BGP Health workflows in chat. Compare IPv4 BGP neighbors against the previous complete report using synthetic data or explicitly approved IOS XE lab routers. Optional Swamp policy checks.",
+      "path": "workspace/skills/workflow-studio/SKILL.md",
+      "sha256": "01466facdd7c778ac7f72158b794f291982da0489621f91d52227572cb66757d",
+      "components": [],
+      "servers": [],
+      "availability": "supported",
+      "reason": "Single-operator pilot. The synthetic workflow uses Python and Git. Chat requires an active GAIT session. Lab reads use allowlisted pyATS or pinned CML nodes. Swamp requires separate operator setup.",
+      "links": [
+        {
+          "role": "skill",
+          "target": "workspace/skills/workflow-studio/SKILL.md",
+          "unavailableReason": ""
+        }
+      ],
+      "kind": "skill",
+      "access": {
+        "mode": "unknown",
+        "note": "A skill describes procedures. It does not enforce tool permissions or approve configuration changes. Review its linked instructions and available tools.",
+        "source": "workspace/skills/workflow-studio/SKILL.md"
       }
     }
   ],

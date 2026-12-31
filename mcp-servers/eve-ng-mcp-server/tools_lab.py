@@ -31,7 +31,7 @@ def eve_status() -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": True})
 @with_gait_logging("eve_auth")
 def eve_auth() -> str:
     """Verify EVE-NG authentication and return current user details."""
@@ -145,7 +145,7 @@ def eve_get_lab(lab_path: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
 @with_gait_logging("eve_create_lab")
 def eve_create_lab(
     name: str,
@@ -183,7 +183,7 @@ def eve_create_lab(
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_delete_lab")
 def eve_delete_lab(lab_path: str) -> str:
     """
@@ -202,7 +202,7 @@ def eve_delete_lab(lab_path: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
 @with_gait_logging("eve_export_lab")
 def eve_export_lab(lab_path: str) -> str:
     """
@@ -243,7 +243,7 @@ def eve_export_lab(lab_path: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
 @with_gait_logging("eve_import_lab")
 def eve_import_lab(archive_path: str, folder: str = "/") -> str:
     """

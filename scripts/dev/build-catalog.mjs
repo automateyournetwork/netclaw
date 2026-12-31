@@ -24,7 +24,7 @@ for (const skill of catalog.skills) {
   for (const [key,value] of Object.entries(next)) { if (skill[key] !== value) drift = true; skill[key] = value; }
 }
 if (process.argv.includes('--check')) {
-  if (drift) throw Error('Skill descriptors differ; run node scripts/dev/build-catalog.mjs then python3 scripts/build-catalog.py.');
+  if (drift) throw Error('Skill descriptors differ; run node scripts/dev/build-catalog.mjs then python3 scripts/dev/build-catalog.py.');
 } else {
   // Spec 211 F-055: write a sibling temp file, flush it, then rename over the catalog so readers never see a partial file.
   const temp = `${file}.${process.pid}.tmp`;

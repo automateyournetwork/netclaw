@@ -10,12 +10,12 @@ import argparse
 import fcntl
 import json
 import os
-from pathlib import Path
 import re
 import selectors
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 SCHEMA = 1
 MAX_RESULT = 256 * 1024
@@ -55,10 +55,113 @@ COMMANDS = {
     "vpc": "show vpc brief",
     "ports": "show port-channel summary",
     "hsrp": "show hsrp brief",
-    "vrrp": "show vrrp brief",
+    "vrrp": "show vrrp",
     "bfd": "show bfd neighbors",
     "pim": "show ip pim neighbor vrf all",
 }
+# Optional measurements are separate from the routing snapshot so that
+# unsupported hardware reads never invalidate otherwise valid fabric data.
+EXTRA_READS = {
+    "clock": "show clock",
+    "local_log": "show logging last 64",
+    "ntp": "show ntp peer-status",
+    "modules": "show module",
+    "environment": "show environment",
+    "optics": "show interface transceiver",
+    "copp": "show copp status",
+    "aaa": "show aaa authentication",
+    "ssh": "show ssh server",
+    "license": "show license usage",
+    "qos": "show policy-map system type network-qos",
+    "queuing": "show policy-map system type queuing",
+    "queue_ports": "show policy-map interface type queuing | include Ethernet|Service-policy",
+    "queue_counts": "show queuing interface",
+    "storm": "show interface counters storm-control",
+    "tree": "show spanning-tree",
+    "ipv6": "show ipv6 interface brief vrf all",
+    "routes6": "show ipv6 route vrf all",
+}
+
+
+def minimize(key, text):
+    """At the source, keep only the public columns of administrative reads."""
+    if key == "local_log":
+        # Do not persist command strings, usernames, addresses, syslog bodies,
+        # test messages or continuation lines. Keep the device timestamp.
+        meta = re.compile(
+            r"^(\d{4} [A-Z][a-z]{2}\s+\d{1,2} \d\d:\d\d:\d\d)(?:\.\d+)?\s+\S+\s+"
+            r"%([A-Z][A-Z0-9_]{0,29})-([0-7])-([A-Z][A-Z0-9_]{0,63}):"
+        )
+        rows = []
+        for line in text.splitlines():
+            match = meta.match(line)
+            if not match or match[2] in ("USER", "LOCAL0", "LOCAL7"):
+                continue
+            if match[2] == "VSHD" and match[4] != "VSHD_SYSLOG_CONFIG_I":
+                continue
+            rows.append("|".join(match.groups()))
+        return "\n".join(rows[-64:])
+    if key == "modules":
+        return re.split(r"(?m)^\s*Mod\s+(?:Sw|MAC|Online|Status)\b", text, 1)[0]
+    if key == "aaa":
+        out = []
+        for line in text.splitlines():
+            found = re.match(r"^\s*(default|console)\s*:\s*(.+)", line, re.I)
+            if found:
+                methods = [
+                    v.lower()
+                    for v in found[2].split()
+                    if v.lower() in {"group", "local", "none", "radius", "tacacs+"}
+                ]
+                out.append(found[1].lower() + ": " + (" ".join(methods) or "unspecified"))
+        return "\n".join(out)
+    if key == "license":
+        return "\n".join(
+            x.strip()
+            for x in text.splitlines()
+            if re.match(r"(?i)^\s*(?:License Authorization:|Status:\s+[\w -]+|\([\w.-]+\):)\s*$", x)
+        )
+    if key == "ssh":
+        return "\n".join(
+            x.strip()
+            for x in text.splitlines()
+            if re.fullmatch(r"\s*ssh version [12] is (?:enabled|disabled)\s*", x, re.I)
+        )
+    if key == "optics":
+        return "\n".join(
+            x.strip()
+            for x in text.splitlines()
+            if re.match(
+                r"(?i)^\s*(?:(?:Eth(?:ernet)?)\d[\d/]*|transceiver is (?:not applicable|not present|present))\s*$",
+                x,
+            )
+        )
+    return text
+
+
+def supplemental(run, started, used):
+    out = {"reads": {}, "errors": {}}
+    for key, cmd in EXTRA_READS.items():
+        if time.time() - started > 55:
+            out["errors"][key] = "cycle timeout"
+            continue
+        try:
+            raw, problem = run(cmd)
+        except OSError:
+            raw, problem = None, "unavailable"
+        if problem or raw is None or CLI_ERROR.search(raw):
+            out["errors"][key] = problem or "rejected"
+            continue
+        text = minimize(key, raw)
+        size = len(json.dumps(text))
+        if size > MAX_RESULT or used + size > MAX_FILE - 16384:
+            out["errors"][key] = "oversize"
+            continue
+        out["reads"][key] = text
+        used += size
+    return out
+
+
 OPTIONAL = {
     "vpc": ("vpc",),
     "ports": ("lacp",),
@@ -151,6 +254,7 @@ def sample(run=execute):
             known = features(text)
         bundle["reads"][key] = text
         used += size
+    bundle["supplemental"] = supplemental(run, bundle["started"], used)
     bundle["finished"] = time.time()
     return bundle
 
@@ -173,6 +277,10 @@ def publish(directory, result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--fabric-port", action="append", help="Opt in to a lab front panel port, e.g. 1/1")
+    parser.add_argument(
+        "--fabric-prefix", action="append", help="Allowed IPv4 fabric prefix, /16 or narrower"
+    )
     parser.add_argument("--interval", type=int, default=0, help="seconds between samples, 0 for once")
     args = parser.parse_args()
     if args.interval and args.interval < 30:
@@ -185,6 +293,20 @@ def main():
         or root.stat().st_uid != os.geteuid()
     ):
         parser.error("use an existing collector-owned directory with no group or public writes")
+    exporter = None
+    if args.fabric_port or args.fabric_prefix:
+        from concurrent.futures import ThreadPoolExecutor
+
+        if __package__:
+            from . import fabric_export
+        else:
+            import fabric_export
+
+        scope = fabric_export.Scope(args.fabric_port, args.fabric_prefix)
+        folder = root / "traffic"
+        fabric_export.validate_folder(folder)
+        exporter = fabric_export.Exporter(scope)
+
     with (root / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         os.chmod(lock.name, 0o600)
@@ -193,7 +315,25 @@ def main():
         lock.write(str(os.getpid()))
         lock.flush()
         while True:
-            result = sample()
+            if exporter is None:
+                result = sample()
+            else:
+                # Start the observation with the same switch identity as the
+                # routing sample. A failed observation must not stop routing reads.
+                host, error = execute(COMMANDS["host"])
+                name = (host or "").strip()
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    job = (
+                        pool.submit(exporter.observe, name)
+                        if not error and re.fullmatch(r"[\w.-]{1,63}", name)
+                        else None
+                    )
+                    result = sample()
+                    if job and result["reads"].get("host", "").strip() == name:
+                        try:
+                            fabric_export.publish_window(folder, job.result())
+                        except (OSError, ValueError, RuntimeError):
+                            print("Fabric observation unavailable", flush=True)
             publish(root, result)
             if not args.interval:
                 print(

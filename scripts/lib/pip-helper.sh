@@ -20,7 +20,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/installer-env.sh"
 # Before this helper, 130 install sites each decided independently where packages
 # went. Exactly one was interpreter-scoped, and it was written by hand only because
 # its author had just been burned by this. That is not a repeatable safeguard, which
-# is why enforcement is mechanical now: `scripts/check-dependency-pins.py` fails on
+# is why enforcement is mechanical now: `scripts/dev/check-dependency-pins.py` fails on
 # any new bare invocation.
 #
 # Constitution Principle XV ("new dependencies MUST be isolated") is unenforceable
