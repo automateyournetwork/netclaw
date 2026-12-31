@@ -2,9 +2,30 @@
 
 Results below distinguish the two-leaf virtual deployment, isolated container tests, and local fixtures. Device names, original captures, probe addresses, receipts, exact configuration and session state stay in the private lab archive. [Parity and limits](parity.md) tracks the wider CatClaw inventory.
 
+## Live parent verification on December 31
+
+**T040 passed for the two virtual leaves.** Both signed-in switch dashboards worked. The existing Itential Gateway acknowledged a distinct 40-check publication from each on-box Border. The Gateway received two yellow cards with distinct NX-OS names and trusted links. Neither switch had an open fabric incident in the samples below.
+
+| Separate delivery receipts | OK | Review | Unknown | What needed review beyond the four member results |
+|---|---:|---:|---:|---|
+| First leaf | 31 | 6 | 3 | Two earlier on-demand reads |
+| Second leaf | 32 | 5 | 3 | No selected time source in this sample |
+
+These snapshots were taken at different times. Each lacked a temperature and recent syslog and SNMPv3 trap receipts. Earlier events cannot prove current delivery. Both NETCONF and RESTCONF reads succeeded on demand. Both switches selected the private time source during qualification, with intermittent loss of selection. The live CoPP reads confirmed an attached policy.
+
+**Member evidence.** Each leaf reported seven Cisco advisory candidates for the measured release, including five rated Critical. The 18 NVD references overlap that evidence. Zero of those 18 were listed in the December 31 CISA catalog. Applicability to the virtual device remains unconfirmed. Neither inventory lookup found an exact match. All seven pyATS AEtest sections passed on each leaf, with two of nine Genie comparisons still under review. The two differences involved MAC/IP entries and an SVI. The on-switch results, the reads from the opposite leaf and the bounded parent summaries preserved those findings.
+
+**Delivery and recovery.** The first installation exposed a comparison error. The peer gets incident counts while the parent also receives local assessments. The parent could acknowledge a valid update while the sender still showed a pending receipt. Commit [3c9a6a5d](https://github.com/automateyournetwork/netclaw/commit/3c9a6a5ddc16ba3faa27b12ea171b0ebcca04e4a) checks the report prepared for each recipient. Three regression tests cover assessment changes, swapped or expired receipts and incident-only publication. The Nexus suite passed 348 tests. Both switches and the parent agreed on the new versions and revisions. During the second Border replacement, the first leaf and the parent recorded a channel fault, recovery and resolution over about 33 seconds. The switch configurations and delegation grants were preserved.
+
+**How the UI was verified.** Both named HTTPS links opened the intended switch after switch AAA. An approver exercised 22 views, 86 distinct dashboard cards and 27 Viz sections per switch across desktop and phone widths with no reported browser errors. The Gateway check used its live inventory and the HUD renderer at 390 and 1440 pixels. The same reports became stale when the test clock passed expiry. The owner’s signed-in Gateway browser was unavailable. The rendering check used a separate browser and left the live clock and inventory unchanged.
+
+**Independent checks.** The repeat run aligned 40 paired observations and passed 60 direct probes. All 100 distinct chat questions passed, 50 on each switch. Sixty answers explained which measurements required independent probes. A separate set of 100 offline changes to copied observations exercised detection and uncertainty. No generated case was sent to the network. Eight directed member reads and two Jev readiness requests completed. Readiness alone does not establish that an advisory was run.
+
+**Cold start.** The host was available while the existing CML lab was stopped. Starting it restored the saved switch configurations. The volatile Docker storage required a separate application restore. The builder checked six roles, a collector and private paths per leaf. The kit check covered 373 release inputs, 59 application files and 13 provider files. Unattended recovery from a cold start is unqualified. Keep the kit, protected state and recovery instructions outside the virtual switches.
+
 ## Two-leaf follow-up · December 30, 2026 (Toronto)
 
-See the [parent health follow-up](#parent-card-scope-and-freshness) for the later installation, links, lost connectivity and remaining qualification. The December 29 evidence below describes the first installation and earlier findings. The [card and visualization inventory](card-parity.md) names the actual equivalents, adaptations, missing hardware evidence and missing workflows.
+See the [parent health follow-up](#parent-card-scope-and-freshness) for the later installation, links, lost connectivity and qualification pending at that stage. The December 29 evidence below describes the first installation and earlier findings. The [card and visualization inventory](card-parity.md) names the actual equivalents, adaptations, missing hardware evidence and missing workflows.
 
 ### Installed application and transport
 
@@ -221,7 +242,7 @@ The following stages have different evidence. The earlier release observations a
 1. **Live fabric and device links.** At `cee6f117`, after private time synchronization and control-plane policy verification, both switches had zero open fabric incidents. Both authenticated named HTTPS paths opened their own dashboard. Each switch delivered six protocol checks and the correct hostname, release and link to the existing pinned parent. The Gateway matched the sender's version and revision for each sample. All 40 paired fabric comparisons aligned and the 60 direct path checks passed. Those checks do not assess security. A green card from this earlier generation was too broad.
 2. **Live Gateway.** The updated web component identifies NX-OS and distinguishes two named links. A signed-out read and refresh both returned 401. The remaining ten supervised processes and the grants digest were unchanged. Both Nexus channels had already lost connectivity. The deployed model marked both cached six-check reports stale. Private Chrome rendering of the same inventory showed two stale badges at widths of 390 and 1440 pixels. A signed-in browser session on the Gateway was unavailable for this observation.
 3. **Isolated release images.** The two inspected Linux images at `580062d1` passed a read-only handoff test using the Edge and peer service UIDs. Both earlier specialist reports produced 40 checks and yellow cards in offline Chrome. Both later reports with no specialist results showed unknown assessments. The four image readbacks and six browser views used captured evidence. No replay was inserted in a running agent or Gateway. The production HUD build passed, 857 HUD tests passed and one was skipped. The Nexus suite passed 276 Python tests and three renderer tests. The EOS suite passed 61. Catalyst passed 1,689 with six skips and four warnings.
-4. **Qualification still required.** Switch access was lost before the 40-check kit could be installed. A live acceptance requires new member requests, a current signed publication per leaf, the corresponding parent receipt, a separately authenticated dashboard and verification that existing fabric and grant state were preserved. The earlier 40 paired comparisons concern the network and are a different test.
+4. **At this stage.** Switch access was lost before the 40-check kit could be installed. The outstanding acceptance required new member requests, a current signed publication per leaf, the corresponding parent receipt, a separately authenticated dashboard and verification that existing fabric and grant state were preserved. The earlier 40 paired comparisons concern the network and are a different test.
 
 In the recorded specialist run the two leaves shared the same release. Each result contained seven Cisco advisory candidates and 18 associated NVD records. The release totals overlap. Genie and the local parser agreed on seven of nine comparisons before formatting diagnostics. NetBox returned no exact name match. Treat these as dated findings requiring review even when every member is reachable. No additional security probes or device remediation were performed.
 
@@ -238,7 +259,7 @@ The kit inspector checked 373 source files, both image archives and a 59-file ap
 | First leaf after the earlier app restart | 6 | 31 | 0 | 9 |
 | Second leaf after the earlier app restart | 6 | 31 | 0 | 9 |
 
-The earlier records included time, policy, interface counter and management read warnings alongside the four specialist findings. The later records had no current specialist results. They also lacked a sensor reading, two on-demand reads and recent events on two receivers. The nine unknowns precluded a green assessment. These are evaluations of dated inputs. **The 40-check switch rollout remains unverified.**
+The earlier records included time, policy, interface counter and management read warnings alongside the four specialist findings. The later records had no current specialist results. They also lacked a sensor reading, two on-demand reads and recent events on two receivers. The nine unknowns precluded a green assessment. These are evaluations of dated inputs. The [live qualification](#live-parent-verification-on-december-31) followed on December 31.
 
 Chrome rendered the saved responses at 390 and 1440 pixels with network traffic blocked. The overview and Viz showed four connected members with four review results. The links to security and member evidence worked. Both older switch publications displayed as stale on the Gateway model. All six parent views and eight leaf panels passed their focused error and accessibility checks.
 
@@ -264,7 +285,7 @@ The Nexus suite passed 318 tests. Six renderer tests and 61 EOS tests passed. Th
 
 The Catalyst regression suite passed 1,690 cases with five skips and four warnings. Each skipped case passed separately. Two static checks read a private copy of the installed, locally modified NVD source. The other three ran with a real pyATS environment and fixture device, the memory module on its import path, and a separate environment without the optional NETCONF client, respectively. These checks add no live switch evidence.
 
-These provider runs used public release data only. They did not publish heartbeats or renew either switch report. The last live Nexus inventory on the Gateway still carried six checks per leaf. T040 remains open for the full switch-to-Gateway observation, including the updated provider and both authenticated device links.
+These provider runs used public release data only. They did not publish heartbeats or renew either switch report. The Gateway then carried six checks per leaf. T040 was still open for the full switch-to-Gateway observation, including the updated provider and both authenticated device links.
 
 ### Independent pyATS health checks · December 31 UTC
 
@@ -281,7 +302,7 @@ All three complete samples retained seven of nine parser matches. The native Gen
 
 The packaged provider and member communicated over an isolated mutual TLS connection. A NetBox identity received HTTP 403 when it requested a pyATS check. The local and remote views, answers and parent summaries agreed on the outcomes. Chrome checked five sets of results at 390 and 1440 pixels, including Cisco and NVD warnings. A separate keyboard check on both leaves' saved dashboards preserved focus and scroll position across refresh. The focused accessibility and layout checks passed.
 
-The updated suites passed 345 Nexus, seven renderer, 61 EOS and 1,690 Catalyst cases. Catalyst retained five skips and four warnings. The 100 saved question checks and 100 separate offline faults passed. The package contained 373 verified inputs, including the 13 provider files. Both Linux images and the 59-file application update passed inspection. T040 still requires current reports from both leaves and a matching Gateway inventory.
+The updated suites passed 345 Nexus, seven renderer, 61 EOS and 1,690 Catalyst cases. Catalyst retained five skips and four warnings. The 100 saved question checks and 100 separate offline faults passed. The package contained 373 verified inputs, including the 13 provider files. Both Linux images and the 59-file application update passed inspection. At that stage T040 still required current reports from both leaves and a matching Gateway inventory.
 
 ## Acceptance map
 
@@ -292,7 +313,7 @@ The updated suites passed 345 Nexus, seven renderer, 61 EOS and 1,690 Catalyst c
 | SC-3 · Live qualification | 40 reciprocal checks, 60 direct checks and 100 graded questions | The 60 answers that need independent measurements explicitly say so |
 | SC-4 · Incident handling | 100 offline cases, two isolated agents and the observed live CPU incident | Automatic transport recovery only. No autonomous switch repair. |
 | SC-5 · Feeds and change control | Ten source checks per leaf on December 30, earlier restored loopback and current change regression tests | Operator NETCONF and RESTCONF are on demand. Flow export uses software. The loopback test was limited to one leaf. |
-| SC-6 · Delivery boundary | Source and image inspection, authenticated absence of the old route, shared regression suites and rolling deployment | Physical hardware and a boot cycle remain untested |
+| SC-6 · Delivery boundary | Source and image inspection, authenticated absence of the old route, shared regression suites and rolling deployment | Cold start required manual application restoration. Physical hardware remains untested. |
 | SC-7 · Documentation | Project README, NexusClaw guide, release notes, article, LinkedIn and short post drafts | Publication is separate from review |
 
 ## Pull request checks
@@ -306,5 +327,7 @@ The updated suites passed 345 Nexus, seven renderer, 61 EOS and 1,690 Catalyst c
 | [Setup installer](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090853) | Four interpreter-selection fixtures found Python 3.14 on the runner. |
 | [Unit](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090918) | Five cases concerned a sandbox device key, registry count, generated environment, PSIRT environment declaration and the memory audit fixture. |
 | [N2N](https://github.com/automateyournetwork/netclaw/actions/runs/52648590318/job/162928090806) | Two HA service fixtures lacked a host login policy. The standalone HA member closure had 232 files against a 200-file budget. |
+
+The run at `3c9a6a5d` passed 66 of 71 checks. The same five jobs failed. The 15 failed test identifiers matched [the merged baseline](https://github.com/automateyournetwork/netclaw/pull/604/checks) exactly.
 
 No unrelated checks were skipped, muted or reclassified to pass this PR. Inspect the [current checks](https://github.com/automateyournetwork/netclaw/pull/595/checks) for the latest head.

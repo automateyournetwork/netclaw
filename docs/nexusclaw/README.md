@@ -355,6 +355,8 @@ The [resource planner](../../mcp-servers/catalyst-edge-mcp/nxos/resources.py) su
 
 ## Operations and recovery
 
+**After a cold CML start**, check the saved configuration and the Docker data root separately. In the [two-leaf run](../../specs/9001-nexusclaw/verification.md#live-parent-verification-on-december-31) the volatile store was empty even though both switches had restored their configurations. Keep the verified kit, protected identity and state backups outside the lab. Restore one leaf at a time, then confirm the six roles, collector, private HTTPS path and fresh parent receipt before moving to the other.
+
 | What you see | What to check next |
 |---|---|
 | Login succeeds as viewer | Check the role reported for the same switch username. Verify the configured AAA method and management certificate. |
@@ -364,7 +366,7 @@ The [resource planner](../../mcp-servers/catalyst-edge-mcp/nxos/resources.py) su
 | The event view is quiet | Check for a new authenticated receipt since worker start. Inspect the local NX-OS log separately. Preserve event signing and SNMPv3 engine checks when repairing the path. |
 | A traffic chart is empty | Verify the opt-in port and prefix allowlist, collector ownership, capture utility, window age and port state. A quiet port can coexist with active neighbors. |
 | The sign-in page works but Chat is missing features | In an authenticated session open Chat and Canvas. Check that `/chat/ext.js` and `/edge/nexus/chat.js` return JavaScript with no-store. Verify the complete image against the manifest, including the two shared JavaScript helpers alongside `chat_app.py`. |
-| A parent receipt is pending | Compare the recipient, active channel, inventory version, revision and age at the parent. Allow the current update to arrive. A pending receipt does not establish an outage. |
+| A parent receipt is pending | Compare the recipient, active channel, inventory version, revision and age at the parent. The peer receives incident counts. The parent also receives the assessment, which can change its revision independently. Allow the current update to arrive. A pending receipt does not establish an outage. |
 | A specialist is unavailable | Check its role, local hub connection, grant, client certificate, provider reachability and upstream authorization. Keep the error distinct from a successful empty lookup. |
 | A Cisco advisory matches | Verify the exact platform, release, affected features and mitigations with Cisco. A release candidate match alone cannot establish exposure. |
 | An event is quiet | Check listener status, last delivery, relay source and switch export. Test a marked event under change control. |

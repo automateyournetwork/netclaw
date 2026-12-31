@@ -83,7 +83,7 @@ The [December 30 qualification](verification.md) records what ran live and what 
 - [x] T039c Test and explain the scope of the existing incident-only peer report in the switch overview, Agents and local answers. Cover missing and incomplete reports, critical incidents, and a peer with no open incidents alongside local specialist warnings.
 - [x] T039d Test Cisco cache age through a provider restart, release changes, incomplete references and independent NVD and CISA failures. Verify dated KEV coverage and lookup labels on the local and remote results, chat and bounded parent handoff. Qualify the provider separately from live device acceptance.
 - [x] T039e Qualify the seven AEtest sections with both original NX-OS samples, a missing measurement and a failed predicate. Verify that a passing suite cannot hide a parser disagreement and matching counts cannot hide a failed section. Check the local, remote, Viz, chat and parent projections.
-- [ ] T040 Verify the complete assessment on both live switches, each parent receipt, both dashboard links and the Gateway's stale and current rendering. Record uncertainties separately from open incidents.
+- [x] T040 Verify the complete assessment on both live switches, each parent receipt, both dashboard links and the Gateway's stale and current rendering. Record uncertainties separately from open incidents. [Live observations and browser limits](verification.md#live-parent-verification-on-december-31).
 
 ## Dependencies and parallel opportunities
 

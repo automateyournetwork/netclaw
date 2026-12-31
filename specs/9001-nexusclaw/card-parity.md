@@ -1,6 +1,6 @@
 # CatClaw and NexusClaw by card
 
-On December 30, 2026, both CML Nexus 9300v switches served **22 dashboard views with 86 distinct card IDs** to an approver and **27 visible Viz sections**. Both browser widths passed. The count includes conditional sections and actions. A card title alone cannot establish live data, platform support or feature parity.
+On December 30 and 31, 2026, both CML Nexus 9300v switches served **22 dashboard views with 86 distinct card IDs** to an approver and **27 visible Viz sections**. Both browser widths passed. The count includes conditional sections and actions. A card title alone cannot establish live data, platform support or feature parity.
 
 The CatClaw inventory includes the base cards, extension cards and five conditional routing cards from the Edge HUD, plus a separate visualization inventory. See the [workflow comparison](parity.md), [source HUD](../../mcp-servers/catalyst-edge-mcp/hud_page.py), [NX-OS views](../../mcp-servers/catalyst-edge-mcp/nxos/static/fabric.js) and [Viz layout](../../ui/netclaw-visual/nexus-viz.html). A single CatClaw card may map to several Nexus panels. The right column describes which functions were actually exercised.
 
@@ -23,7 +23,7 @@ Open the named tab under `/edge` using the fragment in the table. The traffic, m
 | Temperature (`vitals.temperature`) | Conditional | `#operations` · Chassis and sensors | The virtual chassis can omit physical sensor readings. |
 | Feeds (`feeds`) | Live | `#telemetry` · Management feeds | Each source has its own status and receipt time. An idle feed cannot prove delivery. |
 | Security · PSIRT advisories (`psirtcard`) | Live | `#security` · Cisco PSIRT | Inspect advisory candidates for the measured release. Review applicability independently. |
-| Security · CVE check (`cvecard`) | Live | `#security` · CVE · NVD and CISA KEV | Live NVD references require applicability review. Dated KEV coverage was verified on the provider and awaits a fresh on-switch receipt. |
+| Security · CVE check (`cvecard`) | Live | `#security` · CVE · NVD and CISA KEV | Live NVD references require applicability review. Both leaves and their parent reported the dated KEV comparison. |
 | NetBox (`nbcard`) | Live | `#members` · NetBox | Both peers returned no matching inventory entry. The preview has no inventory side effects. |
 | Checks · on-demand tests (`testcard`) | Adapted | `#diagnostics` · Independent checks | Operators can run a parser check or a paired read. The builder runs the lab cases separately. |
 | Last test results (`testlast`) | Adapted | `#agents` · Fabric comparison | Last comparison with observation times. Member results retain their own source and age. |
@@ -95,7 +95,7 @@ Open `/viz` with the same switch session. The mapping uses visible section headi
 | NetFlow (`c-nf`) | Adapted | Observed flow history · NetFlow v9 & IPFIX · flow river | IPFIX and v9 cover different ports. One capture feeds both views. |
 | QoS (`c-qos`) | Adapted | Edge resources and network QoS · Queue scheduling | Hardware queue drops require actual counters. |
 | Box memory (`c-mem`) | Live | Edge resources and network QoS · Switch load | Application and switch memory are kept separate. |
-| Federation (`c-fed`) | Live | Agent federation · Risk members and findings | Transport identity and heartbeats were observed live. The additional per-role findings were checked against saved responses. |
+| Federation (`c-fed`) | Live | Agent federation · Risk members and findings | Transport identity and heartbeats were observed live. Both leaves delivered live specialist summaries to the Gateway. |
 | Protocol neighbours (`c-proto`) | Live | Protocol neighbors · EVPN & VXLAN segments · Fabric control plane | Routing status and overlay segments. |
 | Hardware (`c-hw`) | Conditional | Chassis & sensors | Virtual platform limits apply. |
 | Tokenomics (`c-tok`) | Adapted | Chat usage | Session reply counts and mode. No provider billing estimate. |
@@ -104,6 +104,6 @@ Open `/viz` with the same switch session. The mapping uses visible section headi
 
 ## Beyond a one-to-one comparison
 
-Dashboard coverage and the checks advertised to the parent are separate inventories. The last live Nexus cards carried six routing and overlay checks. The [package verification](verification.md#independent-pyats-health-checks--december-31-utc) covers seven independent pyATS AEtest sections and a dated CISA KEV comparison. Both await updated on-switch evidence. Four Catalyst checks still lack direct equivalents in the Nexus parent report. They cover the broader pyATS security audit, local accounts, plain HTTP exposure and running versus startup configuration. An absent check cannot establish a pass.
+Dashboard coverage and the checks advertised to the parent are separate inventories. The [two live Nexus reports](verification.md#live-parent-verification-on-december-31) each carried 40 checks, including the results of seven independent pyATS AEtest sections and a dated CISA KEV comparison. Four Catalyst checks still lack direct equivalents in the Nexus parent report. They cover the broader pyATS security audit, local accounts, plain HTTP exposure and running versus startup configuration. An absent check cannot establish a pass.
 
 Start with Endpoints to cross-reference MAC, ARP and L2RIB entries. Select a MAC, IP or VNI and check whether a binding is local or learned across the overlay. Use Tenants for the SVI and VRF, then EVPN & VXLAN for the NVE peer and route paths. The agreement or disagreement between the two agents is a separate observation under Agents. Each operator can inspect their own evidence without adding builder tests or reports to the product.
