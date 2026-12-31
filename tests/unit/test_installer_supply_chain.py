@@ -95,6 +95,63 @@ def test_download_error_is_sanitized_and_never_retried(tmp_path, monkeypatch, ca
     assert calls == [1] and "private-marker" not in capsys.readouterr().err
 
 
+def accounts(monkeypatch, path, members=(), primary=True, others=()):
+    """Fake the account database for the directory's real owner and group."""
+    from types import SimpleNamespace as NS
+    info = path.stat()
+    owner = NS(pw_name="owner", pw_uid=info.st_uid, pw_gid=info.st_gid if primary else info.st_gid + 1)
+    entries = [owner] + [NS(pw_name=name, pw_uid=info.st_uid + 1 + i, pw_gid=info.st_gid)
+                         for i, name in enumerate(others)]
+    monkeypatch.setattr(artifact.pwd, "getpwuid", lambda uid: owner)
+    monkeypatch.setattr(artifact.pwd, "getpwall", lambda: entries)
+    monkeypatch.setattr(artifact.grp, "getgrgid",
+                        lambda gid: NS(gr_name="owner", gr_gid=gid, gr_mem=list(members)))
+
+
+@pytest.mark.parametrize("members,primary,others", [
+    ((), True, ()),            # Ubuntu default: the owner's private primary group
+    (("owner",), False, ()),   # a group whose only member is the owner
+])
+def test_group_writable_directory_of_a_private_group_is_accepted(tmp_path, monkeypatch, members, primary, others):
+    pin, opener = release(["uv-test/uv", "uv-test/uvx"])
+    dest = tmp_path / "bin"
+    dest.mkdir()
+    dest.chmod(0o775)
+    accounts(monkeypatch, dest, members, primary, others)
+    assert artifact.install_archive("uv", pin, dest, opener) == "installed_verified"
+    assert artifact.install_archive("uv", pin, dest, opener) == "already_verified"
+    assert sorted(p.name for p in dest.iterdir()) == ["uv", "uvx"]
+
+
+@pytest.mark.parametrize("mode,members,others", [
+    (0o775, ("owner", "colleague"), ()),   # the group has another member
+    (0o775, (), ("colleague",)),           # another account's primary group
+    (0o757, (), ()),                       # writable by everyone
+    (0o777, (), ()),
+])
+def test_directory_writable_by_another_account_is_refused(tmp_path, monkeypatch, mode, members, others):
+    pin, opener = release(["uv-test/uv", "uv-test/uvx"])
+    dest = tmp_path / "bin"
+    dest.mkdir()
+    dest.chmod(mode)
+    accounts(monkeypatch, dest, members, True, others)
+    with pytest.raises(artifact.ArtifactError, match="writable by other accounts"):
+        artifact.install_archive("uv", pin, dest, opener)
+    assert not list(dest.iterdir())
+
+
+def test_refusal_reason_is_reported_but_download_errors_stay_generic(tmp_path, monkeypatch, capsys):
+    dest = tmp_path / "bin"
+    dest.mkdir()
+    dest.chmod(0o777)
+    monkeypatch.setattr(artifact.sys, "argv", ["installer", "gtrace", "--destination", str(dest)])
+    monkeypatch.setattr(artifact, "install", lambda *a, **k: pytest.fail("downloaded into an unsafe directory"))
+    assert artifact.main() == 1
+    err = capsys.readouterr().err
+    assert "writable by other accounts" in err and f"chmod go-w '{dest}'" in err
+    assert not err.rstrip().endswith(".")  # the command can be copied as printed
+
+
 @pytest.mark.parametrize("component", ["uv", "gtrace"])
 def test_platform_pins(component):
     for system in ("Linux", "Darwin"):
