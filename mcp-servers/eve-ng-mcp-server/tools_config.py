@@ -95,6 +95,57 @@ def _set_config_in_unl(lab_path: str, node_id: str, config: str) -> dict:
     return {"fallback": "local_unl", "lab_file": full, "encoded_bytes": len(encoded), "startup_config_mode": node_elem.get("config")}
 
 
+def _config_set_id(node: dict | None) -> int:
+    """The Pro config set a node boots from; 1 is the built-in default set."""
+    try:
+        return max(1, int((node or {}).get("config") or 0))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _read_configs(c, url: str, set_id: int):
+    """Read startup configs from Community (GET) or Pro (POST naming a config set).
+
+    Pro rejects the GET with HTTP 400. Its POST to the same path is a read; it is
+    what the EVE-NG Pro web page itself sends to show startup configs.
+    """
+    try:
+        return handle_eve_response(c.get(url))
+    except EVEError as exc:
+        if exc.status_code != 400:
+            raise
+    return handle_eve_response(c.post(url, json={"cfsid": set_id}))
+
+
+def _config_summaries(c, path: str, nodes: dict) -> dict:
+    """Per-node config summaries, each taken from the set that node boots from."""
+    wanted: dict[int, list[str]] = {}
+    for nid, node in nodes.items():
+        if isinstance(node, dict):
+            wanted.setdefault(_config_set_id(node), []).append(str(nid))
+    result: dict = {}
+    for set_id, node_ids in wanted.items():
+        data = _read_configs(c, f"/api/labs{path}/configs", set_id)
+        if isinstance(data, dict):
+            result.update({nid: _without_text(data[nid]) for nid in node_ids if nid in data})
+    return result
+
+
+def _without_text(row):
+    """Pro puts the whole config in its summary row; keep only its size.
+
+    Configs hold credentials, so a summary must never carry the text.
+    """
+    if not isinstance(row, dict) or "configdata" not in row:
+        return row
+    kept = {k: v for k, v in row.items() if k != "configdata"}
+    return {**kept, "len": len(row["configdata"] or "")}
+
+
+def _stored_config(c, path: str, node_id: str, node: dict | None):
+    return _read_configs(c, f"/api/labs{path}/configs/{node_id}", _config_set_id(node))
+
+
 @_task_tool
 @with_gait_logging("eve_get_node_config")
 def eve_get_node_config(lab_path: str, node: str) -> str:
@@ -110,8 +161,7 @@ def eve_get_node_config(lab_path: str, node: str) -> str:
         node_id = resolve_node_id(c, lab_path, node)
         nodes = handle_eve_response(c.get(f"/api/labs{normalize_lab_path(lab_path)}/nodes")) or {}
         meta = nodes.get(str(node_id), {}) if isinstance(nodes, dict) else {}
-        data = handle_eve_response(
-            c.get(f"/api/labs{normalize_lab_path(lab_path)}/configs/{node_id}"))
+        data = _stored_config(c, normalize_lab_path(lab_path), node_id, meta)
         return success_response({
             "node_id": node_id,
             "node": meta.get("name", node),
@@ -124,7 +174,7 @@ def eve_get_node_config(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_set_node_startup_mode")
 def eve_set_node_startup_mode(lab_path: str, node: str, enabled: bool) -> str:
     """
@@ -150,7 +200,7 @@ def eve_set_node_startup_mode(lab_path: str, node: str, enabled: bool) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_set_node_config")
 def eve_set_node_config(lab_path: str, node: str, config: str) -> str:
     """
@@ -182,7 +232,7 @@ def eve_set_node_config(lab_path: str, node: str, config: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_export_node_config")
 def eve_export_node_config(lab_path: str, node: str) -> str:
     """
@@ -205,7 +255,7 @@ def eve_export_node_config(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_export_all_node_configs")
 def eve_export_all_node_configs(lab_path: str) -> str:
     """
@@ -240,7 +290,7 @@ def eve_list_config_summaries(lab_path: str, page: int = 1, page_size: int = 50)
         c = get_client()
         path = normalize_lab_path(lab_path)
         nodes = handle_eve_response(c.get(f"/api/labs{path}/nodes")) or {}
-        configs = handle_eve_response(c.get(f"/api/labs{path}/configs")) or {}
+        configs = _config_summaries(c, path, nodes)
         result = []
         for nid, node in nodes.items():
             if not isinstance(node, dict):
@@ -284,7 +334,7 @@ def eve_get_all_configs(lab_path: str, page: int = 1, page_size: int = 50) -> st
         c = get_client()
         path = normalize_lab_path(lab_path)
         nodes = handle_eve_response(c.get(f"/api/labs{path}/nodes")) or {}
-        configs = handle_eve_response(c.get(f"/api/labs{path}/configs")) or {}
+        configs = _config_summaries(c, path, nodes)
         node_rows = []
         for nid, node in nodes.items():
             if not isinstance(node, dict):
@@ -304,7 +354,7 @@ def eve_get_all_configs(lab_path: str, page: int = 1, page_size: int = 50) -> st
             config_data = None
             if isinstance(summary, dict) and summary.get("len", 0):
                 try:
-                    detail = handle_eve_response(c.get(f"/api/labs{path}/configs/{nid}")) or {}
+                    detail = _stored_config(c, path, nid, nodes.get(nid)) or {}
                     config_data = detail.get("data") if isinstance(detail, dict) else detail
                 except Exception:
                     config_data = None
@@ -322,7 +372,7 @@ def eve_get_all_configs(lab_path: str, page: int = 1, page_size: int = 50) -> st
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_wipe_node_config")
 def eve_wipe_node_config(lab_path: str, node: str) -> str:
     """
