@@ -4,7 +4,7 @@ NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs incremen
 
 ## [2.2.9] - 2026-12-31
 
-Public name: NetClaw 2.3. CatClaw gains a read-only endpoint explorer: MAC, ARP and IPv6 neighbour tables joined into one bounded view, with trace, move and duplicate-IP detection. The Border now re-advertises its health to federated peers every 90 seconds, so a parent HUD no longer shows a stale CatClaw card. The Edge build check no longer trips on `secret(...)` function calls. [Spec 9003](specs/9003-catclaw-endpoint-explorer/spec.md) · [Release notes](docs/releases/2.2.9.md)
+Public name: NetClaw 2.3. CatClaw gains a read-only endpoint explorer: MAC, ARP and IPv6 neighbour tables joined into one bounded view, with trace, move and duplicate-IP detection. The Border now re-advertises its health to federated peers every 90 seconds, so a parent HUD no longer shows a stale CatClaw card. DHCP snooping, device-tracking and 802.1X/MAB views join the explorer, and the HUD page "CatClaws" becomes "Federated Claws" with filters, fold controls and pagination. The Edge build check no longer trips on `secret(...)` function calls. [Spec 9003](specs/9003-catclaw-endpoint-explorer/spec.md) · [Release notes](docs/releases/2.2.9.md)
 
 ## [2.2.8] - 2026-12-29
 
