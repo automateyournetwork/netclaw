@@ -75,7 +75,7 @@ or `/Users/` is not.
 
 ### 3. Record its state (external kinds only)
 
-Add the human-readable name to `EXTERNAL_INTEGRATIONS` in `scripts/verify-inventory-counts.py`,
+Add the human-readable name to `EXTERNAL_INTEGRATIONS` in `scripts/dev/verify-inventory-counts.py`,
 **in the same PR**, with a comment giving the reason. Omitting this now causes a loud failure naming
 your directory rather than silent undercounting.
 
@@ -404,7 +404,7 @@ breaking major and would have died on import for every new installer. The gate s
 source for submodule imports and fails on an unbounded pin — you cannot forget.
 
 If a bound is genuinely un-inferable (the package does not use semver), record an exception with a
-reason in `scripts/check-dependency-pins.py`. Silencing without a reason is not possible by design.
+reason in `scripts/dev/check-dependency-pins.py`. Silencing without a reason is not possible by design.
 
 **2. Never call `pip` or `pip3` directly. Use the helper.**
 

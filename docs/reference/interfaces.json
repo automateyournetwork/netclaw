@@ -6249,7 +6249,7 @@
       "coverage": "Node entry point; argument/source references only. npm wrapper commands are indexed separately."
     },
     {
-      "path": "scripts/build-catalog.py",
+      "path": "scripts/dev/build-catalog.py",
       "kind": "Python",
       "flags": [
         "--check"
@@ -6388,7 +6388,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/check-dependency-pins.py",
+      "path": "scripts/dev/check-dependency-pins.py",
       "kind": "Python",
       "flags": [
         "--json",
@@ -18689,7 +18689,7 @@
       "coverage": "Static source declarations; lexical flags may include delegated commands. No execution performed."
     },
     {
-      "path": "scripts/verify-inventory-counts.py",
+      "path": "scripts/dev/verify-inventory-counts.py",
       "kind": "Python",
       "flags": [],
       "declarations": [],

@@ -88,7 +88,7 @@ do not treat their success as proof that live credentials and vendor APIs work.
 
 ```sh
 python3 scripts/dev/check-fastmcp-compat.py
-python3 scripts/check-dependency-pins.py
+python3 scripts/dev/check-dependency-pins.py
 python3 scripts/dev/verify-spec-artifacts.py
 python3 scripts/dev/run-contract-tests.py --suite fastmcp
 ```

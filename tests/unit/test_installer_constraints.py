@@ -6,7 +6,7 @@ import shlex
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-spec=importlib.util.spec_from_file_location('dependency_scan',ROOT/'scripts/check-dependency-pins.py')
+spec=importlib.util.spec_from_file_location('dependency_scan',ROOT/'scripts/dev/check-dependency-pins.py')
 scan=importlib.util.module_from_spec(spec);spec.loader.exec_module(scan)
 
 def test_effective_constraints_require_enforcement(tmp_path,monkeypatch):

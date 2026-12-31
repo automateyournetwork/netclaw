@@ -243,7 +243,7 @@ produced.
 
 | Original claim | Reality |
 |---|---|
-| 20 vendored servers are "silently unregistered" (Bucket A) | Mostly **deliberate**. `scripts/verify-inventory-counts.py` already maintained a 60-entry `EXTERNAL_INTEGRATIONS` list covering pyATS, NetBox, ServiceNow, ACI, ISE, F5 and others as intentional on-demand installs. `pyATS_MCP` being absent from the config is by design. |
+| 20 vendored servers are "silently unregistered" (Bucket A) | Mostly **deliberate**. `scripts/dev/verify-inventory-counts.py` already maintained a 60-entry `EXTERNAL_INTEGRATIONS` list covering pyATS, NetBox, ServiceNow, ACI, ISE, F5 and others as intentional on-demand installs. `pyATS_MCP` being absent from the config is by design. |
 | Both verifiers report `FAIL` and exit 0, so nothing enforces them | **Measurement error.** Both exit `1` correctly. The exit codes had been read through a `\| tail` pipe, which reports the pipe's status. The real gap: **nothing invoked them** — `.github/workflows/` held only `skill-review.yml`. |
 | 19 registered servers have no installer coverage, so the installer cannot install them | **Declaration gaps, not installer gaps.** All 19 were installable; catalog ids `aap`, `aws`, `gcp`, `fmc`, `meraki`, `memory-mcp`, `te-community`, `te-official` all existed. The checker simply lacked mapping rules. Fixed with **8 declarations, zero new install functions**. |
 | Bucket C: 82 servers declared but not live | **Descoped.** The maintainer's ruling: *"let's not worry about the live config as long as all 89 are available for people when they install their own risk."* Live-gateway state is explicitly out of scope. |

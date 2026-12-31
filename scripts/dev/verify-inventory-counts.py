@@ -25,7 +25,7 @@ import os
 import re
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SKILLS_DIR = os.path.join(REPO_ROOT, "workspace", "skills")
 OPENCLAW_CONFIG = os.path.join(REPO_ROOT, "config", "openclaw.json")
 README = os.path.join(REPO_ROOT, "README.md")
