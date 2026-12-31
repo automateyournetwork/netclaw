@@ -1,6 +1,6 @@
 ---
 name: workflow-studio
-description: "Create, preview, save, list and rerun Daily BGP Health workflows in chat. Compare IPv4 BGP neighbors against the previous complete report using synthetic data or explicitly approved IOS XE lab routers. Optional Swamp policy checks."
+description: "Compose and run versioned synthetic or read-only CML workflows in chat with native or Swamp orchestration. Also save Daily BGP Health reports for approved IOS XE labs."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -11,7 +11,49 @@ metadata:
 
 Use for saved reports, including “make this my daily BGP check”, “save that workflow” and “rerun my morning report”. Single local operator only. Start or resume the normal GAIT session first. Use the workspace root as the working directory. Never use this pilot to fulfill named, delegated, protected or production requests.
 
-## Procedure
+## Composer · synthetic by default
+
+For an explicitly requested **read-only CML composition**, use the following separate forms with the operator's exact approved aliases. Never create, start, stop or configure a lab. CML only reads node state and `show ip bgp summary`. No fixture CPU or memory steps. Include both reads, assess, report and optional conditional explanation. The threshold field is unused here. Show aliases before saving. A live run always needs the final literal `cml`. Never substitute the fixed recipe.
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-cml fabric new native R1,R2 ready:cml-node-operations.booted peers:pyats-routing.bgp check:studio.assess:ready,peers:75 brief:studio.report:check why:pyats-troubleshoot.explain:brief
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose run fabric v1 swamp cml
+```
+
+Use the same composer save, show, history, receipt and usage commands below. Show the two reads as independent inputs to one assessment. Preserve READ-ONLY CML, the first-baseline caveat and any gaps. Copy the receipt verbatim. Use compose receipt to verify IDs.
+
+### Synthetic examples
+
+For a versioned run always include the literal word `compose` between `--chat` and `run`. Example for a healthy fixture with Swamp
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose run edge v1 swamp healthy
+```
+
+For a custom multi-skill workflow use compose. Unless explicitly using the CML path above, compose synthetic evidence only. Resolve the matching checkout, start the normal GAIT session in the workspace root, invoke the same runner with `--chat compose` and let it record and verify each operation. Never invoke the individual skills or Swamp yourself. Changes and delivery are blocked. The separate original recipe remains available.
+
+```text
+compose skills [term [page]]
+compose coverage
+compose list
+compose draft edge new native peers:pyats-routing.bgp load:pyats-health-check.cpu check:studio.assess:peers,load:75 brief:studio.report:check why:pyats-troubleshoot.explain:brief
+compose show edge draft
+compose save edge REVIEW
+compose run edge v1 native down
+compose rerun edge v1 swamp healthy
+compose show edge v1
+compose diff edge v1 draft
+compose history edge
+compose receipt edge
+compose usage edge
+```
+
+- These are arguments following `python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat`. Use separate invocations. Names and step IDs start with a lowercase ASCII letter, followed by lowercase letters, digits or hyphens, at most 32 characters. No user-supplied commands or expressions.
+- Translate the user's choices into ordered steps. Read operations are `pyats-routing.bgp`, `pyats-health-check.cpu` and `pyats-health-check.memory`. Use only requested reads. Join their IDs with commas in one `studio.assess` step and apply an integer threshold 0–100, default 75%. Append `studio.report`. Add `pyats-troubleshoot.explain` only on request. It gives deterministic advice on exceptions. Use an exact bare catalog skill ID after the colon to preserve an unsupported step as a blocked draft.
+- Draft arguments are name, base, default engine and all steps. Use `new` initially. For edits show the existing version first and replace the full step list using `v1` etc. as base. For an existing draft use the exact 16-character Review value as base. Explain the diff. Save only on explicit request, copying that draft's Review value. Saving never runs it.
+- Synthetic run arguments are name, `latest` or `v1` etc., `default` or `native` or `swamp`, and one fixture from `healthy down busy missing gap`. Preserve SYNTHETIC, engine, version, workflow time, skipped steps, report digest, Swamp run ID if present and final GAIT line verbatim. Report a refusal without retry. Never fall back or treat unknown usage as zero.
+
+## Fixed recipe procedure
 
 Use Hermes `terminal` or OpenClaw `exec` with the selected NetClaw installation. Resolve the installed source from `NETCLAW_DIR` or the parent of the scripts directory containing `MCP_CALL`. If neither is configured, report that setup is incomplete. Never guess the runtime home or change environment variables for a request.
 

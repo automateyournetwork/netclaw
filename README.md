@@ -2281,6 +2281,13 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ## Workflow Studio pilot
 
+**New on this branch** · [Compose a multi-skill workflow in chat](docs/WORKFLOW-COMPOSER.md).
+Explore the catalog, review a version and run the whole graph using native NetClaw
+or the local `@calcuttin/netclaw` Swamp extension. Start with synthetic evidence or
+explicitly select approved read-only CML node and BGP checks.
+
+### Daily BGP Health
+
 Save a Daily BGP Health report in chat and reuse it across sessions. This pilot supports one local operator and one IPv4 BGP recipe. Start with the demo in a private NetClaw conversation with the `workflow-studio` skill and GAIT session tracking enabled. Send one message at a time.
 
 ```text

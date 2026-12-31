@@ -40,6 +40,7 @@ Use pCall for fleet-wide health checks. Cross-reference NetBox for expected inte
 For reusable Daily BGP Health reports use [workflow-studio](workspace/skills/workflow-studio/SKILL.md).
 Preview and save a fixed scope before execution. Use synthetic data or explicitly
 authorized single-operator lab aliases. Report unknowns and GAIT references.
+For custom compositions use the same skill's composer. Review the synthetic or read-only CML scope before saving.
 
 ### pyats-routing
 OSPF, BGP, EIGRP, IS-IS deep analysis with full path selection. Parse routing tables, neighbor states, advertised/received prefixes. Use `pyats_get_routing_table`, `pyats_get_ospf_neighbors`, `pyats_get_bgp_summary`.

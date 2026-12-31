@@ -1,0 +1,7 @@
+# Implementation plan
+
+For the requested lab qualification, reuse the 316 pinned CML transport and immutable bindings. Check controller health and capacity before dispatch. Only node status and the existing fixed IPv4 BGP summary are permitted. Check the local scope before each read. Engine workers receive opaque step labels. No live CPU command, device change, startup or shutdown is implemented in Studio.
+
+Use the 316 Python runner, GAIT workflow writer, workspace session bridge, SQLite and OpenClaw usage importer. Add versioned drafts and published definitions alongside old records. Use a separate namespace for new runs. Expose a constrained compose subcommand through the existing skill. Dispatch pinned typed operations directly in native mode or from one local Swamp workflow with a job per operation. Recheck dependencies, run identity, branch and duplicate calls in the common dispatcher. Verify Swamp history before committing a report.
+
+Safety and coherence checks cover private evidence, immutable reviews, no live writes, same-user trust boundary, explicit engine and source labels, skill catalog regeneration, operator guide and contract suite. No installer dependency, third-party registry release, HUD, mobile or credential change. Rollback by disabling the matching skill and reverting source plus catalog together. Keep the library and GAIT intact. Coordinate minor release and maintainer scope separately before merge.

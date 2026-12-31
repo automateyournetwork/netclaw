@@ -38,6 +38,8 @@ def parse(text):
     match = re.fullmatch(rf"(save|show|run|rerun|history|report|usage) ({NAME})", text)
     if match:
         return match[1], match[2], None
+    if re.match(rf"(?:run|rerun) {NAME} (?:v[0-9]+|latest)\b", text):
+        raise bgp.Refused("Versioned workflows require compose run NAME VERSION ENGINE FIXTURE.")
     match = re.fullmatch(rf"create ({NAME}) (demo|(?:cml )?on ({ROUTER}(?:, ?{ROUTER}){{0,15}}))"
                          r"(?: using (native|swamp))?", text)
     if not match:
@@ -98,6 +100,9 @@ def run(spec, directory, db, operation):
 
 
 def render(report):
+    if report.get("schema") == "composition-v2":
+        from .composer import render as render_composition
+        return render_composition(report)
     counts = report["counts"]
     established = sum(r["state"] == "Established" for r in report["rows"])
     lines = [f'**{report["status"]}** · {report["at"]} · run {report["run"]}',
@@ -239,16 +244,25 @@ def execute(home, text, *, chat=False):
         # Serialize per installation, including baseline selection and external reads.
         db.execute("BEGIN IMMEDIATE")
         try:
-            verb, name, draft = parse(text)
+            composing = text.split()[:1] == ["compose"]
+            if composing:
+                from . import composer
+                verb, name, draft = composer.parse(text)
+                audit["schema"] = "composition-v2"
+            else:
+                verb, name, draft = parse(text)
             audit.update(action=verb, workflow=digest(name) if name else None)
-            if verb in ("run", "rerun"):
+            if not composing and verb in ("run", "rerun"):
                 current = db.execute("SELECT sha FROM workflows WHERE name=?", (name,)).fetchone()
                 audit.update(definition=current[0] if current else None)
             record("requested")
             if chat:
                 from . import session
                 branch = session.preflight()
-            result, report = perform(db, directory, operation, verb, name, draft, audit)
+            if composing:
+                result, report = composer.perform(db, directory, operation, verb, name, draft, audit, record)
+            else:
+                result, report = perform(db, directory, operation, verb, name, draft, audit)
         except Exception as exc:
             db.rollback()
             receipt = record("refused" if isinstance(exc, bgp.Refused) else "failed")

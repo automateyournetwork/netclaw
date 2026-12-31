@@ -1,0 +1,10 @@
+manifestVersion: 1
+name: "@calcuttin/netclaw"
+version: "2026.12.31.1"
+description: "Dispatch one admitted NetClaw Workflow Studio step over private local IPC."
+behaviors:
+  - netclaw.ts
+labels:
+  - netclaw
+  - workflow-studio
+  - networking

@@ -1,0 +1,8 @@
+source,engine,verdict,workflow_ms,chat_ms,calls,cached_input,uncached_input,output,total,result_digest_prefix,exact_receipt_in_chat
+down,native,CRITICAL,180.876,55619,6,187398,32962,1282,221642,e58185c286,True
+down,swamp,CRITICAL,3243.895,53437,5,146269,30976,1351,178596,e58185c286,False
+healthy,swamp,HEALTHY,3347.094,43550,4,171039,8453,816,180308,069329e8d0,True
+healthy,native,HEALTHY,153.259,54547,6,172433,41570,1403,215406,069329e8d0,True
+cml,native,INCOMPLETE,25692.333,82264,7,218912,31717,1392,252021,4578d53c34,True
+cml,swamp,HEALTHY,27988.73,85812,8,290911,41113,1459,333483,b36fe5d18e,True
+cml,native,HEALTHY,25744.7,85843,7,209317,42269,1625,253211,b36fe5d18e,True

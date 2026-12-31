@@ -1,0 +1,207 @@
+"""Additive Studio commands. Published graph versions are immutable."""
+import difflib
+import json
+import re
+import uuid
+
+from . import cml, graph, studio
+from .graph import require
+
+HELP = ("compose skills [term [page]] | coverage | list | draft NAME BASE ENGINE STEPS... | "
+        "draft-cml NAME BASE ENGINE ROUTERS STEPS... | diff NAME VERSION VERSION_OR_DRAFT | "
+        "show NAME [draft|VERSION] | save NAME REVIEW | "
+        "run NAME [VERSION [ENGINE [FIXTURE]]] | history NAME | receipt NAME [UUID] | usage NAME")
+ACTIONS = {"skills", "coverage", "list", "draft", "draft-cml", "show", "diff", "save",
+           "run", "rerun", "history", "receipt", "usage"}
+
+
+def parse(text):
+    words = text.split()[1:]
+    require(len(text) <= 4096 and words and words[0] in ACTIONS, HELP)
+    verb, *args = words
+    if verb in ("list", "skills", "coverage"):
+        return verb, "", args
+    require(args and re.fullmatch(studio.NAME, args[0]), HELP)
+    return verb, "@" + args[0], args[1:]
+
+
+def render(report):
+    value = report["result"]
+    source = "READ-ONLY CML" if report["scenario"] == "cml" else "SYNTHETIC " + report["scenario"]
+    lines = [f'**{report["status"]}** · {report["at"]} · run {report["run"]}',
+             f'{report["name"]} v{report["version"]} · {report["engine"]} · {source}',
+             "Private report · " + json.dumps(value["values"], sort_keys=True),
+             "Alerts · " + (", ".join(value["alerts"]) or "none") +
+             " · Gaps · " + (", ".join(value["gaps"]) or "none"),
+             "Steps · " + ", ".join(s["step"] + "=" + s["state"] for s in report["steps"]),
+             *value["advice"], f'Workflow time {report["elapsed_ms"]} ms · report {studio.digest(value)}']
+    if report["scenario"] == "cml":
+        lines.append("Baseline " + (report["baseline"] or "unavailable · missing peers not yet comparable"))
+    if report["swamp_run"]:
+        lines.append("Swamp run " + report["swamp_run"])
+    return "\n".join(lines)
+
+
+def preview(spec, draft):
+    label = "Draft" if draft else "Saved"
+    source = ("READ-ONLY CML · " + ",".join(spec["scope"]["routers"]) + " · show ip bgp summary"
+              if "scope" in spec else "SYNTHETIC ONLY · six fixture routers")
+    result = [f'{label} {spec["name"]} v{spec["version"]} · {spec["engine"]} · {source}',
+              "Private report · deterministic · no delivery, changes or timer",
+              " ".join(spec["tokens"]), "Graph " + studio.digest(spec["graph"])]
+    for node in spec["graph"]["steps"]:
+        where = " after " + ", ".join(node["after"]) if node["after"] else ""
+        if "threshold" in node and "scope" not in spec:
+            where += f' · threshold > {node["threshold"]}%'
+        if node.get("when"):
+            where += " · exceptions only"
+        result.append(f'{node["id"]} · {node["op"]}{where}')
+    result.extend("Blocked · " + reason for reason in spec["graph"]["blockers"])
+    result.append("Review " + studio.digest(spec)[:16])
+    return "\n".join(result)
+
+
+def perform(db, directory, operation, verb, name, args, audit, record):
+    db.execute("""CREATE TABLE IF NOT EXISTS compositions(
+               name TEXT, version INTEGER, spec TEXT NOT NULL, sha TEXT NOT NULL,
+               PRIMARY KEY(name,version))""")
+    if verb == "coverage":
+        require(not args, HELP)
+        catalog = graph.catalog()
+        ops = [*graph.READS, graph.ADVICE]
+        skills = {op.split(".")[0] for op in ops}
+        external = sum(item["availability"] == "external" for item in catalog.values())
+        return (f"{len(catalog)} selectable skills · {external} external\n"
+                f"{len(skills)} fixture-bound skills · {len(ops)} fixture operations · native and Swamp\n"
+                + "\n".join(ops) + "\nRead-only CML · " + ", ".join([*graph.LIVE, graph.ADVICE])
+                + "\nOther skills are draft-only. Runtime readiness checked on run."), None
+    if verb == "skills":
+        require(len(args) <= 2 and (not args or re.fullmatch(r"[a-z0-9_-]{1,80}", args[0]))
+                and (len(args) < 2 or re.fullmatch(r"[1-9][0-9]?", args[1])), HELP)
+        return graph.search(args[0] if args and args[0] != "all" else "",
+                            int(args[1]) if len(args) == 2 else 1), None
+    if verb == "list":
+        require(not args, HELP)
+        rows = db.execute("SELECT name, MAX(version), MIN(version) FROM compositions GROUP BY name")
+        return "\n".join(f"{key[1:]} · v{v}" + (" · draft" if low == 0 else "")
+                         for key, v, low in rows) or "No compositions.", None
+    latest = db.execute("SELECT COALESCE(MAX(version),0) FROM compositions WHERE name=?",
+                        (name,)).fetchone()[0]
+
+    def lookup(version):
+        row = db.execute("SELECT spec,sha FROM compositions WHERE name=? AND version=?",
+                         (name, version)).fetchone()
+        require(row, "Version or draft not found.")
+        spec = json.loads(row[0])
+        require(studio.digest(spec) == row[1] and spec["name"] == name[1:]
+                and spec["version"] == (version or latest + 1), "Changed or stale version.")
+        return spec
+
+    if verb in ("draft", "draft-cml"):
+        require(len(args) >= 3 and args[1] in graph.ENGINES, HELP)
+        existing = db.execute("SELECT sha FROM compositions WHERE name=? AND version=0",
+                              (name,)).fetchone()
+        base = existing[0][:16] if existing else f"v{latest}" if latest else "new"
+        require(args[0] == base, "Stale draft. Show the current draft or latest version first.")
+        live = verb == "draft-cml"
+        tokens = args[3:] if live else args[2:]
+        plan = graph.compile_plan(tokens, live=live)
+        spec = dict(name=name[1:], version=latest+1, engine=args[1], tokens=tokens,
+                    parent=studio.digest(lookup(latest)) if latest else None, graph=plan)
+        if live:
+            routers = args[2].split(",")
+            require(1 <= len(routers) <= 6 and len(set(routers)) == len(routers)
+                    and all(re.fullmatch(studio.ROUTER, r) for r in routers), "Expected 1–6 distinct aliases.")
+            spec["scope"] = dict(routers=routers, binding=cml.scope(directory, routers))
+        db.execute("INSERT OR REPLACE INTO compositions VALUES(?,0,?,?)",
+                   (name, json.dumps(spec), studio.digest(spec)))
+        audit.update(definition=studio.digest(spec))
+        return preview(spec, True), None
+    if verb == "save":
+        spec = lookup(0)
+        require(args == [studio.digest(spec)[:16]], "Review the current draft before saving.")
+        require(spec["graph"] == graph.compile_plan(spec["tokens"], live="scope" in spec)
+                and not spec["graph"]["blockers"],
+                "Review changed or blocked steps before saving.")
+        if "scope" in spec:
+            scope = spec["scope"]
+            require(cml.scope(directory, scope["routers"]) == scope["binding"], "CML binding changed.")
+        db.execute("UPDATE compositions SET version=? WHERE name=? AND version=0", (latest+1, name))
+        audit.update(definition=studio.digest(spec))
+        return preview(spec, False), None
+    if verb == "show" and args == ["draft"]:
+        return preview(lookup(0), True), None
+    require(latest > 0, "No published version. Show the draft first.")
+    if verb == "diff":
+        require(len(args) == 2 and re.fullmatch(r"v[1-9][0-9]{0,7}", args[0])
+                and re.fullmatch(r"draft|v[1-9][0-9]{0,7}", args[1]), HELP)
+
+        def lines(revision):
+            item = lookup(0 if revision == "draft" else int(revision[1:]))
+            scope = "cml " + ",".join(item["scope"]["routers"]) if "scope" in item else "fixture"
+            return ["engine " + item["engine"], scope, *item["tokens"]]
+
+        diff = difflib.unified_diff(lines(args[0]), lines(args[1]), *args, lineterm="")
+        return "\n".join(diff) or "No changes to steps or default engine.", None
+    if verb == "receipt":
+        require(not args or (len(args) == 1 and str(uuid.UUID(args[0])) == args[0]), HELP)
+        report, sha = studio.verified_run(db, directory, name, args[0] if args else None)
+        audit.update(evaluation=sha)
+        return render(report) + "\n" + studio.receipt_line(sha, report["run"]), None
+    if verb in ("history", "usage"):
+        require(not args, HELP)
+        rows = db.execute("""SELECT r.id,r.report,r.receipt,u.counters FROM runs r
+                 LEFT JOIN turn_usage u ON r.id=u.run WHERE r.name=? ORDER BY r.rowid DESC LIMIT 20""", (name,))
+        lines = []
+        for key, raw, ref, counters in rows:
+            data = json.loads(raw)
+            prefix = f'{key} · v{data["version"]} · {data["engine"]} · {data["scenario"]}'
+            if verb == "history":
+                lines.append(f'{prefix} · {data["status"]} · GAIT {ref}')
+            elif counters:
+                u = json.loads(counters)
+                lines.append(f'{prefix} · {u["total_tokens"]} total · {u["cached_input_tokens"]} cached · '
+                             f'{u["input_tokens"]-u["cached_input_tokens"]} uncached · {u["output_tokens"]} out')
+            else:
+                lines.append(prefix + " · unknown usage")
+        return "\n".join(lines) or "No runs yet.", None
+    require(len(args) <= (1 if verb == "show" else 3), HELP)
+    version = args[0] if args else "latest"
+    require(version == "latest" or re.fullmatch(r"v[1-9][0-9]{0,7}", version), HELP)
+    spec = lookup(latest if version == "latest" else int(version[1:]))
+    audit.update(definition=studio.digest(spec), version=spec["version"])
+    if verb == "show":
+        return preview(spec, False), None
+    live = "scope" in spec
+    require(spec["graph"] == graph.compile_plan(spec["tokens"], live=live), "Review changed skill bindings.")
+    engine = args[1] if len(args) > 1 and args[1] != "default" else spec["engine"]
+    scenario = args[2] if len(args) == 3 else "healthy"
+    require(engine in graph.ENGINES and (scenario == "cml" if live else scenario in graph.SCENARIOS),
+            "Use an explicit cml source for CML only, or a known fixture for synthetic versions.")
+    audit.update(engine=engine, source="cml" if live else "fixture", scenario=scenario,
+                 graph=studio.digest(spec["graph"]))
+    record("admitted")
+
+    def emit(label, state):
+        audit.update(step=studio.digest(label))
+        record("step_" + state)
+        audit.pop("step")
+
+    prior, baseline = None, None
+    if live:
+        for key, raw in db.execute("SELECT id,report FROM runs WHERE name=? ORDER BY rowid DESC", (name,)):
+            if json.loads(raw)["version"] != spec["version"]:
+                continue
+            previous, _ = studio.verified_run(db, directory, name, key)
+            require(previous["definition"] == studio.digest(spec), "Baseline binding changed.")
+            peers = previous["result"]["values"]["peers"]
+            if not peers["unknown"] and not peers["missing"]:
+                baseline, prior = previous["observed"], key
+                break
+    report = graph.run(spec["graph"], engine, scenario, operation, emit, directory,
+                       scope=spec.get("scope"), baseline=baseline)
+    report["baseline"] = prior
+    report.update(name=name[1:], version=spec["version"], definition=studio.digest(spec))
+    audit.update(report=studio.digest(report), status=report["status"], baseline=prior,
+                 artifact=report["artifact"], swamp_run=report["swamp_run"])
+    return render(report), report
