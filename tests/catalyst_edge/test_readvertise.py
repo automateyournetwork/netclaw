@@ -36,3 +36,17 @@ def test_default_period_and_disable(monkeypatch):
     monkeypatch.delenv("NETCLAW_ADVERTISE_REFRESH_S", raising=False)
     src = (Path(__file__).resolve().parents[2] / "mcp-servers/protocol-mcp/bgp/federation/service.py").read_text()
     assert "'NETCLAW_ADVERTISE_REFRESH_S', '90'" in src and "self._readvertise_s > 0" in src
+
+
+def test_skips_peers_covered_by_the_nexus_publisher():
+    s = _svc(0.01)
+    s.channels = {"a": object(), "b": object()}
+    s.manager = type("M", (), {"is_federated": staticmethod(lambda i: True)})()
+    s._nexus_watch = type("W", (), {"targets": {"parent": "a"}})()
+    async def run():
+        try:
+            await asyncio.wait_for(s._readvertise_loop(), 2)
+        except (asyncio.CancelledError, asyncio.TimeoutError):
+            pass
+    asyncio.run(run())
+    assert len(s.sent) >= 2 and all(c is s.channels["b"] for c in s.sent)

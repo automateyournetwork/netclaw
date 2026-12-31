@@ -1204,9 +1204,12 @@ class FederationService:
         while True:
             await asyncio.sleep(self._readvertise_s)
             try:
+                # A Nexus parent publisher (nxos.advertise.Publisher) already refreshes its own targets on its
+                # own timer; skip them here so they are not sent duplicate inventory.
+                covered = set((getattr(getattr(self, '_nexus_watch', None), 'targets', None) or {}).values())
                 for ident, ch in list(self.channels.items()):
                     try:
-                        if self.manager.is_federated(ident):
+                        if ident not in covered and self.manager.is_federated(ident):
                             await self._advertise_to(ch)
                     except asyncio.CancelledError:
                         raise
