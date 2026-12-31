@@ -1,6 +1,7 @@
 """Exercise the real NCFED inventory handlers. Only channel I/O is stubbed."""
 
 import asyncio
+import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -306,6 +307,91 @@ def _parent_check(lab):
     monitor = Monitor(None, SimpleNamespace(view=lambda: sample), x.journal)
     monitor.sample(x.now[0])
     return parent, sample, monitor
+
+
+def _live_broker(lab, monkeypatch):
+    root = Path(__file__).resolve().parents[2] / "deploy" / "catalyst-edge" / "nexus"
+    monkeypatch.syspath_prepend(str(root))
+    spec = importlib.util.spec_from_file_location("nexus_report", root / "report.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "time", SimpleNamespace(time=lambda: lab.now[0]))
+    broker = mod.Broker(
+        dict(
+            lab.env,
+            NETCLAW_LOCAL_AS="64521",
+            NETCLAW_ROUTER_ID="192.0.2.1",
+            NETCLAW_NXOS_PEER_DEVICE="Other",
+        )
+    )
+    broker.monitor.ledger = lab.journal
+    broker.watch_at = lab.now[0]
+    broker.status = lambda: dict(
+        peers=[
+            dict(identity=i, pinned=True, channel_state="up", state="federated")
+            for i in (PARENT, PEER)
+        ]
+    )
+    return broker
+
+
+def test_broker_matches_each_recipient_and_rechecks_current_assessment(lab, monkeypatch):
+    x = lab
+    _parent_check(x)
+    evidence = {"members": {"psirt": True}, "reports": {}}
+    monkeypatch.setattr("nxos.hud.read_edge", lambda *args: evidence)
+    broker = _live_broker(x, monkeypatch)
+    asyncio.run(x.pub.tick())
+    receipts = broker.incidents()["delivery"]
+    assert receipts["parent"]["revision"] != receipts["peer"]["revision"]
+    assert all(r["state"] == "acknowledged" for r in receipts.values())
+    evidence["reports"]["psirt"] = dict(total=7, critical=5, high=1, medium=1, at=x.now[0])
+    changed = broker.incidents()["delivery"]
+    assert changed["parent"]["state"] == "pending"
+    assert changed["peer"] == receipts["peer"]
+    x.now[0] += 31
+    asyncio.run(x.pub.tick())
+    fresh = broker.incidents()["delivery"]
+    assert fresh["parent"]["state"] == "acknowledged"
+    assert fresh["parent"]["revision"] != receipts["parent"]["revision"]
+    assert fresh["peer"] == receipts["peer"]
+    broker.watch_at = 0
+    assert all(r["state"] == "expired" for r in broker.incidents()["delivery"].values())
+
+
+def test_broker_does_not_accept_swapped_or_outdated_recipient_receipts(lab, monkeypatch):
+    x = lab
+    _parent_check(x)
+    broker = _live_broker(x, monkeypatch)
+    asyncio.run(x.pub.tick())
+    saved = x.pub.path.read_bytes()
+    record = json.loads(saved)
+    rows = record["recipients"]
+    rows["parent"], rows["peer"] = rows["peer"], rows["parent"]
+    x.pub.path.write_text(json.dumps(record))
+    assert all(r["state"] == "pending" for r in broker.incidents()["delivery"].values())
+    x.pub.path.write_bytes(saved)
+    disk = x.journal.path.read_bytes()
+    x.now[0] += 1
+    x.journal.transition("pair", [issue("r", "pair", "ospf", "new event")], x.now[0])
+    assert all(r["state"] == "pending" for r in broker.incidents()["delivery"].values())
+    x.journal.path.write_bytes(disk)
+    assert all(r["state"] == "pending" for r in broker.incidents()["delivery"].values())
+
+
+def test_broker_handles_incident_only_parent_and_missing_journal(lab, monkeypatch):
+    x = lab
+    _parent_check(x)
+    x.env.pop("NETCLAW_NXOS_HUD_ORIGIN")
+    broker = _live_broker(x, monkeypatch)
+    asyncio.run(x.pub.tick())
+    receipts = broker.incidents()["delivery"]
+    assert receipts["parent"]["revision"] == receipts["peer"]["revision"]
+    assert all(r["state"] == "acknowledged" for r in receipts.values())
+    x.journal.path.write_text("{}")
+    expired = broker.incidents()["delivery"]
+    assert expired["parent"]["state"] == "expired"
+    assert expired["peer"]["state"] == "acknowledged"
 
 
 def test_named_checks_are_parent_only_and_come_from_the_same_snapshot(lab):

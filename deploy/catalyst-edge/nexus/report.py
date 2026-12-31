@@ -92,6 +92,17 @@ class Broker:
             )
             self.watch_at = 0
             self.path = Path(env["OPENCLAW_STATE_DIR"]) / "nexus-delivery.json"
+            self.publication_env = {
+                key: env[key]
+                for key in (
+                    "OPENCLAW_STATE_DIR",
+                    "NETCLAW_NXOS_INCIDENTS",
+                    "NETCLAW_NXOS_DEVICE",
+                    "NETCLAW_NXOS_HUD_ORIGIN",
+                    "NETCLAW_NXOS_HUD_DETAIL",
+                )
+                if key in env
+            }
             self.targets = dict(peer=self.target)
             if parent:
                 self.targets["parent"] = parent
@@ -125,7 +136,7 @@ class Broker:
         now = time.time()
         result = self.monitor.ledger.view(now)
         result["available"] = bool(self.watch_at and 0 <= now - self.watch_at <= 60)
-        from nxos.advertise import projection
+        from nxos.advertise import projection, publication
 
         try:
             status = self.status()
@@ -136,11 +147,26 @@ class Broker:
             current = projection(self.monitor.ledger.export(now), now) if result["available"] else None
         except (ValueError, TypeError, KeyError):
             current = None
-        for receipt in receipts.values():
-            if receipt["state"] == "acknowledged" and (
-                not current or current["revision"] != receipt["revision"]
-            ):
-                receipt["state"] = "pending" if current else "expired"
+        for role, receipt in receipts.items():
+            if receipt["state"] != "acknowledged":
+                continue
+            if not current:
+                receipt["state"] = "expired"
+                continue
+            expected = current
+            if role == "parent":
+                # Only the parent's revision includes the local assessment. Rebuild it
+                # with the publisher's rules and check the live incident state too.
+                expected, _ = publication(self.publication_env, now, True)
+                if not expected:
+                    receipt["state"] = "expired"
+                    continue
+                base = projection({k: v for k, v in expected.items() if k != "assessment"}, now)
+                if base["revision"] != current["revision"]:
+                    receipt["state"] = "pending"
+                    continue
+            if expected["revision"] != receipt["revision"]:
+                receipt["state"] = "pending"
         result.update(
             parent=self.monitor.parent,
             peer=self.target,
