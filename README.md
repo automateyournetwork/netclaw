@@ -8,7 +8,7 @@ A CCIE-level AI network engineering coworker that runs on [OpenClaw](https://git
 
 Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one NetClaw, or build [a risk of specialist NetClaws](#a-risk-of-netclaws-in2n) behind a single Border.
 
-**[NexusClaw preview](docs/releases/2.2.7.md)** brings NetClaw Edge to NX-OS. Follow a tenant across VXLAN and EVPN, compare observations from two switches, and review a proposed lab change with the switch login.
+**[NexusClaw for NX-OS](docs/nexusclaw/README.md)** runs NetClaw Edge on both Nexus leaves. Trace a MAC or IP through a tenant, inspect sampled IPFIX and NetFlow v9, and compare the local answer with the other leaf and the Itential Gateway. [2.2.8 notes](docs/releases/2.2.8.md) · [Card and Viz comparison](specs/9001-nexusclaw/card-parity.md)
 
 **[AristaClaw preview](docs/aristaclaw/README.md)** brings NetClaw Edge to Arista EOS. It runs in containers on the switch, shows live OSPF, EVPN and VXLAN state, and can add a read-only AI agent to chat. Qualified on two virtual switches (vEOS-lab) only. [What was tested](specs/9002-aristaclaw/verification.md)
 
@@ -460,6 +460,18 @@ Reconfigure anytime:
 - `./scripts/install.sh` — add or remove MCP servers (re-run keeps your current selection preselected)
 
 ---
+
+## NetClaw on a Nexus switch
+
+During a virtual data center test one leaf reported 98% CPU. Its neighbor independently saw a capacity problem when it compared the two switches. Both sent their observations to the existing Itential Gateway. The traffic probes still passed. After two distinct clean samples, both agents recorded recovery and kept the unrelated clock and control-plane warnings open.
+
+**NexusClaw** runs a Border and four Risk members on each leaf for NetBox, Cisco PSIRT, CVE and pyATS. Sign in with switch AAA at `/edge`. Follow a MAC, ARP or EVPN binding, inspect QoS and on-box header samples, or request an independent read from a pinned peer. The existing Itential Gateway receives bounded incident reports and offers Jev advice. Use `/viz` for the flow river and fabric views, `/chat` for local questions and `/chat/canvas` for the workspace. Reviewed changes follow a separate proposal, approval, apply and verification workflow.
+
+The [parent health card](docs/nexusclaw/README.md#interpret-the-40-checks) separates fabric incidents from specialist findings. Its 40 checks include switch gauges, routing, telemetry, member availability and evidence from Cisco PSIRT, NVD, NetBox and pyATS. The [CVE result](docs/nexusclaw/README.md#interpret-security-results) includes dated CISA KEV coverage when available. A successful lookup leaves device applicability open. The operator can open the named switch over HTTPS. Expired reports display as stale. In the [two-leaf verification](specs/9001-nexusclaw/verification.md#live-parent-verification-on-december-31) both cards stayed yellow with no open fabric incidents because each had four specialist results to review.
+
+The CML lab used two Nexus 9300v switches, an IOS core and four logical endpoints. Software on the switches exported sampled records from explicitly selected fabric ports. Private HTTPS transport, external credentials and full Genie parsing ran off the switches. The [measured comparison](specs/9001-nexusclaw/card-parity.md) identifies unsupported hardware signals, direct Slack delivery and browser enrollment limits.
+
+[Install and operate NexusClaw](docs/nexusclaw/README.md) · [MCP tools](mcp-servers/catalyst-edge-mcp/README.md) · [Compare with CatClaw](specs/9001-nexusclaw/parity.md) · [Review the evidence](specs/9001-nexusclaw/verification.md)
 
 ## NetClaw on a Catalyst 9300 (Edge Border, under development)
 

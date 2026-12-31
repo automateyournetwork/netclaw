@@ -45,7 +45,7 @@ from starlette.routing import Route
 import chat_gateway as gw
 import gateway_sleep as gws
 from capabilities import hud_enabled
-from chat_store import SAFE_ID, ThreadStore, redact, secret_values
+from chat_store import ThreadStore, secret_values
 
 MAX_BODY = 4 * 1024 * 1024                    # server.js: express.json({ limit: '4mb' })
 MAX_TEXT = 200_000
@@ -159,7 +159,8 @@ def build_routes(rt, sess, gateway_client=None):
     import vscode_profile                       # the VS Code extension's owner cookie is accepted wherever the Edge cookie is
     nexus = bool(getattr(rt, "nexus", None))
     local = nexus and rt.nexus_chat == "local"
-    if not nexus:
+    clients = nexus and rt.env.get("NETCLAW_NXOS_CLIENTS") == "1"
+    if not nexus or clients:
         sess = vscode_profile.wrap_sess(rt, sess)
     gc = lambda: gateway_client or getattr(rt, "_chat_gateway_client", None)      # tests inject a mock transport; production: None
     env = rt.env
@@ -179,7 +180,10 @@ def build_routes(rt, sess, gateway_client=None):
         # The Edge build discovers runtime metadata with same-origin cookies.
         # Namespace browser transcripts by switch identity and account.
         identity=store.installation_id()
-        return str(uuid.uuid5(uuid.UUID(identity),session["user"])) if nexus else identity
+        return str(uuid.uuid5(uuid.UUID(identity),session["user"])) if nexus and not session.get("_native") else identity
+
+    if nexus:
+        rt.nexus_account = installation
 
     def guard(request, write=False, need_install=False):
         s = sess(request)
@@ -210,7 +214,8 @@ def build_routes(rt, sess, gateway_client=None):
     # ---- the real Canvas bundle (unchanged) -------------------------------------------------------------------------------
     def entry(name, switch=None):
         async def view(request):
-            if not sess(request):
+            s = sess(request)
+            if not s:
                 return RedirectResponse("/", status_code=303)
             f = dist / name if dist else None
             if f is None or not f.is_file():
@@ -223,7 +228,7 @@ def build_routes(rt, sess, gateway_client=None):
                 # No IOS XE gateway controls or readiness strip on the Nexus profile.
                 add = (switch or "") + '<script src="/chat/ext.js" defer></script>'
                 label = "Local fabric lookup" if local else "Border gateway"
-                add += f'<script src="/edge/nexus/chat.js" data-source="{label}"></script>'
+                add += f'<script src="/edge/nexus/chat.js" data-scope="{installation(s)}" data-source="{label}"></script>'
             body = body.replace("</body>", add + "</body>", 1) if "</body>" in body else body + add
             return Response(body, media_type=MIME[".html"], headers=hdr)
         return view
@@ -380,7 +385,12 @@ def build_routes(rt, sess, gateway_client=None):
             if nexus:
                 snapshot = await asyncio.to_thread(rt.nexus_snapshot)
                 if local:
-                    return j({"response": rt.nexus_turn(snapshot, message, [text_of(m["content"]) for m in user_turns[-4:]]),
+                    if getattr(rt, "nexus_delegations", None):
+                        await rt.nexus_delegations.add_context(snapshot, s, message)
+                    text = rt.nexus_turn(snapshot, message, [text_of(m["content"]) for m in user_turns[-4:]])
+                    s["_nexus_answers"] = s.get("_nexus_answers", 0) + 1
+                    s["_nexus_answered"] = int(time.time())
+                    return j({"response": text,
                               "activations": {"integrations": [], "skills": [], "devices": []},
                               "fromGateway": False, "source": rt.env.get("NETCLAW_EDGE_PLATFORM", "nxos"), "confirmed": True, "installationId": installation(s), "gatewayIssue": None,
                               "assessmentRefs": [], "assessmentBinding": "unbound",
@@ -412,6 +422,9 @@ def build_routes(rt, sess, gateway_client=None):
                 await asyncio.to_thread(keeper, {"op": "gw_end"})
         finally:
             busy.discard(key)
+        if nexus:
+            s["_nexus_answers"] = s.get("_nexus_answers", 0) + 1
+            s["_nexus_answered"] = int(time.time())
         return j({"response": text, "activations": {"integrations": [], "skills": [], "devices": []}, "fromGateway": True, "gatewayIssue": None,
                   "assessmentRefs": [], "assessmentBinding": "unbound", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())})
 
@@ -459,15 +472,29 @@ def build_routes(rt, sess, gateway_client=None):
     # The VS Code extension's discovery document, sign-in and CatClaw data routes (vscode_profile.py). After the chat routes so
     # /api/hud/session (the Canvas) is not shadowed by the 501 fallback for the rest of /api/hud/*.
     if nexus:
+        async def canvas_identity(request):
+            # Shared Canvas probes for an Itential browser session. Switch
+            # AAA is local to this device even when its parent is a Gateway.
+            account = sess(request)
+            if not account or account.get("_native"):
+                return j({"error": "Sign in required"}, 401)
+            return j({"signIn": "switch", "identity": None})
+
+        routes.append(Route("/api/hud/whoami", canvas_identity))
+
         async def nexus_runtime(request):
             account = sess(request)
+            if clients and (not account or account.get("_native")):
+                return j(vscode_profile.nexus_discovery(rt, store.installation_id(), local, cfg0.configured))
             if not account:
                 return j({"error": "Sign in required"},401)
             return j({"kind": "openclaw", "role": "border", "label": "AristaClaw" if env.get("NETCLAW_EDGE_PLATFORM") == "eos" else "NexusClaw",
-                      "installationId": installation(account), "netclaw": {"version": "2.2.7"},
+                      "installationId": installation(account), "netclaw": {"version": "2.2.8"},
                       "capabilities": {"writes": False, "localFabricLookup": local, "attachments": not local, "modelSelection": False},
                       "readiness": {"ready": local or cfg0.configured, "executionVerified": False}})
         routes.append(Route("/api/runtime", nexus_runtime))
+        if clients:
+            routes += vscode_profile.build_routes(rt, sess, guard, j, store.installation_id, local or cfg0.configured)
     else:
         routes += vscode_profile.build_routes(rt, sess, guard, j, store.installation_id, cfg0.configured)
     return routes

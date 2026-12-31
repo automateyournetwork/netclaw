@@ -93,6 +93,16 @@ def runtime_payload(rt, installation_id, configured) -> dict:
     }
 
 
+def nexus_discovery(rt, installation_id, local, configured):
+    from nxos.clients import FEATURES
+    data = runtime_payload(rt, installation_id, local or configured)
+    data["label"] = "NexusClaw"
+    caps = data["capabilities"]
+    caps.update(attachments=not local, localFabricLookup=local)
+    caps["edgeProfile"].update(platform="nxos", features=FEATURES, explainAsk=False)
+    return data
+
+
 def _explain_ask_present() -> bool:
     try:
         import explain_ask  # noqa: F401
@@ -143,11 +153,17 @@ def wrap_sess(rt, sess):
     name = lambda request: OWNER_PREFIX + _installation(rt)
 
     def wrapped(request):
-        s = sess(request)
-        if s:
-            return s
+        nexus = bool(getattr(rt, "nexus", None))
+        native_route = request.url.path.startswith(("/api/hud/edge/", "/api/hud/owner/"))
+        if nexus and request.url.scheme != "https":
+            return None
+        if not (nexus and native_route):
+            s = sess(request)
+            if s:
+                return s
         real = own.real(request.cookies.get(name(request)))
-        return rt.sessions.get(real) if real else None
+        user = rt.sessions.get(real) if real else None
+        return dict(user, _native=True) if nexus and user else user
     wrapped.owner_token = lambda request: request.cookies.get(name(request))
     return wrapped
 
@@ -230,6 +246,10 @@ def build_routes(rt, sess, guard, j, installation_id, configured, hud_on=False):
 
     async def owner_session(request):
         iid = installation_id()
+        if getattr(rt, "nexus", None):
+            if request.url.scheme != "https" or (request.method != "GET" and
+                request.headers.get("origin") != "https://" + request.headers.get("host", "")):
+                return j({"ok": False, "code": "csrf", "error": "Use same-origin HTTPS."}, 403)
         if request.method == "GET":
             s = sess(request)
             return j(session_doc(request, s)) if s else j({"ok": False, "code": "auth", "error": "Sign in required"}, 401)
@@ -294,6 +314,11 @@ def build_routes(rt, sess, guard, j, installation_id, configured, hud_on=False):
             except Exception as exc:   # noqa: BLE001  one clean JSON error, never a stack trace
                 return j({"ok": False, "code": "edge_error", "error": type(exc).__name__}, 500)
         return view
+
+    if getattr(rt, "nexus", None):
+        from nxos.clients import read_routes
+        return [Route("/api/hud/owner/session", owner_session, methods=["GET", "POST", "DELETE"]),
+                *read_routes(rt, authed, j)]
 
     async def status(request, s):
         chip = None

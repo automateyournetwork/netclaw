@@ -3,22 +3,24 @@
 import ipaddress
 import json
 import os
-from pathlib import Path
 import re
-import sys
 import signal
 import subprocess
+import sys
 import threading
-
-from report import listener
-from specialties import PORT, name_for
+from pathlib import Path
 
 from bgp.federation.runtime import selected, write_private
+from report import listener
+from specialties import PORT, name_for
 
 
 def main():
     os.umask(0o077)
     env = os.environ
+    # The native Border collects delegated member results on a timer. Avoid
+    # waiting a full minute for a one-shot check that has already finished.
+    env.setdefault("N2N_MEMBER_TASK_RECONCILE_S", "2")
     device = env["NETCLAW_NXOS_DEVICE"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", device):
         raise ValueError("A single switch identity is required")

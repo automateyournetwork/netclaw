@@ -195,7 +195,10 @@ def _pdu(body):
 
 
 class V3Receiver:
-    def __init__(self, users: dict[str, User], engine_id: bytes, boots: int = 1, clock=time.time, log=None):
+    def __init__(self, users: dict[str, User], engine_id: bytes, boots: int = 1, clock=None, log=None):
+        # USM engine time and replay retention measure elapsed seconds across UTC corrections.
+        if clock is None:
+            clock = time.monotonic
         self.users, self.engine_id, self.boots, self.clock = users, engine_id, boots, clock
         self.log = log or (lambda m: None)
         self._t0 = clock()

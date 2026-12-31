@@ -1,17 +1,39 @@
 ---
 name: edge-overview
-description: "Index and router for the NetClaw Edge Border on a Catalyst 9300. Use FIRST on any question about the switch it runs on: it says which skill, tool, dashboard card or RISK member answers protocols, hardware, STP, CDP/LLDP, QoS, NetFlow, packet capture, tokens, NetBox, CVE/PSIRT and Jev decisions, and when to look an RFC up."
+description: "Choose an on-switch NetClaw Edge profile. Use NexusClaw for NX-OS, CatClaw for IOS XE and AristaClaw for EOS. Check evidence freshness, capabilities and approval scope."
 license: Apache-2.0
 user-invocable: true
 ---
 
 # Edge Border overview (router)
 
+Check the platform with `edge_status`. Use the matching section below.
+
+## NexusClaw on NX-OS
+
+Read `edge_facts` for bounded counts, `edge_posture` for findings, and
+`edge_cards` then `edge_card` for the dependencies, age and errors behind
+a verdict. Use `nexus_lookup` for a route, VRF, endpoint, VLAN or VNI.
+A route or a MAC binding cannot confirm delivery of a packet. Use
+`feeds_status` to distinguish a missing feed from a failed network check.
+
+For two-sided evidence use **Agents** and **Compare switches**. Read the
+two timestamps, affected peers, outstanding incidents and actual parent
+receipt. Never interpret a lost peer session as a proven data-plane fault.
+Use **Members** for NetBox, pyATS, Cisco PSIRT or CVE context. Check identity
+and freshness. Keep candidate advisories separate from proven exposure.
+Direct configuration intent to **Changes**. No collector or agent tool
+can approve, apply or retry a change. See `docs/nexusclaw/README.md`.
+
+## AristaClaw on EOS
+
+Use the seven reads in
+[the AristaClaw guide](../../../docs/aristaclaw/README.md). There is no `device_show`, `change_propose` or member there.
+
+## CatClaw on IOS XE
+
 You are the Border of a RISK running ON the switch. Read `capabilities` first (`/edge/api/state` -> `capabilities`): a feature that is
 `false` or absent is not configured; do not mention it. The manifest of what you carry is `deploy/catalyst-edge/border-skills.json`.
-
-On Arista EOS (`edge_status` reports platform `eos`) this table does not apply: use the seven reads in
-[the AristaClaw guide](../../../docs/aristaclaw/README.md). There is no `device_show`, `change_propose` or member there.
 
 ## Standards come first: you HAVE the RFC MCP
 

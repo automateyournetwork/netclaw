@@ -215,6 +215,9 @@ class FederationChannel:
             raise asyncio.TimeoutError
         return await asyncio.wait_for(self.reader.readexactly(n), timeout=remaining)
 
+    def _received_empty_heartbeat(self):
+        """Optional local measurement hook for a complete empty heartbeat."""
+
     async def _read_loop(self):
         try:
             while not self._closed:
@@ -259,6 +262,7 @@ class FederationChannel:
                 self._recv_buf = b""
                 self._reasm_active = False
                 if not full:
+                    self._received_empty_heartbeat()
                     continue  # heartbeat
                 if len(full) > NCFED_MAX_MESSAGE:
                     self.logger.warning(

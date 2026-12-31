@@ -1,10 +1,13 @@
 import './nexus.css';
+import { nexusObservations } from './nexus-observations.js';
+import { layersFor } from './nexus-layers.js';
 import { Faceplate } from './faceplate.js';
 import { Fed } from './federation.js';
 import { webglAvailable } from './view.js';
 import { fmtRate, fmtPct, fmtSpeed, peerClass } from './data.js';
 
 const $ = (id) => document.getElementById(id);
+const observations = nexusObservations();
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function el(tag, value, cl) {
   const e = document.createElement(tag);
@@ -27,6 +30,7 @@ let snap,
   face,
   mesh,
   selected,
+  layer = 'fabric',
   paused = false,
   all = true,
   pending = false,
@@ -43,6 +47,7 @@ function select(name) {
   if (face?.cur) face.setSelected(selected);
   inspect();
   renderPorts();
+  showPaths();
   charts();
 }
 function portButton(row, tiny = false) {
@@ -196,8 +201,14 @@ function render(s) {
     box('Rate samples', m.rate_state),
     box('VTEPs up', facts.nve?.up ?? '—'),
     box('VNIs up', facts.vni?.up ?? '—'),
-    box('Findings', facts.issues),
+    box('Fabric and feed issues', facts.issues),
   );
+  const results = s.specialists || [];
+  const review = results.filter((r) => r.status === 'warn').length;
+  const unknown = results.filter((r) => r.status === 'unknown').length;
+  $('specialist-link').textContent = results.length
+    ? `Specialists · ${review} review · ${unknown} unknown`
+    : 'Specialist results unavailable';
   $('protocols').replaceChildren(
     ...Object.entries({
       ospf: 'OSPF',
@@ -259,6 +270,9 @@ function render(s) {
   }
   if (mesh) mesh.update(fed);
   renderPorts();
+  showPaths();
+  renderActivity();
+  observations.render(s, select);
   inspect();
   charts();
   warn(
@@ -290,6 +304,7 @@ async function refresh() {
 }
 $('pause').onclick = () => {
   paused = !paused;
+  observations.pause(paused);
   $('pause').setAttribute('aria-pressed', String(paused));
   $('pause').textContent = paused ? 'Resume' : 'Pause';
   if (!paused) refresh();
@@ -337,3 +352,129 @@ window.addEventListener('resize', charts);
 document.addEventListener('visibilitychange', refresh);
 refresh();
 setInterval(refresh, 10000);
+
+function showPaths() {
+  if (!snap) return;
+  const t = snap.layers?.tables || {};
+  const filter = $('tree-filter'),
+    last = filter.value;
+  const vlans = [...new Set((t.tree || []).map((r) => String(r.vlan)))];
+  filter.hidden = layer !== 'stp' || !vlans.length;
+  filter.replaceChildren(...vlans.map((id) => new Option('VLAN ' + id, id)));
+  if (vlans.includes(last)) filter.value = last;
+  const lanes = layersFor(layer, t, snap.name, filter.value);
+  const zone = $('path-list');
+  zone.replaceChildren();
+  $('paths-note').textContent = snap.layers?.trimmed?.length
+    ? 'Partial inventory'
+    : 'Local observation · ' + clock(snap.finished);
+  let located = false;
+  for (const lane of lanes) {
+    const info = rows.find((r) => r.name === lane.port);
+    const item = el('button', null, 'circuit');
+    if (lane.active) item.classList.add('valid');
+    if (lane.port && lane.port === selected) {
+      item.classList.add('chosen');
+      located = true;
+    }
+    const orig = el('span', null, 'end');
+    orig.append(el('b', lane.left), el('span', lane.port || 'Unknown port'));
+    const far = el('span', null, 'end');
+    far.append(el('b', lane.end), el('span', lane.note));
+    const edge = el('span', null, 'port-link');
+    edge.append(
+      el('b', lane.name),
+      el(
+        'span',
+        info ? 'IN ' + rate(info.rates.rx_bps) + ' · OUT ' + rate(info.rates.tx_bps) : 'No matched counters',
+      ),
+    );
+    item.append(orig, edge, far);
+    item.disabled = !info;
+    item.setAttribute('aria-pressed', String(!!lane.port && lane.port === selected));
+    if (info) item.onclick = () => select(lane.port);
+    zone.append(item);
+  }
+  if (!lanes.length)
+    zone.append(
+      el(
+        'p',
+        'No current ' +
+          { stp: 'spanning-tree roles', hosts: 'local endpoint bindings', fabric: 'discovered neighbors' }[
+            layer
+          ] +
+          ' for this view.',
+        'foot',
+      ),
+    );
+  const note = selected && !located ? selected + ' has no observation in this layer. ' : '';
+  $('path-info').textContent =
+    note +
+    (layer === 'stp'
+      ? 'One switch’s reported roots and roles. Unseen bridges are omitted.'
+      : layer === 'hosts'
+        ? 'Local attachments and matching SVIs. Port rates include all traffic on that link.'
+        : 'Select a port to link its faceplate, traffic and routing evidence. Discovery alone cannot prove forwarding.');
+}
+for (const pick of document.querySelectorAll('[data-layer]')) {
+  pick.addEventListener('click', () => {
+    layer = pick.dataset.layer;
+    for (const item of document.querySelectorAll('[data-layer]'))
+      item.setAttribute('aria-pressed', String(item === pick));
+    showPaths();
+  });
+}
+$('tree-filter').onchange = showPaths;
+function renderActivity() {
+  const data = snap.layers;
+  const list = data?.events || [];
+  const max = Math.max(1, ...list.map((r) => r.total));
+  const total = list.reduce((a, r) => a + r.total, 0);
+  const high = list.reduce((a, r) => a + r.high, 0);
+  $('event-counts').replaceChildren(
+    ...list.map((r, i) => {
+      const tile = el('div', null, 'event-tile');
+      const at = clock(r.at);
+      tile.title = at + ' · ' + r.total + ' events, ' + r.high + ' error or higher';
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 60');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      for (const [value, color] of [
+        [r.total, '#50dfc1'],
+        [r.high, '#ff975e'],
+      ]) {
+        const rect = document.createElementNS(svg.namespaceURI, 'rect');
+        const h = (60 * value) / max;
+        for (const [k, v] of Object.entries({ x: 1, y: 60 - h, width: 22, height: h, rx: 1, fill: color }))
+          rect.setAttribute(k, String(v));
+        svg.append(rect);
+      }
+      tile.append(el('b', r.total), svg, el('span', i % 3 === 0 ? '-' + (60 - i * 5) + 'm' : ' '));
+      return tile;
+    }),
+  );
+  $('event-info').textContent = list.length
+    ? (data.limited ? 'Up to the latest 500 events. ' : '') +
+      total +
+      ' received in the last hour · ' +
+      high +
+      ' error or higher · five-minute intervals.'
+    : 'No event sample';
+  const m = data?.runtime || {};
+  const fmt = (x) => (Number.isFinite(x) ? x + ' MiB' : 'unknown');
+  const budget = $('edge-budget');
+  budget.replaceChildren(line('App memory', fmt(m.used_mib) + ' / ' + fmt(m.limit_mib)));
+  if (Number.isFinite(m.used_mib) && m.limit_mib > 0) {
+    const bar = el('progress');
+    bar.max = m.limit_mib;
+    bar.value = m.used_mib;
+    bar.setAttribute('aria-label', 'Application memory');
+    budget.append(bar);
+  }
+  const classes = data?.tables?.qos || [];
+  for (const q of classes.slice(0, 8)) budget.append(line(q.name, 'Group ' + q.group + ' · MTU ' + q.mtu));
+  if (!classes.length) budget.append(line('Policy classes', 'No current class data'));
+  budget.append(
+    el('p', 'Configured class limits. Hardware queue statistics require a measured source.', 'foot'),
+  );
+}
