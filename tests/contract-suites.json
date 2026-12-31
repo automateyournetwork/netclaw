@@ -2,6 +2,18 @@
   "schema_version": 1,
   "default_python": "3.12",
   "suites": {
+    "workflow-studio": {
+      "kind": "shell",
+      "command": ["bash", "tests/workflow-studio/run-tests.sh"],
+      "environment": {
+        "path": null,
+        "requirements": [],
+        "packages": [],
+        "required_imports": [],
+        "prepend_path": false
+      },
+      "timeout_seconds": 120
+    },
     "canvas-terminal": {
       "kind": "shell",
       "command": [

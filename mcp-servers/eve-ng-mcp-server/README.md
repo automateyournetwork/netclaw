@@ -16,9 +16,9 @@ MCP server for managing EVE-NG network lab environments. Provides natural langua
 
 ## Prerequisites
 
-- EVE-NG Community or Professional (tested on Community 6.x)
+- EVE-NG Community or Professional (tested on Community 6.x; read tools also tested on Professional 6.5)
 - Python 3.10+
-- Network access to the EVE-NG host API (`/api/`) and console ports (`32768+`)
+- Network access to the EVE-NG host API (`/api/`) and console ports (`32768+`; dynamic high ports on Professional)
 - Valid EVE-NG credentials
 
 ## Installation
@@ -40,6 +40,7 @@ cp .env.example .env
 | `EVE_USER` | Yes | - | EVE-NG username |
 | `EVE_PASSWORD` | Yes | - | EVE-NG password |
 | `EVE_VERIFY_SSL` | No | `true` | Verify TLS certificate (set `false` for self-signed) |
+| `EVE_READ_ONLY` | No | `false` | Offer only the 13 read tools and refuse every other API call (see below) |
 | `EVE_SESSION_TTL` | No | `1800` | Session cookie TTL in seconds (30 min default) |
 | `EVE_HTML5` | No | `-1` | Login html5 flag (`-1` = auto, `0` = Java, `1` = HTML5) |
 | `EVE_CONSOLE_HOST` | No | `127.0.0.1` | Host for telnet console connections — set to EVE host IP when running MCP server off-host |
@@ -48,6 +49,12 @@ cp .env.example .env
 | `EVE_CACHE_TTL` | No | `30` | GET response cache TTL in seconds |
 | `EVE_CACHE_MAX_ENTRIES` | No | `256` | Maximum cached GET responses before oldest eviction |
 | `EVE_MAX_PAGE_SIZE` | No | `200` | Upper bound for `page_size` on paginated tools |
+
+### Read-only mode
+
+Set `EVE_READ_ONLY=true` when an agent only needs to look at labs. The server then offers 13 of its 39 tools: no lab, node, network or config changes, no console commands, and no tools that return config text, since stored configs hold credentials. The API client also refuses any request that isn't a known read, before it reaches EVE-NG.
+
+This matters most where EVE-NG offers only the Administrator role, so the login itself can't be limited. The credentials still have full access, so protect them accordingly.
 
 ### Auth Notes
 
@@ -161,7 +168,7 @@ Nodes can be referenced by **name** (`R1`) or **numeric ID** — resolution is c
 | Arista EOS | `#`, `>`, `(config)#`, `(config-XX)#` | Login if needed | `terminal length 0` + `terminal width 512` |
 | NX-OS | `#`, `>`, `(config)#`, `(config-XX)#` | Login + setup wizard dismiss | `terminal length 0` + `terminal width 511` |
 
-Console connections go via **raw telnet** to `EVE_CONSOLE_HOST:port`. Default port formula: `32768 + node_id` (overridden by the API `console` field when present).
+Console connections go via **raw telnet** to `EVE_CONSOLE_HOST:port`. The port is the one EVE-NG reports for the node. EVE-NG Pro assigns ports dynamically, so if it reports none (for example, the node is stopped) the tool returns an error instead of guessing. On Community only, a missing port falls back to `32768 + node_id`.
 
 If a guest prompts for credentials, set `EVE_CONSOLE_USER` and `EVE_CONSOLE_PASSWORD` explicitly instead of relying on baked-in defaults.
 
