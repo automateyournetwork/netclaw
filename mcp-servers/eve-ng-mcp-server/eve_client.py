@@ -57,6 +57,11 @@ EVE_MAX_PAGE_SIZE     = int(os.getenv("EVE_MAX_PAGE_SIZE", "200"))
 # EVE-NG HTTP Client
 # =============================================================================
 
+# The cache holds the decoded body, so headers that describe the wire encoding
+# must not be replayed with it: httpx would try to decompress it again.
+_WIRE_HEADERS = {"content-encoding", "content-length", "transfer-encoding"}
+
+
 class EVEClient:
     """HTTP client for EVE-NG REST API with cookie-based session caching."""
 
@@ -113,7 +118,7 @@ class EVEClient:
             time.time() + self.cache_ttl,
             response.status_code,
             bytes(response.content),
-            dict(response.headers),
+            {k: v for k, v in response.headers.items() if k.lower() not in _WIRE_HEADERS},
         )
 
     def invalidate_cache(self):
@@ -373,15 +378,20 @@ def collect_labs(client: EVEClient, folder: str = "/") -> list:
     labs: list = []
     prefix = "" if folder == "/" else folder.rstrip("/")
     for lab in payload.get("labs") or []:
+        # EVE-NG Pro has virtual folders such as /Running whose entries point at
+        # labs stored elsewhere; "path" is the lab's real location.
+        path = str(lab.get("path") or "")
         name = lab.get("file") or lab.get("name", "")
-        if name:
+        if path.startswith("/") and path.endswith(".unl"):
+            labs.append(path)
+        elif name:
             labs.append(f"{prefix}/{name}")
     for sub in payload.get("folders") or []:
         fname = sub.get("name", "")
         if fname and fname not in (".", ".."):
             sub_path = f"/{fname}" if folder == "/" else f"{folder.rstrip('/')}/{fname}"
             labs.extend(collect_labs(client, sub_path))
-    return labs
+    return list(dict.fromkeys(labs))
 
 
 def resolve_node_id(client: EVEClient, lab_path: str, node_ref: str) -> str:
@@ -596,25 +606,53 @@ def build_verification(action: str, node_id: str, before: dict, after: dict) -> 
     return result
 
 
+def reported_console_port(node: dict) -> int | None:
+    """Return the telnet port EVE reports for a node, or None if it reports none.
+
+    "console" is normally the console type ("telnet", "vnc"); the port is in "url".
+    """
+    try:
+        port = int(node.get("console"))
+    except (TypeError, ValueError):
+        try:
+            url = urlparse(str(node.get("url") or ""))
+            port = (url.port or 0) if url.scheme == "telnet" else 0
+        except ValueError:
+            port = 0
+    return port if 1 <= port <= 65535 else None
+
+
+def _uses_formula_ports(client: EVEClient) -> bool:
+    """True only when the server says it is not EVE-NG Pro, which assigns ports dynamically."""
+    data = handle_eve_response(client.get("/api/status"))
+    version = str(data.get("version") or "") if isinstance(data, dict) else ""
+    return bool(version) and "PRO" not in version.upper()
+
+
 def get_console_port(client: EVEClient, lab_path: str, node_id: str) -> int:
     """Get the console port of a node that exists in this lab.
 
     The node must be returned by the EVE API for this lab; a lookup failure is
     an error, never a guessed port (spec 211 F-012). The 32768+id formula is
-    used only for an existing node whose record omits its console port.
+    used only for a telnet node whose record omits its port, and only on
+    EVE-NG Community. On Pro the guess can be another node's live console.
     """
     if not str(node_id).isdigit():
         raise EVEError("EVE_VALIDATION", f"Invalid node id: {node_id!r}", 400)
     data = handle_eve_response(client.get(f"/api/labs{normalize_lab_path(lab_path)}/nodes/{node_id}", no_cache=True))
     if not isinstance(data, dict) or not data:
         raise EVEError("EVE_NOT_FOUND", f"Node {node_id} not found in {lab_path}", 404)
-    port = data.get("console")
-    try:
-        port = int(port) if port not in (None, "") else 0
-    except (TypeError, ValueError):
-        port = 0
-    if port <= 0:
-        port = 32768 + int(node_id)
+    port = reported_console_port(data)
+    if port is not None:
+        return port
+    kind = str(data.get("console") or "telnet").lower()
+    if kind != "telnet" and not kind.lstrip("-").isdigit():
+        raise EVEError("EVE_VALIDATION", f"Node {node_id} has a {kind} console, not telnet", 400)
+    if not _uses_formula_ports(client):
+        raise EVEError("EVE_CONFLICT",
+                       f"EVE-NG reports no console port for node {node_id}; is it running? "
+                       "Refusing to guess, since the port could belong to another node", 409)
+    port = 32768 + int(node_id)
     if not 1 <= port <= 65535:
         raise EVEError("EVE_VALIDATION", f"Console port {port} for node {node_id} is out of range", 400)
     return port

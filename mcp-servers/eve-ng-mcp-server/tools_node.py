@@ -6,6 +6,7 @@ from typing import Optional
 
 from mcp_init import mcp, _task_tool
 from eve_client import (
+    reported_console_port,
     get_client, EVEError, handle_eve_response, success_response, error_response,
     with_gait_logging, paginate_sequence,
     normalize_lab_path, resolve_node_id, node_is_running,
@@ -107,7 +108,8 @@ def eve_list_nodes(lab_path: str, page: int = 1, page_size: int = 50) -> str:
                 "image": n.get("image"),
                 "status": n.get("status"),
                 "running": node_is_running(n),
-                "console_port": n.get("console"),
+                "console_type": n.get("console"),
+                "console_port": reported_console_port(n),
                 "cpu": n.get("cpu"),
                 "ram": n.get("ram"),
             }

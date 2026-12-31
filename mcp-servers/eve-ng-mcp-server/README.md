@@ -16,9 +16,9 @@ MCP server for managing EVE-NG network lab environments. Provides natural langua
 
 ## Prerequisites
 
-- EVE-NG Community or Professional (tested on Community 6.x)
+- EVE-NG Community or Professional (tested on Community 6.x; read tools also tested on Professional 6.5)
 - Python 3.10+
-- Network access to the EVE-NG host API (`/api/`) and console ports (`32768+`)
+- Network access to the EVE-NG host API (`/api/`) and console ports (`32768+`; dynamic high ports on Professional)
 - Valid EVE-NG credentials
 
 ## Installation
@@ -161,7 +161,7 @@ Nodes can be referenced by **name** (`R1`) or **numeric ID** — resolution is c
 | Arista EOS | `#`, `>`, `(config)#`, `(config-XX)#` | Login if needed | `terminal length 0` + `terminal width 512` |
 | NX-OS | `#`, `>`, `(config)#`, `(config-XX)#` | Login + setup wizard dismiss | `terminal length 0` + `terminal width 511` |
 
-Console connections go via **raw telnet** to `EVE_CONSOLE_HOST:port`. Default port formula: `32768 + node_id` (overridden by the API `console` field when present).
+Console connections go via **raw telnet** to `EVE_CONSOLE_HOST:port`. The port is the one EVE-NG reports for the node. EVE-NG Pro assigns ports dynamically, so if it reports none (for example, the node is stopped) the tool returns an error instead of guessing. On Community only, a missing port falls back to `32768 + node_id`.
 
 If a guest prompts for credentials, set `EVE_CONSOLE_USER` and `EVE_CONSOLE_PASSWORD` explicitly instead of relying on baked-in defaults.
 
