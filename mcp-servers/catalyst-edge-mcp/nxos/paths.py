@@ -119,7 +119,8 @@ def path_answer(s, text):
         rows.append(row)
         lines.append(f"**{addr}**" + (f" · VRF {tenant}" if tenant else ""))
         if row:
-            via = row.get("port") or row.get("hop") or "unknown"
+            remote = row.get("location") == "remote"
+            via = (row.get("hop") if remote else row.get("port")) or "a port this sample does not show"
             lines.append(
                 f"- {row['mac']} · {row['location']} via {via} · VLAN {row['vlan']} · L2 VNI {row['vni']} · L3 VNI {row.get('l3vni') or 'unknown'}"
             )
@@ -144,7 +145,7 @@ def path_answer(s, text):
         if selected:
             for linked in selected[:8]:
                 lines.append(
-                    f"- {linked['prefix']} via {linked['hop']} {linked.get('interface') or ''} · {linked['protocol']} · metric {linked.get('metric', 'unknown')}"
+                    f"- {linked['prefix']} {'via ' + linked['hop'] if linked['hop'] else 'directly connected'} {linked.get('interface') or ''} · {linked['protocol']} · metric {linked.get('metric', 'unknown')}"
                 )
         elif "vroutes" not in s.get("errors", {}):
             lines.append("- No selected IPv4 route in this sample.")

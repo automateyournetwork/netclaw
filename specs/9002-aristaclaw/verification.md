@@ -4,7 +4,7 @@
 
 | Command | Result |
 |---|---|
-| `python -m pytest tests/eos_edge` | PASS, 60 |
+| `python -m pytest tests/eos_edge` (2026-12-31, with T17; its 4 path tests fail without the fix) | PASS, 65 |
 | `python -m pytest tests/catalyst_edge` (2026-12-30, after the T14 fix; #600 had left one failure) | 1,686 passed, 8 skipped |
 | `python -m pytest tests/nexus_edge` (unmodified, A7) | PASS, 64 |
 | `python3 scripts/dev/verify-spec-artifacts.py` | PASS |

@@ -17,3 +17,4 @@
 - [ ] T12 Version, changelog and release notes, coordinated with the maintainer
 - [ ] T13 MLAG and a physical platform
 - [X] T14 Keep device code out of `chat_app.py`: the EOS profile hands the chat its wording (`tests/eos_edge/test_platform_wording.py`)
+- [X] T17 Path and client answers on EOS: right exit port, EOS terms, connected routes without "via None", the switch's own MAC never listed as a host (`tests/eos_edge/test_paths.py`)

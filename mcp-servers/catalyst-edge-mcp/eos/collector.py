@@ -48,7 +48,7 @@ COMMANDS = {
     "evpntable": "show bgp evpn",
     "evinst": "show bgp evpn route-type imet detail",
     "l2": "show bgp evpn route-type mac-ip detail",
-    "mac": "show mac address-table dynamic",
+    "mac": "show mac address-table",
     "arp": "show ip arp vrf all",
     "vroutes": "show ip route vrf all",
     "vpc": "show mlag",

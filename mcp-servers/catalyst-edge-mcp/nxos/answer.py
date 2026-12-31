@@ -351,6 +351,10 @@ def answer(s, message):
         )
     result = path_answer(s, q)
     if result:
+        if PLATFORM == "eos":
+            from eos import localize
+
+            result = localize(result)
         return prefix + result
     requested = re.search(r"\b(?:vni|vlan)\s*#?(\d+)\b", q)
     cid = focus(q)

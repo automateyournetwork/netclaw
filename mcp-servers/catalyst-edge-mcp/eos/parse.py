@@ -383,6 +383,7 @@ def macs(j):
     return [
         dict(vlan=str(r["vlanId"]), mac=mac(r["macAddress"]), port=port(r["interface"]))
         for r in j["unicastTable"]["tableEntries"]
+        if r["interface"] != "Cpu"  # the switch's own gateway address, not a host
     ]
 
 
