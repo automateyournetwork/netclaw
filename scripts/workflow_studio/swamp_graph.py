@@ -56,7 +56,7 @@ def serve(command, repo, env, dispatcher, rid):
             listener.bind(str(endpoint))
             listener.listen(4)
             listener.settimeout(0.1)
-            deadline = time.monotonic() + 90
+            deadline = time.monotonic() + (180 if dispatcher.scenario == "mcp" else 90)
             with subprocess.Popen(command, cwd=repo, env=env, stdin=subprocess.DEVNULL,
                                   stdout=log, stderr=subprocess.DEVNULL) as worker:
                 try:

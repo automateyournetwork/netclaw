@@ -25,6 +25,8 @@ For each Swamp run Studio creates a new private repository in `<runtime-home>/wo
 
 ## Test a real CML fabric
 
+The example below uses CML's console. For management-interface validation and direct pyATS SSH use the [separate MCP profile](WORKFLOW-MCP.md), which explicitly selects `draft-mcp` and `mcp`. Saved definitions keep their own source.
+
 Use the [CML 2.11 operator setup](WORKFLOW-STUDIO.md#cisco-modeling-labs-211--optional-read-only-source) for the pinned certificate, one to six approved IOL XE aliases and a private operator session. Boot and converge the lab outside Studio. Do not paste credentials into chat.
 
 1. “Draft a read-only CML composition called fabric-review for R1 and R2. Check node readiness and IPv4 BGP, join those results, save a private report and explain exceptions only. Show the draft.”

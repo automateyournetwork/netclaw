@@ -8,10 +8,10 @@ from . import cml, graph, studio
 from .graph import require
 
 HELP = ("compose skills [term [page]] | coverage | list | draft NAME BASE ENGINE STEPS... | "
-        "draft-cml NAME BASE ENGINE ROUTERS STEPS... | diff NAME VERSION VERSION_OR_DRAFT | "
+        "draft-cml|draft-mcp NAME BASE ENGINE ROUTERS STEPS... | diff NAME VERSION VERSION_OR_DRAFT | "
         "show NAME [draft|VERSION] | save NAME REVIEW | "
         "run NAME [VERSION [ENGINE [FIXTURE]]] | history NAME | receipt NAME [UUID] | usage NAME")
-ACTIONS = {"skills", "coverage", "list", "draft", "draft-cml", "show", "diff", "save",
+ACTIONS = {"skills", "coverage", "list", "draft", "draft-cml", "draft-mcp", "show", "diff", "save",
            "run", "rerun", "history", "receipt", "usage"}
 
 
@@ -27,7 +27,8 @@ def parse(text):
 
 def render(report):
     value = report["result"]
-    source = "READ-ONLY CML" if report["scenario"] == "cml" else "SYNTHETIC " + report["scenario"]
+    source = {"cml": "READ-ONLY CML", "mcp": "READ-ONLY CML MCP + pyATS MCP / SSH"}.get(
+        report["scenario"], "SYNTHETIC " + report["scenario"])
     lines = [f'**{report["status"]}** · {report["at"]} · run {report["run"]}',
              f'{report["name"]} v{report["version"]} · {report["engine"]} · {source}',
              "Private report · " + json.dumps(value["values"], sort_keys=True),
@@ -35,7 +36,14 @@ def render(report):
              " · Gaps · " + (", ".join(value["gaps"]) or "none"),
              "Steps · " + ", ".join(s["step"] + "=" + s["state"] for s in report["steps"]),
              *value["advice"], f'Workflow time {report["elapsed_ms"]} ms · report {studio.digest(value)}']
-    if report["scenario"] == "cml":
+    if report["scenario"] == "mcp":
+        groups = {}
+        for item in report["providers"]:
+            key = item["provider"] + " · " + item["tool"] + (" · " + item["command"] if "command" in item else "")
+            groups.setdefault(key, []).append(item["ms"])
+        for label, times in groups.items():
+            lines.append(f'{label} · {len(times)} calls · {sum(times):.1f} ms')
+    if report["scenario"] in ("cml", "mcp"):
         lines.append("Baseline " + (report["baseline"] or "unavailable · missing peers not yet comparable"))
     if report["swamp_run"]:
         lines.append("Swamp run " + report["swamp_run"])
@@ -46,6 +54,10 @@ def preview(spec, draft):
     label = "Draft" if draft else "Saved"
     source = ("READ-ONLY CML · " + ",".join(spec["scope"]["routers"]) + " · show ip bgp summary"
               if "scope" in spec else "SYNTHETIC ONLY · six fixture routers")
+    if "scope" in spec and spec["scope"].get("mcp"):
+        source += " · CML MCP + pyATS MCP / SSH"
+        if any(step["op"] == "pyats-network.management" for step in spec["graph"]["steps"]):
+            source += " · show ip interface brief"
     result = [f'{label} {spec["name"]} v{spec["version"]} · {spec["engine"]} · {source}',
               "Private report · deterministic · no delivery, changes or timer",
               " ".join(spec["tokens"]), "Graph " + studio.digest(spec["graph"])]
@@ -74,6 +86,7 @@ def perform(db, directory, operation, verb, name, args, audit, record):
         return (f"{len(catalog)} selectable skills · {external} external\n"
                 f"{len(skills)} fixture-bound skills · {len(ops)} fixture operations · native and Swamp\n"
                 + "\n".join(ops) + "\nRead-only CML · " + ", ".join([*graph.LIVE, graph.ADVICE])
+                + "\nCML MCP and pyATS MCP over SSH · " + ", ".join([*graph.MCP_LIVE, graph.ADVICE])
                 + "\nOther skills are draft-only. Runtime readiness checked on run."), None
     if verb == "skills":
         require(len(args) <= 2 and (not args or re.fullmatch(r"[a-z0-9_-]{1,80}", args[0]))
@@ -97,22 +110,27 @@ def perform(db, directory, operation, verb, name, args, audit, record):
                 and spec["version"] == (version or latest + 1), "Changed or stale version.")
         return spec
 
-    if verb in ("draft", "draft-cml"):
+    if verb in ("draft", "draft-cml", "draft-mcp"):
         require(len(args) >= 3 and args[1] in graph.ENGINES, HELP)
         existing = db.execute("SELECT sha FROM compositions WHERE name=? AND version=0",
                               (name,)).fetchone()
         base = existing[0][:16] if existing else f"v{latest}" if latest else "new"
         require(args[0] == base, "Stale draft. Show the current draft or latest version first.")
-        live = verb == "draft-cml"
+        live = verb != "draft"
+        mcp = verb == "draft-mcp"
         tokens = args[3:] if live else args[2:]
-        plan = graph.compile_plan(tokens, live=live)
+        plan = graph.compile_plan(tokens, live=live, mcp=mcp)
         spec = dict(name=name[1:], version=latest+1, engine=args[1], tokens=tokens,
                     parent=studio.digest(lookup(latest)) if latest else None, graph=plan)
         if live:
             routers = args[2].split(",")
             require(1 <= len(routers) <= 6 and len(set(routers)) == len(routers)
                     and all(re.fullmatch(studio.ROUTER, r) for r in routers), "Expected 1–6 distinct aliases.")
-            spec["scope"] = dict(routers=routers, binding=cml.scope(directory, routers))
+            if mcp:
+                from . import mcp_lab
+                spec["scope"] = mcp_lab.scope(directory, routers)
+            else:
+                spec["scope"] = dict(routers=routers, binding=cml.scope(directory, routers))
         db.execute("INSERT OR REPLACE INTO compositions VALUES(?,0,?,?)",
                    (name, json.dumps(spec), studio.digest(spec)))
         audit.update(definition=studio.digest(spec))
@@ -120,12 +138,17 @@ def perform(db, directory, operation, verb, name, args, audit, record):
     if verb == "save":
         spec = lookup(0)
         require(args == [studio.digest(spec)[:16]], "Review the current draft before saving.")
-        require(spec["graph"] == graph.compile_plan(spec["tokens"], live="scope" in spec)
+        mcp = bool(spec.get("scope", {}).get("mcp"))
+        require(spec["graph"] == graph.compile_plan(spec["tokens"], live="scope" in spec, mcp=mcp)
                 and not spec["graph"]["blockers"],
                 "Review changed or blocked steps before saving.")
         if "scope" in spec:
             scope = spec["scope"]
-            require(cml.scope(directory, scope["routers"]) == scope["binding"], "CML binding changed.")
+            if mcp:
+                from . import mcp_lab
+                mcp_lab.verify_runtime(directory, scope)
+            else:
+                require(cml.scope(directory, scope["routers"]) == scope["binding"], "CML binding changed.")
         db.execute("UPDATE compositions SET version=? WHERE name=? AND version=0", (latest+1, name))
         audit.update(definition=studio.digest(spec))
         return preview(spec, False), None
@@ -139,6 +162,8 @@ def perform(db, directory, operation, verb, name, args, audit, record):
         def lines(revision):
             item = lookup(0 if revision == "draft" else int(revision[1:]))
             scope = "cml " + ",".join(item["scope"]["routers"]) if "scope" in item else "fixture"
+            if item.get("scope", {}).get("mcp"):
+                scope = "mcp " + ",".join(item["scope"]["routers"])
             return ["engine " + item["engine"], scope, *item["tokens"]]
 
         diff = difflib.unified_diff(lines(args[0]), lines(args[1]), *args, lineterm="")
@@ -173,12 +198,14 @@ def perform(db, directory, operation, verb, name, args, audit, record):
     if verb == "show":
         return preview(spec, False), None
     live = "scope" in spec
-    require(spec["graph"] == graph.compile_plan(spec["tokens"], live=live), "Review changed skill bindings.")
+    mcp = bool(spec.get("scope", {}).get("mcp"))
+    require(spec["graph"] == graph.compile_plan(spec["tokens"], live=live, mcp=mcp), "Review changed skill bindings.")
     engine = args[1] if len(args) > 1 and args[1] != "default" else spec["engine"]
     scenario = args[2] if len(args) == 3 else "healthy"
-    require(engine in graph.ENGINES and (scenario == "cml" if live else scenario in graph.SCENARIOS),
-            "Use an explicit cml source for CML only, or a known fixture for synthetic versions.")
-    audit.update(engine=engine, source="cml" if live else "fixture", scenario=scenario,
+    source = "mcp" if mcp else "cml" if live else "fixture"
+    require(engine in graph.ENGINES and (scenario == source if live else scenario in graph.SCENARIOS),
+            "Use an explicit cml source for CML, mcp for management SSH, or a fixture for synthetic versions.")
+    audit.update(engine=engine, source=source, scenario=scenario,
                  graph=studio.digest(spec["graph"]))
     record("admitted")
 
@@ -195,7 +222,7 @@ def perform(db, directory, operation, verb, name, args, audit, record):
             previous, _ = studio.verified_run(db, directory, name, key)
             require(previous["definition"] == studio.digest(spec), "Baseline binding changed.")
             peers = previous["result"]["values"]["peers"]
-            if not peers["unknown"] and not peers["missing"]:
+            if not peers["unknown"] and not peers["missing"] and not previous["result"]["gaps"]:
                 baseline, prior = previous["observed"], key
                 break
     report = graph.run(spec["graph"], engine, scenario, operation, emit, directory,

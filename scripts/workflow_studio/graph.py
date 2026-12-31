@@ -17,6 +17,7 @@ SCENARIOS = ("healthy", "down", "busy", "missing", "gap")
 READS = {"pyats-routing.bgp": "peers", "pyats-health-check.cpu": "cpu",
          "pyats-health-check.memory": "memory"}
 LIVE = {"pyats-routing.bgp": "peers", "cml-node-operations.booted": "nodes"}
+MCP_LIVE = {**LIVE, "pyats-network.management": "management"}
 ASSESS = "studio.assess"
 REPORT = "studio.report"
 ADVICE = "pyats-troubleshoot.explain"
@@ -42,18 +43,19 @@ def search(query="", page=1):
         if query not in " ".join([key, item["description"], *item["servers"],
                                   *item["components"]]).lower():
             continue
-        routes = [op for op in [*{**READS, **LIVE}, ADVICE] if op.startswith(key + ".")]
+        routes = [op for op in [*{**READS, **MCP_LIVE}, ADVICE] if op.startswith(key + ".")]
         matches.append(f"{key} · {item['availability']} · " +
                        (", ".join(routes) if routes else "draft only"))
     return (f"{len(matches)} matches · page {page} · source-specific operations\n" +
             "\n".join(matches[(page-1)*20:page*20]))
 
 
-def compile_plan(tokens, *, live=False):
+def compile_plan(tokens, *, live=False, mcp=False):
     """Steps are topologically ordered. Only backwards typed edges are admitted."""
     require(1 <= len(tokens) <= 16, "Expected 1–16 steps.")
     nodes, blocked, kinds, pins = [], [], {}, {}
-    reads = LIVE if live else READS
+    require(not mcp or live, "MCP needs an explicit live scope.")
+    reads = MCP_LIVE if mcp else LIVE if live else READS
     for token in tokens:
         parts = token.split(":")
         require(2 <= len(parts) <= 4, "Use id:skill.operation[:dependencies[:threshold]].")
@@ -62,6 +64,9 @@ def compile_plan(tokens, *, live=False):
         # Accept the compact threshold form used by some chat planners.
         if op == ASSESS and len(parts) == 3 and parts[2].count("=") == 1:
             parts[2:] = parts[2].split("=")
+        if mcp and op == ASSESS and len(parts) == 3:
+            # The live SSH profile has no utilization threshold.
+            parts.append("75")
         after = parts[2].split(",") if len(parts) >= 3 else []
         require(len(after) == len(set(after)) and all(x in kinds for x in after),
                 "Dependencies must be distinct earlier steps.")
@@ -110,7 +115,7 @@ def compile_plan(tokens, *, live=False):
                 and kinds[nodes[-1]["id"]] in ("report", "advice")
                 and set(kinds) - used == {nodes[-1]["id"]},
                 "Connect all reads to one assessment and one report, then optional explanation.")
-    return dict(schema="netclaw.cml.v2.1" if live else "netclaw.fixture.v2.1",
+    return dict(schema="netclaw.mcp.v2.2" if mcp else "netclaw.cml.v2.1" if live else "netclaw.fixture.v2.1",
                 steps=nodes, pins=pins, blockers=blocked)
 
 
@@ -143,6 +148,11 @@ def evaluate(node, inputs, scenario):
                 alerts.extend(k for k in ("down", "missing", "zero") if item.get(k))
                 if item.get("unknown"):
                     gaps.append("peers")
+            elif key == "management":
+                if item["unknown"]:
+                    gaps.append(key)
+                if item["failed"]:
+                    alerts.append(key)
             elif key == "nodes":
                 continue
             elif item["maximum"] is None:
@@ -156,7 +166,8 @@ def evaluate(node, inputs, scenario):
     if op == REPORT:
         return dict(inputs[0], private=True)
     require(op == ADVICE, "Unbound operation.")
-    hints = {"down": "Check peer reachability and the BGP state machine.",
+    hints = {"management": "Check management port status and the reviewed DHCP bindings.",
+             "down": "Check peer reachability and the BGP state machine.",
              "zero": "Review expected received prefixes and import policy.",
              "missing": "Compare the configured neighbor list with the baseline.",
              "cpu": "Review the busiest processes and repeat the five-minute sample.",
@@ -186,7 +197,7 @@ class Dispatch:
         self.claimed.add(label)
         self.emit(label, "started")
         start = time.monotonic()
-        if self.live_reader and node["op"] in LIVE:
+        if self.live_reader and node["op"] in MCP_LIVE:
             result = self.live_reader(node["op"])
         else:
             result = evaluate(node, [self.outputs[x] for x in node["after"]], self.scenario)
@@ -210,13 +221,21 @@ class Dispatch:
 
 def run(plan, engine, scenario, rid, emit, directory, *, scope=None, baseline=None):
     live = scope is not None
-    require(live == (plan["schema"] == "netclaw.cml.v2.1"), "Incorrect source binding.")
-    require(engine in ENGINES and (scenario == "cml" if live else scenario in SCENARIOS),
+    mcp = plan["schema"] == "netclaw.mcp.v2.2"
+    require(bool(scope and scope.get("mcp")) == mcp, "Incorrect MCP binding.")
+    require(live == (mcp or plan["schema"] == "netclaw.cml.v2.1"), "Incorrect source binding.")
+    require(engine in ENGINES and (scenario == ("mcp" if mcp else "cml") if live else scenario in SCENARIOS),
             "Unknown engine or source.")
     require(not plan["blockers"], "Draft contains unbound skills.")
     evidence = {}
+    providers = []
+    if mcp:
+        from . import mcp_lab
+        mcp_lab.verify_runtime(directory, scope)
 
     def live_read(op):
+        if mcp:
+            return mcp_lab.read(directory, scope, op, providers, evidence, baseline)
         count = cml.capacity(scope, directory)
         if op == "cml-node-operations.booted":
             return dict(kind="nodes", booted=count)
@@ -238,6 +257,7 @@ def run(plan, engine, scenario, rid, emit, directory, *, scope=None, baseline=No
         external, artifact = swamp_graph.run(dispatcher, rid, directory)
     result = dispatcher.finish()
     return dict(schema="composition-v2", engine=engine, scenario=scenario, result=result, observed=evidence,
+                **({"providers": providers} if mcp else {}),
                 status=result["status"], run=rid, at=started, swamp_run=external,
                 artifact=artifact, steps=dispatcher.trace, baseline=None,
                 elapsed_ms=round((time.monotonic()-start)*1000, 3))

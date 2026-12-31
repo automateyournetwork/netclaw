@@ -1,0 +1,232 @@
+// Staged by swamp_evidence.py. This behavior has no broker or network client.
+import { z } from "npm:zod@4";
+
+// deno-fmt-ignore
+const embedded = "NETCLAW_EVIDENCE_SNAPSHOT";
+const count = z.number().int().nonnegative();
+const ms = z.number().nonnegative();
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const index = z.number().int().min(1).max(100);
+const counters = z.object({
+  calls: count,
+  cached: count,
+  uncached: count,
+  output: count,
+  reasoning: count,
+  total: count,
+  turnMs: ms.nullable(),
+}).strict();
+const summary = z.object({
+  index,
+  version: count,
+  engine: z.enum(["native", "swamp"]),
+  scenario: z.enum(["healthy", "down", "busy", "missing", "gap", "cml", "mcp"]),
+  status: z.enum(["HEALTHY", "WARNING", "INCOMPLETE", "CRITICAL"]),
+  workflowMs: ms,
+  hasBaseline: z.boolean(),
+  guard: z.enum(["absent", "succeeded", "skipped"]),
+  alerts: count,
+  gaps: count,
+  usage: counters.nullable(),
+}).strict();
+const step = z.object({
+  role: z.enum([
+    "nodes",
+    "peers",
+    "management",
+    "cpu",
+    "memory",
+    "assess",
+    "report",
+    "advice",
+  ]),
+  state: z.enum(["succeeded", "skipped"]),
+  ms: ms.nullable(),
+}).strict();
+const observation = z.object({
+  metric: z.enum([
+    "nodes.booted",
+    "peers.established",
+    "peers.down",
+    "peers.missing",
+    "peers.zero",
+    "peers.unknown",
+    "management.verified",
+    "management.failed",
+    "management.unknown",
+    "cpu.maximum",
+    "memory.maximum",
+  ]),
+  value: count.nullable(),
+}).strict();
+const detail = summary.extend({
+  definition: digest,
+  resultDigest: digest,
+  providers: z.object({
+    nodeReads: count,
+    inventories: count,
+    showReads: count,
+  }).strict(),
+  metrics: z.array(observation).max(11),
+  steps: z.array(step).min(1).max(16),
+});
+const history = z.object({
+  total: count,
+  page: count,
+  pages: count,
+  rows: z.array(summary).max(10),
+}).strict();
+const comparison = z.object({
+  native: summary,
+  swamp: summary,
+  sameVersion: z.boolean(),
+  sameScenario: z.boolean(),
+  sameResult: z.boolean(),
+  sameGuard: z.boolean(),
+  swampMinusNative: z.object({
+    workflowMs: z.number(),
+    usage: z.object({
+      cached: z.number(),
+      uncached: z.number(),
+      output: z.number(),
+      total: z.number(),
+      calls: z.number(),
+      turnMs: z.number().nullable(),
+    }).strict().nullable(),
+  }).strict().nullable(),
+}).strict();
+
+function runs() {
+  if (!embedded.startsWith("[")) {
+    throw new Error("Stage the evidence behavior using swamp_evidence.py");
+  }
+  return z.array(detail).min(1).max(100).parse(JSON.parse(embedded));
+}
+
+type Row = z.infer<typeof detail>;
+function lookup(rows: Row[], index: number) {
+  const row = rows[index - 1];
+  if (row?.index !== index) throw new Error("Unknown snapshot index");
+  return row;
+}
+
+function brief(row: Row) {
+  return summary.strip().parse(row);
+}
+
+function compare(a: Row, b: Row) {
+  if (a.engine === b.engine) throw new Error("Select one run per engine");
+  const [n, s] = a.engine === "native" ? [a, b] : [b, a];
+  const sameVersion = n.version === s.version && n.definition === s.definition;
+  const sameScenario = n.scenario === s.scenario;
+  const sameResult = n.resultDigest === s.resultDigest;
+  const sameGuard = n.guard === s.guard;
+  const complete = !n.gaps && !s.gaps && n.status !== "INCOMPLETE" &&
+    s.status !== "INCOMPLETE";
+  const match = sameVersion && sameScenario && sameResult && sameGuard &&
+    complete;
+  const left = n.usage;
+  const right = s.usage;
+  const usage = left && right
+    ? {
+      calls: right.calls - left.calls,
+      cached: right.cached - left.cached,
+      uncached: right.uncached - left.uncached,
+      output: right.output - left.output,
+      total: right.total - left.total,
+      turnMs: left.turnMs === null || right.turnMs === null
+        ? null
+        : right.turnMs - left.turnMs,
+    }
+    : null;
+  return comparison.parse({
+    native: brief(n),
+    swamp: brief(s),
+    sameVersion,
+    sameScenario,
+    sameResult,
+    sameGuard,
+    swampMinusNative: match
+      ? { workflowMs: Number((s.workflowMs - n.workflowMs).toFixed(3)), usage }
+      : null,
+  });
+}
+
+async function save(
+  context: Record<string, unknown>,
+  method: string,
+  data: Record<string, unknown>,
+) {
+  const write = context.writeResource as (
+    spec: string,
+    name: string,
+    data: Record<string, unknown>,
+  ) => Promise<{ name: string }>;
+  const handle = await write(method, method, data);
+  return { dataHandles: [handle] };
+}
+
+const pageArgs = z.object({ page: index.optional() }).strict();
+const itemArgs = z.object({ index }).strict();
+const pairArgs = z.object({ left: index, right: index }).strict();
+const retention = { lifetime: "infinite" as const, garbageCollection: 1 };
+
+export const behavior = {
+  type: "@calcuttin/netclaw-evidence",
+  version: "2026.12.31.1",
+  globalArguments: z.object({}),
+  resources: {
+    history: {
+      description: "Completed runs ordered by snapshot index",
+      schema: history,
+      ...retention,
+    },
+    result: {
+      description: "Verified health metrics, guard outcome and usage",
+      schema: detail,
+      ...retention,
+    },
+    compare: {
+      description: "One pair of runs with conditional descriptive deltas",
+      schema: comparison,
+      ...retention,
+    },
+  },
+  methods: {
+    history: {
+      description: "Review ten completed runs per page",
+      arguments: pageArgs,
+      execute(args: unknown, context: Record<string, unknown>) {
+        const all = runs();
+        const page = pageArgs.parse(args).page ?? 1;
+        const pages = Math.ceil(all.length / 10);
+        if (page > pages) throw new Error("Unknown history page");
+        const rows = all.slice((page - 1) * 10, page * 10).map(brief);
+        return save(context, "history", {
+          page,
+          pages,
+          rows,
+          total: all.length,
+        });
+      },
+    },
+    result: {
+      description: "Review one run by detached snapshot index",
+      arguments: itemArgs,
+      execute(args: unknown, context: Record<string, unknown>) {
+        const row = lookup(runs(), itemArgs.parse(args).index);
+        return save(context, "result", row);
+      },
+    },
+    compare: {
+      description: "Compare one native and one Swamp run in either order",
+      arguments: pairArgs,
+      execute(args: unknown, context: Record<string, unknown>) {
+        const { left, right } = pairArgs.parse(args);
+        const all = runs();
+        const result = compare(lookup(all, left), lookup(all, right));
+        return save(context, "compare", result);
+      },
+    },
+  },
+};

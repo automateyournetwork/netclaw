@@ -21,9 +21,9 @@ def private_file(path, limit=16384):
     return path.read_text()
 
 
-def scope(directory, routers):
+def scope(directory, routers, *, mcp=False):
     try:
-        cfg = json.loads(private_file(directory / "cml-devices.json"))
+        cfg = json.loads(private_file(directory / ("mcp-devices.json" if mcp else "cml-devices.json")))
         host = str(ipaddress.IPv4Address(cfg["host"]))
         fingerprint = cfg["certificate_sha256"]
         if not re.fullmatch("[a-f0-9]{64}", fingerprint):
@@ -79,7 +79,7 @@ def request(binding, route, token=None, login=None, summary=False):
 
 
 def preflight(spec, directory):
-    binding = scope(directory, spec["routers"])
+    binding = scope(directory, spec["routers"], mcp=True) if spec.get("mcp") else scope(directory, spec["routers"])
     if binding != spec.get("binding"):
         raise bgp.Refused("CML scope changed. Review a new workflow.")
     try:

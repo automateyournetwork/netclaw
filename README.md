@@ -2286,6 +2286,10 @@ Explore the catalog, review a version and run the whole graph using native NetCl
 or the local `@calcuttin/netclaw` Swamp extension. Start with synthetic evidence or
 explicitly select approved read-only CML node and BGP checks.
 
+For [direct SSH with CML MCP and pyATS MCP](docs/WORKFLOW-MCP.md), select
+the MCP source explicitly. The local Swamp package includes [skill discovery](extensions/swamp/netclaw/CATALOG.md),
+step execution and [review of verified history and usage](extensions/swamp/netclaw/EVIDENCE.md).
+
 ### Daily BGP Health
 
 Save a Daily BGP Health report in chat and reuse it across sessions. This pilot supports one local operator and one IPv4 BGP recipe. Start with the demo in a private NetClaw conversation with the `workflow-studio` skill and GAIT session tracking enabled. Send one message at a time.

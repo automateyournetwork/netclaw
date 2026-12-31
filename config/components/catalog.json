@@ -33755,7 +33755,7 @@
       "title": "workflow-studio",
       "description": "Compose and run versioned synthetic or read-only CML workflows in chat with native or Swamp orchestration. Also save Daily BGP Health reports for approved IOS XE labs.",
       "path": "workspace/skills/workflow-studio/SKILL.md",
-      "sha256": "6577a65f05c150695d17750ad7ea8e0b3cb9f5792f4322c0c37afd9c444ff619",
+      "sha256": "85d2b3eaa77eea5de39e1d8eb24c9d5ab95d6861abc4e67b84765a557d365d89",
       "components": [],
       "servers": [],
       "availability": "supported",

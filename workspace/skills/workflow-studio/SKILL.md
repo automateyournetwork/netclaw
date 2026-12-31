@@ -13,6 +13,19 @@ Use for saved reports, including “make this my daily BGP check”, “save tha
 
 ## Composer · synthetic by default
 
+### CML MCP with direct pyATS SSH
+
+When the user explicitly requests MCP-based CML inventory and direct SSH, use `draft-mcp` and the literal source `mcp`. Require an approved private management inventory. Never substitute direct CML console reads or fixtures. Include node readiness and BGP. Add the management check on request. These three reads independently feed the assessment. The final numeric threshold is reserved for synthetic utilization and is ignored here. Copy the Review value before saving. Never collect credentials in chat. Use one invocation per action.
+
+```sh
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose draft-mcp managed-edge new native R1,R2 ready:cml-node-operations.booted mgmt:pyats-network.management peers:pyats-routing.bgp check:studio.assess:ready,mgmt,peers:75 brief:studio.report:check why:pyats-troubleshoot.explain:brief
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose save managed-edge REVIEW
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose run managed-edge v1 native mcp
+python3 -I "$NETCLAW_DIR/scripts/workflow-studio.py" --chat compose rerun managed-edge v1 swamp mcp
+```
+
+### Direct CML console
+
 For an explicitly requested **read-only CML composition**, use the following separate forms with the operator's exact approved aliases. Never create, start, stop or configure a lab. CML only reads node state and `show ip bgp summary`. No fixture CPU or memory steps. Include both reads, assess, report and optional conditional explanation. The threshold field is unused here. Show aliases before saving. A live run always needs the final literal `cml`. Never substitute the fixed recipe.
 
 ```sh
