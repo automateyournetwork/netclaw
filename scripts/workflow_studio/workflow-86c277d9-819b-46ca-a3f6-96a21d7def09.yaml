@@ -1,0 +1,42 @@
+id: 86c277d9-819b-46ca-a3f6-96a21d7def09
+name: netclaw-bgp-health-v1
+version: 1
+inputs:
+  type: object
+  properties:
+    down: {type: integer, minimum: 0}
+    missing: {type: integer, minimum: 0}
+    unknown: {type: integer, minimum: 0}
+    zero: {type: integer, minimum: 0}
+  required: [down, missing, unknown, zero]
+jobs:
+  - name: health
+    steps:
+      - name: check-down
+        allowFailure: true
+        task:
+          type: assert
+          expr: inputs.down == 0
+          message: netclaw-down
+          severity: high
+      - name: check-missing
+        allowFailure: true
+        task:
+          type: assert
+          expr: inputs.missing == 0
+          message: netclaw-missing
+          severity: high
+      - name: check-unknown
+        allowFailure: true
+        task:
+          type: assert
+          expr: inputs.unknown == 0
+          message: netclaw-unknown
+          severity: high
+      - name: check-zero
+        allowFailure: true
+        task:
+          type: assert
+          expr: inputs.zero == 0
+          message: netclaw-zero
+          severity: medium

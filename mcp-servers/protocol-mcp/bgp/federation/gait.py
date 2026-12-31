@@ -31,7 +31,7 @@ logger = logging.getLogger("n2n.gait")
 
 TRAIL_FILE = "federation-events.jsonl"
 
-VALID_EVENTS = ("delegation", "enrollment", "removal", "quarantine", "protected_identity", "protected_workspace",
+VALID_EVENTS = ("workflow_studio", "delegation", "enrollment", "removal", "quarantine", "protected_identity", "protected_workspace",
                 "protected_approval", "protected_denial", "protected_dispatch", "protected_revocation",
                 "protected_admission_refused", "protected_executor", "protected_effect", "protected_result",
                 "protected_result_accepted", "protected_failure_recovery",
