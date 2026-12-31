@@ -1,7 +1,7 @@
 {
   "id": "netclaw-studio-receipt",
-  "name": "NetClaw Studio Receipt",
-  "description": "Display an existing verified Workflow Studio receipt in private operator webchat.",
+  "name": "NetClaw Workflow Studio",
+  "description": "Review verified reports, receipts, history, usage and comparisons. Optionally run saved workflows in private administrator webchat.",
   "activation": { "onStartup": true },
   "configSchema": {
     "type": "object",
@@ -9,7 +9,9 @@
     "required": ["checkout", "workspace"],
     "properties": {
       "checkout": { "type": "string", "pattern": "^/[^\\u0000]+$" },
-      "workspace": { "type": "string", "pattern": "^/[^\\u0000]+$" }
+      "workspace": { "type": "string", "pattern": "^/[^\\u0000]+$" },
+      "enableRun": { "type": "boolean", "default": false },
+      "swampBinDir": { "type": "string", "pattern": "^/[^:\\u0000-\\u001f\\u007f]+$" }
     }
   }
 }

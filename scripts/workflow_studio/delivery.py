@@ -121,6 +121,26 @@ def verify(home, request, run):
     return report, evaluation
 
 
+def command(home, args):
+    """Execute one explicit saved version in the gateway workspace, without a nested agent turn."""
+    from . import reporting, reports
+    studio.require_local(home)
+    require(Path.cwd() == home / "workspace", "Active OpenClaw workspace required.")
+    request = target(home, ["run", *args])
+    challenge = str(uuid.uuid4())
+    output = studio.execute(home, "compose " + " ".join(request["args"]), chat=True,
+                            command_binding=(request["definition"], challenge))
+    run = output.rsplit(" · operation ", 1)[-1]
+    require(re.fullmatch(ID, run), UNCERTAIN)
+    report, evaluation = verify(home, request, run)
+    require(report.get("origin") == studio.COMMAND_ORIGIN
+            and report.get("command_request") == studio.digest(challenge)
+            and output.endswith("\n" + studio.receipt_line(evaluation, run)), UNCERTAIN)
+    # Re-read this run by ID. Never use a latest-run query or replay the action on lookup failure.
+    view = reports._view(home, args[0], run, (run, evaluation, None, None))
+    return reporting.markdown(view)
+
+
 def _traces(home):
     root = home / "agents/main/agent/codex-home/sessions"
     return {p for p in root.rglob("rollout-*.jsonl") if p.is_file() and not p.is_symlink()}

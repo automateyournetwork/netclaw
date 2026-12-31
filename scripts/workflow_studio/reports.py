@@ -42,20 +42,23 @@ def _select(home, name, target, limit):
     """Freeze membership and all receipt references in one short read transaction."""
     with delivery.library(home) as (_, db):
         selector = "r.id=?" if isinstance(target, str) else "json_extract(r.report,'$.version')=?"
+        args = ("@" + name, target, limit)
+        if target is None:
+            selector, args = "1", ("@" + name, limit)
         flags = "(SELECT receipt FROM turn_fidelity WHERE run=r.id)" if fidelity.available(db) else "NULL"
         rows = db.execute(f"""SELECT r.id, r.receipt, u.receipt, {flags} FROM runs r
                               LEFT JOIN turn_usage u ON r.id=u.run
                               WHERE r.name=? AND {selector} ORDER BY r.rowid DESC LIMIT ?""",
-                          ("@" + name, target, limit)).fetchall()
+                          args).fetchall()
     require(rows, "No completed runs for this selection.")
     return rows[::-1]
 
 
-def _view(home, name, target, row):
+def _view(home, name, target, row, *, with_origin=False):
     rid, evaluation, usage_ref, fidelity_ref = row
     report, commit = delivery.original(home, name, rid)
     version = report["version"]
-    require(commit == evaluation and target == (rid if isinstance(target, str) else version),
+    require(commit == evaluation and (target is None or target == (rid if isinstance(target, str) else version)),
             "The selected evaluation changed. Request the report again.")
     with delivery.library(home) as (_, db):
         saved = db.execute("SELECT spec FROM compositions WHERE name=? AND version=? AND sha=?",
@@ -73,9 +76,14 @@ def _view(home, name, target, row):
         counts = usage.verified(db, home, rid, commit)
         checks = fidelity.verified(db, home, rid, commit)
     result = reporting.project(name, version, spec, report, commit, counts)
+    origin = report.get("origin")
+    if origin == studio.COMMAND_ORIGIN:
+        require(counts is None and checks is None and "chat_request" not in report,
+                "A direct command cannot carry model measurements.")
+        result["notes"].append("Direct Studio command. No model turn to measure.")
     if checks is not None:
         result["chat"] = checks
-    return result
+    return (result, origin) if with_origin else result
 
 
 def execute(home, argv):

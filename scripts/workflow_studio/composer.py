@@ -311,6 +311,9 @@ def perform(db, directory, operation, verb, name, args, audit, record):
             prefix = f'{key} · v{data["version"]} · {data["engine"]} · {data["scenario"]}'
             if verb == "history":
                 lines.append(f'{prefix} · {data["status"]} · GAIT {ref}')
+            elif data.get("origin") == studio.COMMAND_ORIGIN:
+                require(not counters, "A direct command cannot carry model measurements.")
+                lines.append(prefix + " · direct command · no model")
             elif counters:
                 u = json.loads(counters)
                 lines.append(f'{prefix} · {u["total_tokens"]} total · {u["cached_input_tokens"]} cached · '

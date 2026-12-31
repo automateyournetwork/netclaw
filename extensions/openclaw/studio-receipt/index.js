@@ -1,13 +1,66 @@
 "use strict";
 
-// Explicit webchat lookups. No tools, model callbacks or delivery adapters.
+// Private webchat commands. No model callbacks, shell evaluation or delivery adapters.
 const childProcess = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const ARGS = /^([a-z][a-z0-9-]{0,47}) ([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
-const DENIED = "Studio receipts require a private administrator webchat.";
-const UNAVAILABLE = "Receipt unavailable. Check the saved run and local Studio setup.";
+const NAME = /^[a-z][a-z0-9-]{0,47}$/;
+const VERSION = /^v[1-9][0-9]{0,7}$/;
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const SOURCES = new Map([
+  ["ops", "REVIEWED OPERATIONS"], ["cml", "READ-ONLY CML"],
+  ["mcp", "READ-ONLY CML MCP + pyATS MCP / SSH"],
+  ...["healthy", "down", "busy", "missing", "gap"].map(scenario => [scenario, "SYNTHETIC " + scenario]),
+]);
+const COMMANDS = {
+  receipt: ["NAME RUN_UUID", "Look up the original verified NetClaw receipt."],
+  report: ["NAME RUN_UUID", "Display a verified NetClaw run as a structured Markdown report."],
+  run: ["NAME vN native|swamp SOURCE", "Run an approved NetClaw version once and return its verified report."],
+  history: ["NAME [vN] [LIMIT]", "Show the latest verified NetClaw runs, newest first."],
+  compare: ["NAME vN [PAIRS]", "Compare adjacent native and Swamp runs of one version."],
+  usage: ["NAME [vN] [LIMIT]", "Show verified token usage and execution time by engine."],
+};
+const UNAVAILABLE = {
+  receipt: "Receipt unavailable. Check the saved run and local Studio setup.",
+  report: "Report unavailable. Check the saved run and local Studio setup.",
+  history: "History unavailable. Check the saved name, version and local Studio setup.",
+  usage: "Usage unavailable. Check the saved name, version and local Studio setup.",
+  compare: "Comparison unavailable. Check history for adjacent native and Swamp pairs of one version and source.",
+};
+
+function within(value, limit) {
+  return /^[1-9][0-9]?$/.test(value) && Number(value) <= limit;
+}
+
+// Only explicit positional requests. Never forward a free-form command line or CLI flags.
+function parse(verb, args) {
+  if (typeof args !== "string" || args.length > 120) return null;
+  const [name, ...rest] = args.split(" ");
+  if (!NAME.test(name)) return null;
+  const [first, second, third] = rest;
+  if (verb === "run") {
+    if (rest.length !== 3 || !VERSION.test(first) || !["native", "swamp"].includes(second) ||
+        !SOURCES.has(third)) return null;
+    return { verb, name, version: first, engine: second, source: third, argv: ["_run", name, ...rest] };
+  }
+  if (verb === "receipt" || verb === "report") {
+    if (rest.length !== 1 || !RUN_ID.test(first)) return null;
+    const argv = [verb, name, first];
+    if (verb === "report") argv.push("--markdown");
+    return { verb, name, run: first, argv };
+  }
+  if (verb === "compare") {
+    const pairs = second ?? "1";
+    if (rest.length > 2 || !VERSION.test(first) || !within(pairs, 50)) return null;
+    return { verb, name, version: first, pairs,
+      argv: ["compare", name, first, "--pairs", pairs, "--markdown"] };
+  }
+  const version = VERSION.test(first) ? first : undefined;
+  const limit = (version ? second : first) ?? "10";
+  if (rest.length > (version ? 2 : 1) || !within(limit, 20)) return null;
+  return { verb, name, version, limit: Number(limit), argv: [verb, name, ...rest] };
+}
 
 function admitted(ctx) {
   return ctx?.channel === "webchat" &&
@@ -34,14 +87,24 @@ function validReceipt(lines, name, run) {
     lines[1]?.startsWith(name + " v") && lines.filter(line => line.includes("GAIT commit ")).length === 1;
 }
 
-function validReport(lines, name, run) {
+function validReport(lines, { name, run, version, engine, source }) {
   // The local runner verifies GAIT. Validate the single document before displaying live Markdown.
-  const title = /^# ([a-z][a-z0-9-]{0,47}) v[1-9][0-9]{0,7} · (?:HEALTHY|WARNING|INCOMPLETE|CRITICAL)$/;
+  const title = /^# ([a-z][a-z0-9-]{0,47}) (v[1-9][0-9]{0,7}) · (?:HEALTHY|WARNING|INCOMPLETE|CRITICAL)$/;
   const meta = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00 · (native|swamp) · ([A-Za-z /+-]+) · \d+(?:\.\d+)? ms$/;
-  const source = /^(?:REVIEWED OPERATIONS|READ-ONLY CML(?: MCP \+ pyATS MCP \/ SSH)?|SYNTHETIC [a-z]+)$/;
+  const head = title.exec(lines[0]);
   const info = meta.exec(lines[2]);
-  if (title.exec(lines[0])?.[1] !== name || !info || !source.test(info[2]) ||
+  if (head?.[1] !== name || !info || !Array.from(SOURCES.values()).includes(info[2]) ||
+      (version && (head[2] !== version || info[1] !== engine || info[2] !== SOURCES.get(source))) ||
       lines[1] !== "" || lines[3] !== "") return false;
+  // An explicit execution must be the verified direct-command projection, never
+  // a relay result with model counters or a transcript score.
+  if (engine) {
+    const usage = lines.indexOf("## Chat usage");
+    if (!lines.some(line => line.startsWith("- Notes · ") &&
+        line.endsWith("Direct Studio command. No model turn to measure.")) ||
+        usage < 0 || lines[usage + 4] !== "| — | — | — | — | — | — | — |" ||
+        lines[usage + 8] !== "| — | — | — | — |") return false;
+  }
   const sections = ["## Findings", "## Workflow steps", "## Measurements", "## Provider calls",
                     "## Chat usage", "## Evidence"];
   const headings = lines.slice(1).filter(line => line.includes("#"));
@@ -63,13 +126,70 @@ function validReport(lines, name, run) {
   const [id, swamp, baseline, definition, result, commit, format] = values;
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const digest = /^[0-9a-f]{64}$/;
-  return id === run && (info[1] === "swamp" ? uuid.test(swamp) : swamp === "—") &&
+  return RUN_ID.test(id) && (!run || id === run) && (info[1] === "swamp" ? uuid.test(swamp) : swamp === "—") &&
     (baseline === "—" || uuid.test(baseline) || digest.test(baseline)) &&
     digest.test(definition) && digest.test(result) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) &&
     format === "netclaw.report.v1";
 }
 
-function lookup(config, name, run, structured) {
+function validComparison(lines, { name, version, pairs }) {
+  const meta = /^Adjacent pairs · (\d+) · ([a-z]+) · Native first (\d+) · Swamp first (\d+)$/.exec(lines[2]);
+  if (lines[0] !== "# " + name + " " + version + " · Native and Swamp" || lines[1] || lines[3] ||
+      !meta || meta[1] !== pairs ||
+      !SOURCES.has(meta[2]) || Number(meta[3]) + Number(meta[4]) !== Number(pairs) ||
+      !/^Saved definition · \x60[a-f0-9]{64}\x60$/.test(lines[4])) return false;
+  const sections = ["## Outcomes", "## Chat accuracy", "## Timing and usage", "## Interpretation"];
+  if (lines.slice(1).filter(line => line.includes("#")).join("\n") !== sections.join("\n") ||
+      lines[6] !== sections[0] || !lines.some(line => line.startsWith("| Workflow (ms) | " + pairs + " |")) ||
+      !lines.some(line => line.startsWith("| Total tokens | ")) ||
+      !lines.at(-1).endsWith("the number of failed attempts outside this selection.")) return false;
+  return lines.slice(5).every(line => !/[^a-zA-Z0-9 .,:+%()|/—·Δ#-]|:\/\/|www\./i.test(line) &&
+    (line === "" || sections.includes(line) || /^\|.*\|$/.test(line) ||
+     /^- (?:Same status|Same result digest|Pairs with different results) · /.test(line) ||
+     /^(?:Each check |Each row |Cached share |Pairs follow |The selected records )/.test(line)));
+}
+
+function validTimeline(lines, { verb, name, version, limit }) {
+  const summary = /^(All versions|v[1-9][0-9]{0,7}) · ([1-9][0-9]?) runs? · newest first · GAIT verified$/.exec(lines[1]);
+  if (lines[0] !== "Studio " + verb + " · " + name || !summary || summary[1] !== (version ?? "All versions") ||
+      Number(summary[2]) > limit || lines.some(line => /[^a-zA-Z0-9 .,:+%()/—·-]|:\/\/|www\./i.test(line))) return false;
+  let cursor = 2;
+  if (verb === "usage" && lines[cursor++] !== "Tokens · cached input / uncached input / output / total") return false;
+  const ids = new Set();
+  const engines = new Set();
+  for (let i = 0; i < Number(summary[2]); i++) {
+    if (lines[cursor++] !== "") return false;
+    const parts = lines[cursor++]?.split(" · ");
+    if (parts?.length !== 5 || !RUN_ID.test(parts[0]) || ids.has(parts[0]) || !VERSION.test(parts[1]) ||
+        (version && parts[1] !== version) || !["native", "swamp"].includes(parts[2]) || !SOURCES.has(parts[3]) ||
+        !["HEALTHY", "WARNING", "INCOMPLETE", "CRITICAL"].includes(parts[4])) return false;
+    ids.add(parts[0]);
+    engines.add(parts[2]);
+    if (!lines[cursor++]?.includes("workflow ")) return false;
+  }
+  if (verb === "history") return cursor === lines.length;
+  if (lines[cursor++] !== "" || lines[cursor++] !== "Engine totals · measured tokens only") return false;
+  for (const engine of ["native", "swamp"]) {
+    if (!engines.has(engine)) continue;
+    const counts = /^(native|swamp) · \d+ measured · \d+ direct · \d+ unknown$/.exec(lines[cursor++]);
+    if (counts?.[1] !== engine || !/^(?:\d+|—)(?: \/ (?:\d+|—)){3}$/.test(lines[cursor++])) return false;
+  }
+  return cursor === lines.length;
+}
+
+function validOutput(lines, request) {
+  switch (request.verb) {
+    case "receipt": return validReceipt(lines, request.name, request.run);
+    case "report":
+    case "run": return validReport(lines, request);
+    case "compare": return validComparison(lines, request);
+    case "history":
+    case "usage": return validTimeline(lines, request);
+    default: return false;
+  }
+}
+
+function execute(config, request) {
   const env = process.env;
   if (env.NETCLAW_PROTECTED_ROLE_CONTRACT || env.N2N_PROTECTED_OPERATIONS === "1" ||
       env.NETCLAW_R17_NAMED_EXECUTION === "1") throw Error("Single local operator only");
@@ -82,25 +202,34 @@ function lookup(config, name, run, structured) {
   const scripts = owned(path.join(owned(config.checkout), "scripts"));
   const entry = owned(path.join(scripts, "workflow-chat.py"), true);
   const options = {
-    cwd: workspace, shell: false, encoding: "utf8", timeout: 20000, maxBuffer: 128 * 1024,
+    cwd: workspace, shell: false, encoding: "utf8", maxBuffer: 128 * 1024,
+    // Leave room for every step in a guarded Swamp graph plus GAIT verification.
+    timeout: request.verb === "run" ? 2400000 : 20000,
     env: {
       HOME: home, LANG: "C.UTF-8", PATH: "/usr/bin:/bin",
       NETCLAW_RUNTIME: "openclaw", OPENCLAW_STATE_DIR: state,
     },
   };
+  if (request.verb === "run") {
+    if (workspace !== path.join(state, "workspace")) throw Error("Wrong workspace");
+    if (request.engine === "swamp") {
+      options.env.SWAMP_NO_TELEMETRY = "1";
+      if (config.swampBinDir !== undefined) {
+        const bin = owned(config.swampBinDir);
+        if (/[:\x00-\x1f\x7f]/.test(bin)) throw Error("Invalid PATH entry");
+        const cli = owned(path.join(bin, "swamp"), true);
+        fs.accessSync(cli, fs.constants.X_OK);
+        options.env.PATH += ":" + bin;
+      }
+    }
+  }
   return new Promise((resolve, reject) => {
-    const args = structured ? ["report", name, run, "--markdown"] : ["receipt", name, run];
-    childProcess.execFile("/usr/bin/python3", ["-I", entry, ...args], options,
+    childProcess.execFile("/usr/bin/python3", ["-I", entry, ...request.argv], options,
       (error, stdout, stderr) => {
         if (error || stderr || typeof stdout !== "string" || !stdout.endsWith("\n") ||
-            /[\x00-\x09\x0b-\x1f\x7f]|~~~|```/.test(stdout)) {
-          reject(Error("Receipt lookup failed"));
-          return;
-        }
-        const lines = stdout.slice(0, -1).split("\n");
-        const validate = structured ? validReport : validReceipt;
-        if (!validate(lines, name, run)) {
-          reject(Error("Incorrect receipt"));
+            /[\x00-\x09\x0b-\x1f\x7f]|~~~|```/.test(stdout) ||
+            !validOutput(stdout.slice(0, -1).split("\n"), request)) {
+          reject(Error("Studio command failed"));
           return;
         }
         resolve(stdout);
@@ -110,28 +239,37 @@ function lookup(config, name, run, structured) {
 
 module.exports = {
   id: "netclaw-studio-receipt",
-  name: "NetClaw Studio Receipt",
+  name: "NetClaw Workflow Studio",
   register(api) {
-    const { checkout, workspace } = api.pluginConfig || {};
-    for (const name of ["studio-receipt", "studio-report"]) {
-      const structured = name === "studio-report";
-      const denied = structured ? "Studio reports require a private administrator webchat." : DENIED;
-      const unavailable = structured ? "Report unavailable. Check the saved run and local Studio setup." : UNAVAILABLE;
+    const config = api.pluginConfig || {};
+    let running = false;
+    for (const [verb, [usage, description]] of Object.entries(COMMANDS)) {
+      const name = "studio-" + verb;
+      const run = verb === "run";
       api.registerCommand({
-        name,
-        description: structured ? "Display a verified NetClaw run as a structured Markdown report." :
-          "Look up a verified NetClaw composition by name and run UUID.",
+        name, description,
         acceptsArgs: true, requireAuth: true, requiredScopes: ["operator.admin"], channels: ["webchat"],
         async handler(ctx) {
-          if (!admitted(ctx)) return { text: denied };
-          const match = typeof ctx.args === "string" && ARGS.exec(ctx.args);
-          if (!match) return { text: "Use /" + name + " NAME RUN_UUID" };
+          if (!admitted(ctx) || (run && (ctx.agentId !== "main" || !ctx.sessionKey))) {
+            return { text: "Studio commands require a private administrator webchat." };
+          }
+          if (run && config.enableRun !== true) return { text: "Studio execution is disabled on this gateway." };
+          const request = parse(verb, ctx.args);
+          if (!request) return { text: "Use /" + name + " " + usage };
+          // Never queue, retry or race a second execution. Readers remain independent.
+          if (run && running) return { text: "A Studio run is in progress. No second run was started." };
+          if (run) running = true;
           try {
-            const report = await lookup({ checkout, workspace }, match[1], match[2], structured);
-            return { text: structured ? report : "```text\n" + report + "```" };
+            const result = await execute(config, request);
+            return { text: ["receipt", "history", "usage"].includes(verb) ?
+              "```text\n" + result + "```" : result };
           } catch {
-            // Suppress stdout, stderr, arguments and paths on every failure.
-            return { text: unavailable };
+            // Never expose partial output, unverified reports, paths or child diagnostics.
+            return { text: run ?
+              `Run unconfirmed. Check /studio-history ${request.name} ${request.version} 2 before retrying.` :
+              UNAVAILABLE[verb] };
+          } finally {
+            if (run) running = false;
           }
         },
       });

@@ -185,7 +185,8 @@ def markdown(summary):
         "## Chat accuracy",
         "",
         "Each check counts only pairs with recorded audits for both replies. "
-        "A dash means unknown. The relay can return a verified report even when the model reply differs.",
+        "A dash means no paired measurement. Direct Studio commands bypass the model, "
+        "so there is no model reply to score or token usage to measure.",
         "",
         "| Check | Pairs | Native | Swamp | Both |",
         "|---|---:|---:|---:|---:|",

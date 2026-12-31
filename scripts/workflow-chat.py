@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exact GAIT-backed receipts for the local OpenClaw operator."""
+"""Verified reports, operator commands and the optional OpenClaw model relay."""
 import json
 import os
 from pathlib import Path
@@ -23,13 +23,19 @@ def main(args):
         return reports.execute(home, args)
     if runtime["kind"] != "openclaw":
         raise Refused("The gateway relay requires OpenClaw.")
+    if args and args[0] in ("history", "usage"):
+        from workflow_studio import timeline
+        return timeline.execute(home, args)
+    if args and args[0] == "_run":
+        return delivery.command(home, args[1:])
     if len(args) == 2 and args[0] == "_claim":
         return delivery.claim(home, args[1])
     if len(args) == 5 and args[0] in ("run", "rerun"):
         text, audit = delivery.deliver(home, args)
         print(json.dumps(audit, sort_keys=True), file=sys.stderr)
         return text
-    raise Refused("Use receipt|report NAME RUN_UUID, reports|compare NAME vN or run|rerun NAME vN native|swamp SOURCE.")
+    raise Refused("Use receipt|report NAME RUN_UUID, history|usage NAME [vN] [LIMIT], "
+                  "reports|compare NAME vN or run|rerun NAME vN native|swamp SOURCE.")
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ python3 -I "$NETCLAW_DIR/scripts/workflow-chat.py" reports NAME v1 --limit 2 --w
 python3 -I "$NETCLAW_DIR/scripts/workflow-chat.py" compare NAME v1 --pairs 20 --workers 2 --markdown
 ```
 
-Use `--json` instead of `--markdown` for machine-readable output. For exact display in a configured private administrator webchat, the operator can type `/studio-report NAME RUN_UUID`. Live tool output precedes usage reconciliation. Never invent token totals, model accuracy or timing.
+Use `--json` instead of `--markdown` for machine-readable output. In private administrator webchat with the optional Studio plugin, the operator can type `/studio-history NAME v1 2`, `/studio-report NAME RUN_UUID`, `/studio-compare NAME v1 1` or `/studio-usage NAME v1 2`. With execution enabled, `/studio-run NAME v1 native ops` or `/studio-run NAME v1 swamp ops` runs a saved ops workflow directly. These are operator commands. Never invoke the internal runner, automatically retry or infer model usage for direct runs. Live tool output precedes usage reconciliation. Never invent token totals, model accuracy or timing.
 
 ### Read-only IOS XE fleet
 

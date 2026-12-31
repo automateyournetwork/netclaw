@@ -16,6 +16,7 @@ HELP = ("create NAME demo [using native|swamp] · create NAME [cml] on R1,R2 [us
         "receipt NAME [RUN_UUID] · usage NAME")
 NAME = r"[a-z][a-z0-9-]{0,47}"
 ROUTER = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}"
+COMMAND_ORIGIN = "studio-command-v1"
 
 
 def digest(value):
@@ -243,7 +244,7 @@ def perform(db, directory, operation, verb, name, draft, audit):
     return header + "\n" + render(report), report
 
 
-def execute(home, text, *, chat=False, chat_request=None):
+def execute(home, text, *, chat=False, chat_request=None, command_binding=None):
     directory, db = open_store(home)
     operation = str(uuid.uuid4())
     trail = Path(os.environ.get("N2N_GAIT_DIR", home / "n2n/gait")).expanduser()
@@ -272,6 +273,17 @@ def execute(home, text, *, chat=False, chat_request=None):
             else:
                 verb, name, draft = parse(text)
             audit.update(action=verb, workflow=digest(name) if name else None)
+            if command_binding is not None:
+                # Bind the exact saved version under the same write transaction as dispatch.
+                # The direct command cannot create a draft or represent a model-mediated turn.
+                from . import delivery
+                if (not chat or chat_request is not None or not composing or verb != "run"
+                        or not isinstance(command_binding, tuple) or len(command_binding) != 2
+                        or not re.fullmatch(delivery.ID, command_binding[1])
+                        or len(draft) != 3 or not re.fullmatch(r"v[1-9][0-9]{0,7}", draft[0])
+                        or delivery._definition(db, name[1:], int(draft[0][1:])) != command_binding[0]):
+                    raise bgp.Refused("Direct command requires the selected saved definition.")
+                audit.update(origin=COMMAND_ORIGIN, definition=command_binding[0])
             if not composing and verb in ("run", "rerun"):
                 current = db.execute("SELECT sha FROM workflows WHERE name=?", (name,)).fetchone()
                 audit.update(definition=current[0] if current else None)
@@ -282,6 +294,9 @@ def execute(home, text, *, chat=False, chat_request=None):
             if composing:
                 result, report = composer.perform(db, directory, operation, verb, name, draft, audit, record)
                 if chat and report:
+                    if command_binding is not None:
+                        report["origin"] = COMMAND_ORIGIN
+                        report["command_request"] = digest(command_binding[1])
                     if chat_request is not None:
                         report["chat_request"] = digest(chat_request)
                     if report.get("schema") == "composition-v3":

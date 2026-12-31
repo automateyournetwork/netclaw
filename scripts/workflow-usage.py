@@ -30,6 +30,8 @@ def reconcile(home, rid, trace):
         if not row:
             raise Refused("Run not found.")
         report, evaluation = studio.verified_run(db, home / "workflow-studio", row[0], rid)
+        if report.get("origin") == studio.COMMAND_ORIGIN:
+            raise Refused("Direct Studio commands have no model turn to reconcile.")
         with trace.open() as lines:
             counts = usage.measured_turn(lines, rid, evaluation, report["at"],
                                          rendered=studio.tool_render(report))

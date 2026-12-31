@@ -15,7 +15,32 @@ Use the [Workflow Studio skill](../workspace/skills/workflow-studio/SKILL.md) fr
 - “Show the last two reports for morning v1 in the standard format. Keep skipped steps visible.”
 - “Compare the last 20 adjacent native and Swamp pairs for morning v1. Show cached and uncached input, output, time and chat accuracy.”
 
-Substitute a saved composition name and its version. For a specific run, ask for its history, then use the run UUID. In a private administrator webchat with the [optional OpenClaw plugin](../extensions/openclaw/studio-receipt/README.md), enter `/studio-report morning RUN_UUID` to display the verified Markdown directly. Use `/studio-receipt morning RUN_UUID` to copy the original evaluation. A model's retelling can differ from both.
+Substitute a saved composition name and its version. For a specific run, ask for its history, then use the run UUID. A model's retelling can differ from the verified report.
+
+## Compare one pair directly in chat
+
+Use the [optional OpenClaw plugin](../extensions/openclaw/studio-receipt/README.md) in private administrator webchat. The example assumes an approved, repeatable `maple-review v1` using reviewed operations (`ops`). Substitute your saved name, version and source. Send one line per message.
+
+**If you already have results, skip these two runs.** Execution requires `enableRun` on the gateway. Each command below runs the entire workflow once and may collect fresh data. Use a separate version if you need to keep an earlier model-assisted pair as the latest pair. Wait for the native report before requesting the optional Swamp run. If a reply is missing, check history before retrying.
+
+```text
+/studio-run maple-review v1 native ops
+/studio-run maple-review v1 swamp ops
+```
+
+**Read the results.** The first two commands select the latest two runs of this version, newest first. The third compares one adjacent pair. All three read existing evidence.
+
+```text
+/studio-history maple-review v1 2
+/studio-usage maple-review v1 2
+/studio-compare maple-review v1 1
+```
+
+1. Check that history shows one native and one Swamp run with the same source. Each command selects its own window. If another run could have finished during comparison, reopen history and confirm the same two IDs. If comparison is unavailable, check the count, version, source and engine order. Two consecutive native runs cannot form a pair. Studio never skips records to find a better match. If the selection looks correct, verify the retained GAIT records locally.
+2. Compare status and result digest before comparing workflow time. Two matching `INCOMPLETE` reports can both have skipped device reads. To investigate, copy the NetClaw run UUID from history into `/studio-report maple-review RUN_UUID` for the full Markdown or `/studio-receipt maple-review RUN_UUID` for the original evaluation text and GAIT reference. The Swamp run ID belongs to the engine's own history.
+3. Read the usage labels before drawing a cost conclusion. **Measured** runs have verified model counts, including any measured zeros. **Direct** commands bypass the model, so a fresh slash-command pair measures workflow time but cannot establish token savings or model reply accuracy. **Unknown** means no verified usage is available. Engine totals sum measured runs only. For a token comparison, select a version with paired model-assisted runs and check the pair count on each metric.
+
+**Check the units.** `/studio-usage maple-review v1 20` selects 20 individual runs. `/studio-compare maple-review v1 20` needs 40 runs for 20 pairs. To audit all 40, use the [local batch command](#retrieve-a-report-or-compare-runs) with `--limit 40 --json` on the same version.
 
 ## What needs a new review?
 
@@ -41,11 +66,14 @@ Choose an explicit run from `compose history morning`. Replace `RUN_UUID` with i
 
 ```sh
 chat="$NETCLAW_DIR/scripts/workflow-chat.py"
+python3 -I "$chat" receipt morning RUN_UUID
 python3 -I "$chat" report morning RUN_UUID --markdown
 python3 -I "$chat" report morning RUN_UUID --json
 python3 -I "$chat" reports morning v1 --limit 40 --workers 4 --json
 python3 -I "$chat" compare morning v1 --pairs 20 --workers 2 --markdown
 ```
+
+With OpenClaw selected, the same script also supports `history morning v1 2` and `usage morning v1 2`. Both return the newest runs first. Omit the version for all versions and the limit for the default of 10 runs. The limit accepts 1–20.
 
 `report` returns one object. `reports` returns the latest 1–100 completed runs of a version, oldest first within the selected window. The default is 20. Workers range from 1 to 4 with a default of 2. Each worker uses private, read-only SQLite connections. Selection fixes the run IDs and evaluation, usage and chat receipt references before parallel processing. Later arrivals cannot shift the window. If a selected reference changes during verification, request the report again. A failed check produces no partial batch. Workflow execution, SSH budgets, GAIT writers and scheduling stay unchanged.
 
@@ -53,7 +81,7 @@ python3 -I "$chat" compare morning v1 --pairs 20 --workers 2 --markdown
 
 ## What stays the same on every run?
 
-The [`netclaw.report.v1` JSON Schema](workflow-report-v1.schema.json) covers versioned Composer v2 and v3 runs. Validate one private JSON object at a time. Redacted copies replace identifiers and cannot pass identity validation. The earlier standalone Daily BGP recipe keeps its own report. New Composer chat responses use a fixed summary. Retrieve the full report after the turn to see reconciled usage and chat checks.
+The [`netclaw.report.v1` JSON Schema](workflow-report-v1.schema.json) covers versioned Composer v2 and v3 runs. Validate one private JSON object at a time. Redacted copies replace identifiers and cannot pass identity validation. The earlier standalone Daily BGP recipe keeps its own report. Model-assisted Composer responses use a fixed summary. Retrieve the full report after the turn to see reconciled usage and chat checks. A direct `/studio-run` returns the full report immediately after verification.
 
 | Section | Contents |
 |---|---|

@@ -4,6 +4,8 @@ Workflow Studio has two modes. The [fixed Daily BGP Health recipe](WORKFLOW-STUD
 
 Use a single-operator Linux installation with Git, Python 3.10+, the matching checkout and deployed [workflow-studio skill](../workspace/skills/workflow-studio/SKILL.md). Chat requires the normal GAIT workspace and session. The agent needs the checkout path and permission to call the runner. A direct command records Git workflow events but does not replace chat session logging.
 
+Once you save a version, the [optional private OpenClaw commands](../extensions/openclaw/studio-receipt/README.md) can run it directly and [compare two engines](WORKFLOW-REPORTS.md#compare-one-pair-directly-in-chat). The plugin records the evaluation and a separate GAIT workspace turn. These commands bypass the model, so their reports have no model usage or reply score.
+
 ## Try this conversation
 
 Send these requests separately in a private conversation.
