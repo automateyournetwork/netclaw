@@ -242,14 +242,18 @@ _hermes_interpreter() {
     printf '%s\n' "$interp"
 }
 
+_has_yaml() {
+    "$1" -c '
+try: import yaml
+except ImportError: import ruamel.yaml' >/dev/null 2>&1
+}
+
 # Readiness parses Hermes's config.yaml. Use Hermes's own interpreter when the
 # system python3 has no YAML library.
 _readiness_python() {
-    local interp check='
-try: import yaml
-except ImportError: import ruamel.yaml'
-    if [ "$RUNTIME" = "hermes" ] && ! python3 -c "$check" >/dev/null 2>&1 \
-        && interp="$(_hermes_interpreter)" && "$interp" -c "$check" >/dev/null 2>&1; then
+    local interp
+    if [ "$RUNTIME" = "hermes" ] && ! _has_yaml python3 \
+        && interp="$(_hermes_interpreter)" && _has_yaml "$interp"; then
         printf '%s\n' "$interp"
     else
         echo python3

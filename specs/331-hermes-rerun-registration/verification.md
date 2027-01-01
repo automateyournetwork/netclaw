@@ -36,12 +36,12 @@ The pinned Hermes interpreter cannot `import yaml`; it can import `ruamel.yaml`.
 | Suite | Result |
 | --- | --- |
 | `installer`, `reconcile`, `workflow-studio` | PASS |
-| `unit` | FAIL: 6 tests, the same 6 that fail on the base commit here |
+| `unit` | FAIL. This change added one failure; see the follow-up below |
 | `setup-installer` | FAIL: 3 tests, the same 3 that fail on the base commit here |
 | `hermes-hud` | ERROR: this container's Node is older than the suite requires |
 | `n2n` | Affected test files only: 231 passed, 9 skipped. The full suite was stopped after about 10 minutes and has no result |
 
-Failing before and after the change: `test_installer_tui` (2), `test_mcp_environment_isolation[cisco-psirt]`, `test_rag_url` (2), `test_store_gait_audit` (1), and three `PythonSelect` tests in `test_setup_entrypoints`. The cause of each was not investigated.
+Seen failing before and after the change: `test_installer_tui` (2), `test_mcp_environment_isolation[cisco-psirt]`, `test_rag_url` (2), `test_store_gait_audit` (1), and three `PythonSelect` tests in `test_setup_entrypoints`. The cause of each was not investigated.
 
 ## Not tested
 
@@ -49,3 +49,24 @@ Failing before and after the change: `test_installer_tui` (2), `test_mcp_environ
 - A Hermes gateway or agent turn using a newly added server.
 - `nvd-cve` with a real key: NEEDS_LIVE_CREDENTIALS.
 - No GAIT session was recorded for this work.
+
+## Follow-up: the failure this change added (T011)
+
+The merged change (#616) added `python3 -c "$check"` to `install-steps.sh`. `test_f023_scripts_never_paste_paths_into_python_source` forbids `$` in such a command, so it began to fail in CI. The text was fixed, not a pasted path, so this broke the rule without the unsafe behavior it guards against.
+
+The result first recorded here for `unit`, "the same 6 that fail on the base commit", was wrong. The runner prints only the end of a long log, which cut off the first group of tests, including this failure.
+
+The code now sits in single quotes in `_has_yaml`. Behavior is the same.
+
+Two clean checkouts, `6db4396c` (before #616) and this fix, ran side by side in the same container with Node 24 and no outside network. Complete logs were kept and every failing test name was compared.
+
+| Suite | Before #616 | With this fix |
+| --- | --- | --- |
+| `hermes-hud` | PASS | PASS |
+| `setup-installer` | 3 failures | the same 3 |
+| `unit` | 10 failures | the same 10; `test_f023...` passes |
+| `n2n` | 27 failures, 102 errors | the same 129 |
+
+`n2n` cannot fully run in this container: NetClaw's CI shows 3 failures, the same 3 before and after #616. `installer` and `reconcile` PASS, and the repository checks listed above pass again.
+
+The installer run at the top of this file was repeated with this fix on a new throwaway home, with the same result: 3 servers, 24 lines added and none changed or removed, `markmap` DISCOVERY_VERIFIED, `nvd-cve` CONFIGURATION_REQUIRED, exit code 0. `_has_yaml` also rejects an interpreter that has neither library.
