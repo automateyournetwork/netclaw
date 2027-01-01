@@ -111,6 +111,7 @@ test('Basic navigation opens a verified report, saved dependencies and private c
   assert.equal(calls.length, 0);
   button('22Workflow Studio').click();
   await until(() => doc.querySelector('.ws-report'));
+  assert.equal(button('Open visual editor'), undefined);
   await until(() => doc.querySelector('.heading-actions .badge')?.textContent === 'HUD chat unavailable');
   assert.match(doc.querySelector('.page-heading').textContent, /private library. Live HUD chat status is separate/);
   assert.deepEqual([...doc.querySelectorAll('.ws-report h3')].map(h => h.textContent),
@@ -294,4 +295,247 @@ test('refuse missing comparison values, invalid denominators and contradictory n
     r.chat.model_reply_exact = false;
     assert.equal(validSnapshot(page([r]),flow,10),false);
   }
+});
+
+// The editor uses the same HUD bootstrap and real React controls. Only HTTP is simulated.
+const editorRuntime = {...local, capabilities:{studio:true, studioEditor:true}};
+const op = (op, output, extra = {}) => ({op,output,provider:'pyats-mcp',argument:'none',dependency:'none',
+  effect:'read',local:false,...extra});
+const operations = [
+  op('cml-lab-lifecycle.status','status',{provider:'cml-mcp'}),
+  op('pyats-parallel-ops.bgp','fleetbgp',{dependency:'status'}),
+  op('pyats-upgrade-readiness.images','images',{dependency:'status'}),
+  op('subnet-calculator.summary','subnet',{provider:'subnet-calc-mcp',argument:'cidr',effect:'compute',local:true}),
+  op('pyats-state-compare.snapshot','snapshot',{argument:'reference',dependency:'status',effect:'private-snapshot'}),
+];
+const saveTicket = '1'.repeat(64), runTicket = '2'.repeat(64);
+const definition = 'f'.repeat(64);
+
+async function editor(t, { workflows = [], intercept, readRuns } = {}) {
+  const requests = [];
+  let draft, saved, engine;
+  const body = await app(t, (url, options) => {
+    if (url === root) return ok({workflows});
+    if (url.startsWith(root + '/runs?')) return readRuns?.(url) || ok(page([],workflows[0]));
+    const req = JSON.parse(options.body);
+    requests.push(req);
+    const substitute = intercept?.(req);
+    if (substitute) return substitute;
+    switch (req.action) {
+      case 'catalog': return ok({operations});
+      case 'preview':
+        draft = req.draft;
+        return ok({draft, review:definition, version:draft.base+1, ticket:saveTicket});
+      case 'save':
+        saved = {name:draft.name, version:draft.base+1, definition};
+        return ok(saved);
+      case 'load':
+        saved = workflows[0];
+        draft = {name:saved.name, base:saved.version, engine:'native', routers:['SPINE1'],
+          steps:saved.steps.map(s => ({...s, argument:''}))};
+        return ok({draft, definition:saved.definition});
+      case 'prepareRun':
+        engine = req.engine;
+        return ok({...saved, engine, steps:draft.steps, routers:draft.routers, ticket:runTicket});
+      case 'run': return ok({report:run(engine === 'native' ? 1 : 2,'direct',{...saved,steps:draft.steps})});
+      default: throw Error('Unexpected editor action');
+    }
+  }, editorRuntime);
+  const {button,doc} = body;
+  button('22Workflow Studio').click();
+  await until(() => button('Open visual editor') && !button('Open visual editor').disabled);
+  assert.equal(requests.length,0);
+  button('Open visual editor').click();
+  await until(() => doc.querySelector('.we-starters'));
+  const clickStarter = async name => {
+    [...doc.querySelectorAll('.we-starters button')].find(b => b.textContent.includes(name)).click();
+    await until(() => doc.querySelector('.we-layout'));
+  };
+  const input = async (label, value) => {
+    const el = [...doc.querySelectorAll('.we-editor label')].find(l => l.textContent.startsWith(label)).querySelector('input');
+    const win = doc.defaultView;
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set.call(el,value);
+    el.dispatchEvent(new win.Event('input',{bubbles:true}));
+    await wait(15);
+  };
+  return {...body, requests, clickStarter, input};
+}
+
+test('editor stays opt-in and creates a local version only after an unchanged review', async t => {
+  const {button,doc,content,clickStarter,input,requests,calls,change} = await editor(t);
+  await clickStarter('Local subnet');
+  await input('Workflow name','prefix-test');
+  await until(() => !button('Review version').disabled);
+  button('Review version').click();
+  await until(() => button('Approve and save v1'));
+  assert.match(doc.querySelector('.we-review').textContent,/192.0.2.0\/24/);
+  assert.equal(requests.at(-1).draft.steps.at(-1).op,'studio.report');
+  await input('Network prefix','198.51.100.0/24');
+  await until(() => !button('Approve and save v1'));
+  button('Review version').click();
+  await until(() => button('Approve and save v1'));
+  const save = button('Approve and save v1');
+  save.click();
+  save.click();
+  await until(() => button('Review run'));
+  assert.deepEqual(requests.map(r => r.action), ['catalog','preview','preview','save']);
+  assert.deepEqual(requests.at(-1), {action:'save',ticket:saveTicket});
+  button('Review run').click();
+  await until(() => button('Approve and run once'));
+  assert.match(doc.querySelector('.we-review').textContent, /Execution engine · Native/);
+  change('.we-footer select','swamp');
+  await until(() => !button('Approve and run once'));
+  assert.ok(!requests.some(r => r.action === 'run'));
+  button('Review run').click();
+  await until(() => button('Approve and run once'));
+  assert.deepEqual(requests.at(-1),{action:'prepareRun',name:'prefix-test',version:1,definition,engine:'swamp'});
+  assert.match(doc.querySelector('.we-review').textContent, /Execution engine · Swamp/);
+  const approve = button('Approve and run once');
+  approve.click();
+  approve.click();
+  await until(() => doc.querySelector('.we-result .ws-report'));
+  assert.equal(requests.filter(r => r.action === 'run').length,1);
+  assert.deepEqual(requests.at(-1), {action:'run',ticket:runTicket});
+  assert.match(content(),/Verified Swamp report/);
+  assert.match(content(),/No model turn/);
+  assert.equal(doc.querySelectorAll('.ws-report h3').length,6);
+  assert.doesNotMatch(content(),new RegExp(runTicket));
+  for (const [url,opts] of calls.filter(([,opts]) => opts.method !== 'GET')) {
+    assert.equal(url,root + '/editor');
+    assert.equal(opts.method,'POST');
+    assert.equal(opts.headers['Content-Type'],'application/json');
+    assert.equal(opts.headers['X-NetClaw-Installation'],local.installationId);
+    assert.equal(opts.credentials,'same-origin');
+    assert.equal(opts.cache,'no-store');
+  }
+});
+
+test('six-router editor keeps graph edges through renames and moves, and warns about one-use writes', async t => {
+  const {doc,button,input,clickStarter,requests,change} = await editor(t);
+  await clickStarter('Six-router BGP');
+  assert.equal(doc.querySelectorAll('.we-map svg > path').length,5);
+  assert.equal(button('Remove step').disabled,true);
+  assert.equal(button('Move down').disabled,true);
+  await input('Workflow name','fleet-test');
+  await input('Step ID','ready');
+  doc.querySelectorAll('.we-map button')[2].click();
+  await until(() => doc.querySelector('.we-info h3').textContent === 'Image inventory');
+  button('Move up').click();
+  await until(() => doc.querySelectorAll('.we-map button')[1].textContent.includes('Image inventory'));
+  button('Remove step').click();
+  await until(() => doc.querySelectorAll('.we-map button').length === 3);
+  change('.we-layout .we-fields select','pyats-state-compare.snapshot');
+  await until(() => !button('Add step').disabled);
+  button('Add step').click();
+  await until(() => doc.querySelector('.we-info .we-warning'));
+  await input('Snapshot alias','baseline');
+  await until(() => !button('Review version').disabled);
+  button('Review version').click();
+  await until(() => button('Approve and save v1'));
+  const {draft} = requests.at(-1);
+  assert.deepEqual(draft.routers,['SPINE1','SPINE2','LEAF1','LEAF2','LEAF3','LEAF4']);
+  assert.deepEqual(draft.steps.map(s => s.after),[[],['ready'],['ready'],['ready','peers','snapshot']]);
+  assert.match(doc.querySelector('.we-review').textContent,/One-use private write/);
+  assert.equal(requests.length,2);
+});
+
+test('opening a saved version can prepare an exact native execution, then recover an uncertain commit without retry', async t => {
+  const {doc,button,change,requests,content} = await editor(t, {
+    workflows:[flow], intercept:r => r.action === 'run' ? Promise.reject(Error('private diagnostics')) : null,
+  });
+  change('.we-fields select','night-check v2');
+  await until(() => !button('Load version').disabled);
+  button('Load version').click();
+  await until(() => button('Review run'));
+  assert.equal(doc.querySelector('.we-fields input').readOnly,true);
+  button('Review run').click();
+  await until(() => button('Approve and run once'));
+  assert.deepEqual(requests.at(-1),{action:'prepareRun',name:flow.name,version:flow.version,definition:flow.definition,engine:'native'});
+  assert.match(content(), /10-minute launch window/);
+  button('Approve and run once').click();
+  await until(() => content().includes('Run unconfirmed'));
+  assert.match(content(), /Native requested around .* UTC/);
+  assert.doesNotMatch(content(), /private diagnostics/);
+  assert.equal(button('Approve and run once'),undefined);
+  assert.equal(button('Review run'),undefined);
+  button('Back to library').click();
+  await until(() => content().includes('No completed runs'));
+  button('01Overview').click();
+  await until(() => doc.querySelector('h1').textContent.startsWith('Overview'));
+  button('22Workflow Studio').click();
+  await until(() => button('Dismiss after checking history'));
+  assert.equal(button('Open visual editor').disabled,true);
+  assert.match(doc.body.textContent,/Run unconfirmed/);
+  assert.deepEqual(requests.map(r => r.action),['catalog','load','prepareRun','run']);
+});
+
+test('a saved version is immutable, and stale approval clears the one-use control', async t => {
+  const {doc,button,change,requests,content} = await editor(t, {
+    workflows:[flow], intercept:r => r.action === 'save' ? {ok:false,json:async()=>({error:'expired'})} : null,
+  });
+  change('.we-fields select','night-check v2');
+  await until(() => !button('Load version').disabled);
+  button('Load version').click();
+  await until(() => button('Edit as new version'));
+  button('Edit as new version').click();
+  await until(() => button('Review version'));
+  change('.we-fields select','swamp');
+  await until(() => doc.querySelector('.we-fields select').value === 'swamp');
+  button('Review version').click();
+  await until(() => button('Approve and save v3'));
+  assert.equal(requests.at(-1).draft.base,2);
+  assert.equal(requests.at(-1).draft.engine,'swamp');
+  button('Approve and save v3').click();
+  await until(() => content().includes('review expired'));
+  assert.equal(button('Approve and save v3'),undefined);
+  assert.deepEqual(requests.map(r => r.action),['catalog','load','preview','save']);
+});
+
+const fullIndex = Array.from({length:100},(_,i) => ({...flow,name:'a-' + i}));
+function loadedVersion(item) {
+  return ok({definition:item.definition, draft:{name:item.name, base:item.version, engine:'native', routers:['SPINE1'],
+    steps:item.steps.map(s => ({...s,argument:''}))}});
+}
+
+test('exact version beyond the full index reopens only verified history and discards a changed digest', async t => {
+  let changed = false;
+  const {doc,button,input,requests,calls,content} = await editor(t, {
+    workflows:fullIndex, intercept:r => r.action === 'load' && loadedVersion(flow),
+    readRuns:url => url.includes('name=night-check&version=2') &&
+      ok(page([run(1,'direct')],changed ? {definition:'3'.repeat(64)} : {})),
+  });
+  await input('Exact workflow name',flow.name);
+  for (const value of ['0','latest','-1','2.3']) {
+    await input('Version number',value);
+    assert.ok(button('Load exact version').disabled);
+  }
+  await input('Version number','2');
+  button('Load exact version').click();
+  await until(() => button('Review run'));
+  assert.deepEqual(requests.at(-1),{action:'load',name:flow.name,version:2});
+  button('Back to library').click();
+  await until(() => doc.querySelector('.ws-report'));
+  assert.match(calls.at(-1)[0],/name=night-check&version=2/);
+  assert.ok(content().includes(flow.definition));
+  assert.equal(doc.querySelector('.ws-controls select').value,'night-check v2');
+  changed = true;
+  doc.querySelector('[aria-label="Refresh Workflow Studio"]').click();
+  await until(() => content().includes('could not be verified'));
+  assert.equal(doc.querySelector('.ws-report'),null);
+  assert.equal(doc.querySelector('.ws-plan'),null);
+});
+
+test('exact lookup rejects an indexed digest mismatch and a malformed digest', async t => {
+  const {button,input,requests,content} = await editor(t, {
+    workflows:fullIndex, intercept:r => r.action === 'load' && loadedVersion({...flow,name:r.name,
+      definition:r.name === 'a-0' ? '3'.repeat(64) : 'malformed'}),
+  });
+  await input('Version number','2');
+  for (const name of ['a-0', 'night-check']) {
+    await input('Exact workflow name',name);
+    button('Load exact version').click();
+    await until(() => requests.at(-1).name === name && content().includes('Studio is unavailable'));
+    assert.equal(button('Review run'),undefined);
+  }
+  assert.deepEqual(requests.map(r => r.action),['catalog','load','load']);
 });

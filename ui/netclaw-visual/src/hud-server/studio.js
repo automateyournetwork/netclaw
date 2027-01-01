@@ -5,6 +5,7 @@ import { parseEnvData } from '../security/private-files.js';
 import { cookieFrom, readBounded } from './bindings.js';
 import { gatewayAgentId } from './gateway-agent.js';
 import { readPrivate } from './runtime/selection.js';
+import { mountStudioEditor } from './studio-editor.js';
 
 const BASE = '/api/hud/studio';
 const NAME = /^[a-z][a-z0-9-]{0,47}$/;
@@ -37,16 +38,22 @@ function owned(file, directory, mask = 0o077) {
 
 // Recheck the private installation before and after a read. A named or remote
 // session must never inherit access from the single-operator server process.
-export function studioAvailable({ installation, localAuth, root, remote, protectedMode, env = process.env }) {
+export function studioAvailable({ installation, localAuth, root, remote, protectedMode, env = process.env }, editor = false) {
   try {
     if (process.platform !== 'linux' || localAuth?.mode !== 'local' || remote || protectedMode ||
         installation.kind !== 'openclaw' || !localPolicy(env)) return false;
     const { home, installationId, configPath } = installation;
+    const store = path.join(home, 'workflow-studio');
+    const library = path.join(store, 'library.sqlite');
+    if (editor && (env.NETCLAW_STUDIO_EDITOR !== '1' ||
+        (env.OPENCLAW_HOME && env.OPENCLAW_HOME !== env.HOME) ||
+        !owned(path.join(root, 'scripts/workflow-editor.py'), false, 0o022) ||
+        !owned(path.join(home, 'workspace'), true, 0o022))) return false;
     if (home !== path.join(env.HOME, '.openclaw') || env.OPENCLAW_STATE_DIR !== home ||
         configPath !== path.join(home, 'openclaw.json') || env.OPENCLAW_CONFIG_PATH !== configPath ||
         !owned(home, true) || !owned(path.join(home, 'netclaw-hud'), true) ||
-        !owned(path.join(home, 'workflow-studio'), true) ||
-        !owned(path.join(home, 'workflow-studio/library.sqlite'), false) ||
+        (!(editor && absent(store)) && !owned(store, true)) ||
+        (!(editor && absent(library)) && !owned(library, false)) ||
         !owned(root, true, 0o022) || !owned(path.join(root, 'scripts'), true, 0o022) ||
         !owned(path.join(root, 'scripts/workflow-hud.py'), false, 0o022) ||
         MARKERS.some(marker => !absent(path.join(home, marker)))) return false;
@@ -56,6 +63,13 @@ export function studioAvailable({ installation, localAuth, root, remote, protect
       if (!absent(file) && !localPolicy(parseEnvData(readBounded(file, 1024 * 1024)))) return false;
     }
     const config = readPrivate(configPath, 1024 * 1024);
+    if (editor) {
+      const agents = config.agents;
+      const scopes = [agents?.defaults, agents?.entries?.main,
+        ...(agents?.list ?? []).filter(agent => agent.id === 'main')];
+      if (scopes.some(agent => agent?.workspace !== undefined &&
+          ![path.join(home, 'workspace'), '~/.openclaw/workspace'].includes(agent.workspace))) return false;
+    }
     return (config.gateway?.mode ?? 'local') === 'local' &&
       (config.gateway?.bind ?? 'loopback') === 'loopback' && gatewayAgentId(config, env.HUD_AGENT_ID) === 'main';
   } catch { return false; }
@@ -111,10 +125,12 @@ function validPage(data, args) {
       c.definition === data.definition && c.pairs === Number(n) && c.pairs * 2 <= data.runs.length);
 }
 
-export function mountStudio(app, options, read = studioReader(options)) {
+export function mountStudio(app, options, read = studioReader(options), edit) {
   const { installation, bindings, localAuth, allowedRequest } = options;
   let active = 0;
-  const available = () => studioAvailable(options);
+  const editor = () => studioAvailable(options, true);
+  const available = () => studioAvailable(options) || editor();
+  available.editor = editor;
   const authorized = req => {
     try {
       if (!allowedRequest(req) || !LOOPBACK.includes(req.socket?.remoteAddress) ||
@@ -125,6 +141,7 @@ export function mountStudio(app, options, read = studioReader(options)) {
         owner.installationId === installation.installationId;
     } catch { return false; }
   };
+  mountStudioEditor(app, options, authorized, editor, edit);
   app.use(BASE, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const refuse = status => res.status(status).json({ error: 'Workflow Studio unavailable.' });
@@ -136,7 +153,9 @@ export function mountStudio(app, options, read = studioReader(options)) {
     if (active >= 2) return refuse(429);
     active++;
     try {
-      const data = await read(args);
+      const empty = args[0] === 'index' && editor() &&
+        absent(path.join(installation.home, 'workflow-studio/library.sqlite'));
+      const data = empty ? { workflows: [] } : await read(args);
       if (!authorized(req) || !available()) return refuse(403);
       if (!validPage(data, args)) return refuse(503);
       return res.json(data);

@@ -8,6 +8,7 @@ import express from 'express';
 import { Bindings } from './bindings.js';
 import { createLocalAccess } from '../security/local-access.js';
 import { createLocalAuth, ensureLocalAccess } from '../security/local-auth.js';
+import { editorRunner } from './studio-editor.js';
 import { mountStudio, studioAvailable, studioReader } from './studio.js';
 
 const linux = { skip: process.platform !== 'linux' };
@@ -16,7 +17,7 @@ const runs = '/runs?name=morning&version=1';
 const page = { name: 'morning', version: 1, definition: 'a'.repeat(64),
   offset: 0, hasMore: false, runs: [], comparisons: {} };
 
-async function fixture(t, read) {
+async function fixture(t, read, edit) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hud-studio-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, '.openclaw');
@@ -42,6 +43,7 @@ async function fixture(t, read) {
     req.headers.cookie = req.headers.cookie?.replace(bindings.cookieName + '=', 'nc_hud=') || '';
     next();
   });
+  app.use(express.json());
   const calls = [];
   let allowed;
   const options = { installation, env, localAuth, root, bindings, allowedRequest: req => allowed(req) };
@@ -49,7 +51,7 @@ async function fixture(t, read) {
     calls.push(args);
     if (read) return read(args);
     return args[0] === 'index' ? { workflows: [] } : { ...page, offset: Number(args[4]) };
-  });
+  }, edit);
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -63,7 +65,14 @@ async function fixture(t, read) {
   const headers = { cookie, 'x-netclaw-installation': id };
   const get = (suffix = '', overrides = {}, method = 'GET') =>
     fetch(base + '/api/hud/studio' + suffix, { headers: { ...headers, ...overrides }, method });
-  return { get, options, root, home, key, calls, env, available, bindings, cookie, write };
+  const post = (body, overrides = {}, suffix = '') => fetch(base + '/api/hud/studio/editor' + suffix, {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json', origin: base, ...overrides },
+    body: JSON.stringify(body),
+  });
+  const signIn = async () => (await fetch(base + '/api/hud/session', {
+    method: 'POST', headers: { 'x-netclaw-local-key': key },
+  })).headers.get('set-cookie').split(';')[0];
+  return { get, post, signIn, options, root, home, key, calls, env, available, bindings, cookie, write };
 }
 
 test('Studio requires an authenticated owner cookie, trusted origin and matching installation', linux, async t => {
@@ -171,4 +180,174 @@ test('Studio invokes a fixed isolated reader with a bounded environment and disc
   assert.ok(invocation.opts.timeout > 0 && invocation.opts.maxBuffer <= 1024 * 1024);
   assert.deepEqual(Object.keys(invocation.opts.env).sort(), ['GIT_OPTIONAL_LOCKS', 'HOME', 'LANG',
     'NETCLAW_RUNTIME', 'OPENCLAW_STATE_DIR', 'PATH']);
+});
+
+const plan = { name: 'local-check', base: 0, engine: 'native', routers: [], steps: [
+  { id: 'net', op: 'subnet-calculator.summary', argument: '192.0.2.0/24', after: [] },
+  { id: 'out', op: 'studio.report', argument: '', after: ['net'] },
+] };
+const preview = { action: 'preview', draft: plan };
+const definition = '1'.repeat(64);
+const saved = { name: plan.name, version: 1, definition };
+const prepare = { action: 'prepareRun', ...saved, engine: 'swamp' };
+const reviewed = { draft: plan, version: 1, review: definition };
+const prepared = { ...saved, routers: [], steps: plan.steps, engine: 'swamp' };
+
+async function editing(t, execute) {
+  const f = await fixture(t, undefined, execute);
+  f.env.NETCLAW_STUDIO_EDITOR = '1';
+  fs.mkdirSync(path.join(f.home, 'workspace'), { mode: 0o700 });
+  f.write(path.join(f.root, 'scripts/workflow-editor.py'), {});
+  assert.equal(f.available.editor(), true);
+  return f;
+}
+
+test('editor requires a separate opt-in, owner browser session, same origin and exact deployment', linux, async t => {
+  const f = await editing(t, () => assert.fail('no editor dispatch'));
+  delete f.env.NETCLAW_STUDIO_EDITOR;
+  assert.equal(f.available.editor(), false);
+  assert.equal(f.available(), true);
+  assert.equal((await f.post(preview)).status, 403);
+  f.env.NETCLAW_STUDIO_EDITOR = '1';
+  for (const headers of [{ origin: '' }, { origin: 'https://other.test' }, { 'sec-fetch-site': 'cross-site' },
+    { 'x-netclaw-installation': '' }, { cookie: '', 'x-netclaw-local-key': f.key }]) {
+    assert.equal((await f.post(preview, headers)).status, 403);
+  }
+  assert.equal((await f.get('/editor')).status, 405);
+  assert.equal((await f.post(preview, {}, '?run=1')).status, 400);
+  for (const key of ['remote', 'protectedMode']) {
+    f.options[key] = true;
+    assert.equal((await f.post(preview)).status, 403);
+    delete f.options[key];
+  }
+  f.write(f.options.installation.configPath, { agents: { defaults: { workspace: '/different' } } });
+  assert.equal(f.available.editor(), false);
+});
+
+test('a fresh editor can read an empty index without creating a library', linux, async t => {
+  const f = await editing(t, () => ({ operations: [] }));
+  const dir = path.join(f.home, 'workflow-studio');
+  fs.rmSync(dir, { recursive: true });
+  assert.deepEqual(await (await f.get()).json(), { workflows: [] });
+  assert.equal(fs.existsSync(dir), false);
+  assert.equal((await f.post({ action: 'catalog' })).status, 200);
+  fs.symlinkSync('/no-private-store', dir);
+  assert.equal(f.available.editor(), false);
+});
+
+test('no paths, user-supplied confirmations or unbounded graph input reach Python', linux, async t => {
+  const f = await editing(t, () => assert.fail('invalid input'));
+  for (const body of [{ action: 'run', ...saved, approve: true }, { action: 'save', draft: plan, review: definition },
+    { ...preview, cmd: 'anything' }, { ...prepare, engine: 'automatic' }, { ...prepare, version: 'latest' },
+    ...[{ routers: ['../lab'] }, { steps: Array(18).fill(plan.steps[0]) }, { name: '--flags' },
+      { steps: [{ ...plan.steps[0], argument: 'x;pwd' }, plan.steps[1]] }].map(p => ({ action:'preview', draft:{ ...plan, ...p } }))]) {
+    assert.equal((await f.post(body)).status, 400);
+  }
+});
+
+test('review tickets are owner-bound, superseded by a new preview, scoped and consumed once', linux, async t => {
+  const calls = [];
+  const f = await editing(t, body => {
+    calls.push(body);
+    return body.action === 'preview' ? reviewed : saved;
+  });
+  const before = await (await f.post(preview)).json();
+  const { ticket } = await (await f.post(preview)).json();
+  assert.match(ticket, /^[0-9a-f]{64}$/);
+  const save = { action: 'save', ticket };
+  for (const bad of [{ ...save, ticket: before.ticket }, { ...save, action: 'run' }]) {
+    assert.equal((await f.post(bad)).status, 409);
+  }
+  assert.equal((await f.post(save, { cookie: await f.signIn() })).status, 409);
+  assert.equal((await f.post({ ...save, engine: 'swamp' })).status, 400);
+  const response = await f.post(save);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), saved);
+  assert.equal((await f.post(save)).status, 409);
+  assert.deepEqual(calls, [preview, preview, { action:'save', draft:plan, review:definition, approve:true }]);
+});
+
+test('expired review cannot commit', linux, async t => {
+  const f = await editing(t, () => reviewed);
+  const { ticket } = await (await f.post(preview)).json();
+  const future = Date.now() + 301000;
+  t.mock.method(Date, 'now', () => future);
+  assert.deepEqual(await (await f.post({ action:'save', ticket })).json(), { error:'expired' });
+});
+
+test('a lost response cannot cause replay or a concurrent second dispatch', linux, async t => {
+  let started, unblock;
+  const ready = new Promise(resolve => { started = resolve; });
+  const wait = new Promise(resolve => { unblock = resolve; });
+  const writes = [];
+  const f = await editing(t, async body => {
+    if (body.action === 'prepareRun') return prepared;
+    writes.push(body);
+    started();
+    await wait;
+    throw Error('/private/runner details');
+  });
+  const other = { cookie:await f.signIn() };
+  const action = async h => ({ action:'run', ticket:(await (await f.post(prepare, h)).json()).ticket });
+  const first = await action(), second = await action(other);
+  const reply = f.post(first);
+  try {
+    await Promise.race([ready, reply.then(() => assert.fail('unexpected early response'))]);
+    assert.deepEqual(await (await f.post(first)).json(), { error:'expired' });
+    assert.deepEqual(await (await f.post(second, other)).json(), { error:'busy' });
+  } finally { unblock(); }
+  assert.deepEqual(await (await reply).json(), { error:'uncertain' });
+  assert.deepEqual(await (await f.post(first)).json(), { error:'expired' });
+  assert.deepEqual(writes, [{...prepare, action:'run', approve:true}]);
+});
+
+test('failed results never expose diagnostics or accept a different saved version', linux, async t => {
+  const f = await editing(t, b => b.action === 'preview' ? reviewed :
+    b.action === 'save' ? { ...saved, version: 2 } : { error:'private details' });
+  const { ticket } = await (await f.post(preview)).json();
+  assert.deepEqual(await (await f.post({action:'save',ticket})).json(), {error:'uncertain'});
+  assert.deepEqual(await (await f.post(prepare)).json(), {error:'unavailable'});
+});
+
+test('editor sends JSON only on stdin and keeps the environment isolated', async () => {
+  let got;
+  const runner = editorRunner({ installation: { home:'/owner/.openclaw' },root:'/checkout' },
+    (binary, argv, settings, callback) => {
+      got = { binary, argv, settings };
+      return { stdin: { on() {}, end(data) { got.body = JSON.parse(data); callback(null, '{}', ''); } } };
+    });
+  await runner(preview);
+  assert.equal(got.binary, '/usr/bin/python3');
+  assert.deepEqual(got.argv, ['-I','-B','/checkout/scripts/workflow-editor.py']);
+  assert.deepEqual(got.body, preview);
+  assert.equal(got.settings.shell, false);
+  assert.equal(got.settings.cwd, '/owner/.openclaw/workspace');
+  assert.equal(got.settings.env.PATH, '/usr/bin:/bin');
+  assert.equal(got.settings.env.OPENCLAW_GATEWAY_TOKEN, undefined);
+});
+
+test('a scope change in a preview or agent workspace cannot authorize a commit', linux, async t => {
+  const f = await editing(t, () => ({...reviewed, draft:{...plan,routers:['R1']}}));
+  assert.deepEqual(await (await f.post(preview)).json(), {error:'unavailable'});
+  f.write(f.options.installation.configPath, { agents:{ defaults:{ workspace:'~/.openclaw/workspace' } } });
+  assert.equal(f.available.editor(),true);
+  f.options.env.OPENCLAW_HOME = '/different';
+  assert.equal(f.available.editor(),false);
+  delete f.options.env.OPENCLAW_HOME;
+  for (const agents of [{entries:{main:{workspace:'/other'}}}, {list:[{id:'main', workspace:'/other'}]}]) {
+    f.write(f.options.installation.configPath, { agents });
+    assert.equal(f.available.editor(),false);
+    assert.equal((await f.post(preview)).status,403);
+  }
+});
+
+test('a missing explicitly selected Swamp CLI cannot be silently replaced', linux, async t => {
+  const f = await editing(t);
+  f.write(f.options.installation.configPath, { plugins: { entries: {
+    'netclaw-studio-receipt': { config: { swampBinDir: path.join(f.home, 'missing') } },
+  } } });
+  let invoked = false;
+  const call = editorRunner(f.options, () => { invoked = true; });
+  await assert.rejects(call({action:'run',engine:'swamp'}));
+  assert.equal(invoked,false);
 });

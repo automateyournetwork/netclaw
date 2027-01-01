@@ -163,6 +163,9 @@ const terminalEnrichmentManager = new TerminalEnrichmentManager({ providers: [ne
 // The branching canvas can include a compact image or an attached text file in
 // its context. Keep the cap explicit so those requests work without making the
 // API an unbounded JSON sink.
+app.use('/api/hud/studio/editor', express.json({ limit: '32kb', inflate: false }),
+  (error, _req, res, _next) => res.set('Cache-Control', 'no-store')
+    .status(error.status === 413 ? 413 : 400).json({ error: 'invalid' }));
 app.use(express.json({ limit: '4mb' }));
 app.use((req,res,next)=>{
   const expected=req.headers['x-netclaw-installation'];
@@ -205,7 +208,7 @@ app.get('/api/runtime', async (req, res) => {
   let readiness = { ready: false, code: 'runtime_stopped' };
   if (hermesRuntime) { try { readiness = await hermesRuntime.call('status'); } catch(error) {readiness.code=error.code || 'runtime_unavailable';} }
   else readiness = { ready: fs.existsSync(installation.configPath), executionVerified: false };
-  res.set('Cache-Control', 'no-store').json({ ...NETCLAW_VERSION_INFO, kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { studio: studioAvailable(), mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API,daemonFetch)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
+  res.set('Cache-Control', 'no-store').json({ ...NETCLAW_VERSION_INFO, kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { studio: studioAvailable(), studioEditor: studioAvailable.editor(), mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API,daemonFetch)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
 });
 app.get('/api/hud/management', async (req, res) => {
   try { hudBindings.read(cookieFrom(req)); } catch { return res.status(401).json({error:'An owned HUD session is required.'}); }
