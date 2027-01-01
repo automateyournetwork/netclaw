@@ -614,6 +614,7 @@
           "openpyxl>=3.1,<4",
           "python-pptx>=1.0,<2",
           "PyYAML>=6,<7",
+          "ruamel.yaml>=0.18,<0.19",
           "fastmcp-tasks==4.1.2",
           "certifi>=2026.10.18"
         ],

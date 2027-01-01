@@ -20,6 +20,8 @@ def test_hermes_literal_private_config_and_sidecar(tmp_path):
     config.write_text('operator: keep\n')
     command = [sys.executable,str(ROOT/'scripts/openclaw-to-hermes-mcp.py'),'--source',str(source),'--env',str(env),'--repo',str(ROOT),'--config',str(config),'--sidecar',str(sidecar)]
     for target in [config, sidecar]:
+        if target is sidecar:  # an edited entry is what sends the generated one here
+            config.write_text(config.read_text().replace('command: "python3"', 'command: "operator"'))
         result = subprocess.run(command,capture_output=True,text=True)
         assert result.returncode == 0, result.stderr
         data = yaml.safe_load(target.read_text())

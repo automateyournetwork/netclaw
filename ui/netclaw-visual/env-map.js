@@ -449,7 +449,7 @@ export const ENV_MAP = {
       "NVD_MCP_SCRIPT"
     ],
     "files": [],
-    "notes": "NVD API key (optional but increases rate limits)."
+    "notes": "NVD API key (required; the server does not start without it)."
   },
   "grafana": {
     "env": [
@@ -7669,10 +7669,10 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "NVD_API_KEY",
       "label": "Nvd Api Key",
-      "help": "NVD API key (optional but increases rate limits).",
+      "help": "NVD API key (required; the server does not start without it).",
       "classification": "secret",
       "valueType": "string",
-      "required": "optional",
+      "required": "always",
       "condition": null,
       "example": "",
       "sharedWith": [],
@@ -7693,7 +7693,7 @@ export const COMPONENT_SETTINGS = {
     {
       "key": "NVD_MCP_SCRIPT",
       "label": "Nvd Mcp Script",
-      "help": "Generated for this selected installation by the scoped adapter. NVD API key (optional but increases rate limits). Installer-managed path/binding; shown for review, not a credential prompt.",
+      "help": "Generated for this selected installation by the scoped adapter. NVD API key (required; the server does not start without it). Installer-managed path/binding; shown for review, not a credential prompt.",
       "classification": "private",
       "valueType": "path",
       "required": "optional",

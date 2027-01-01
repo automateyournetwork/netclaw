@@ -456,7 +456,7 @@ if want "nvd-cve" "Do you want CVE vulnerability scanning? (free NVD API key)"; 
         set_env "NVD_API_KEY" "$NVD_KEY"
         ok "NVD CVE scanning configured"
     else
-        skip "NVD API key (CVE scanning will work without it, just rate-limited)"
+        skip "NVD API key (required: CVE scanning will not start without it)"
     fi
 else
     skip "NVD CVE scanning"

@@ -271,6 +271,25 @@ def report(selected, failed, templates, live, env, config_path, runtime, do_prob
             'ok':not any(row['status'] == 'failed' for row in components)}
 
 
+def hermes_config(text):
+    """Parse with whichever YAML library this interpreter has; Hermes ships ruamel."""
+    try:
+        import yaml
+        load, error = yaml.safe_load, yaml.YAMLError
+    except ImportError:
+        from ruamel.yaml import YAML
+        from ruamel.yaml.error import YAMLError as error
+        load = YAML(typ='safe', pure=True).load
+    try:
+        config = load(text) or {}
+    except error:
+        # Parser messages quote the file, which can hold credentials.
+        raise ValueError('invalid_hermes_config') from None
+    if not isinstance(config, dict):
+        raise ValueError('invalid_hermes_config')
+    return config
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', choices=['openclaw','hermes'], default='openclaw')
@@ -303,9 +322,8 @@ def main():
             config = json.loads(args.config.read_text())
             live = config.get('mcp', {}).get('servers', config.get('mcpServers', {}))
         else:
-            import yaml
-            config = yaml.safe_load(args.config.read_text()) or {}
-            live = config.get('mcp_servers', {})
+            config = hermes_config(args.config.read_text())
+            live = config.get('mcp_servers') or {}
         result = report(args.components.split(), set(args.failed_components.split()), templates, live,
                         env, args.config, args.runtime, args.probe, args.timeout)
         result['provider'] = (ollama_readiness(config, env, args.check_provider) if args.runtime == 'openclaw'

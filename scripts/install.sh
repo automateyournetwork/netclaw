@@ -790,7 +790,7 @@ fi
 # Missing credentials are configuration-required; failed discovery is a failure.
 READINESS_FAILED=0
 log_step "Checking selected MCP discovery and provider readiness..."
-python3 "$SCRIPT_DIR/installer-readiness.py" --runtime "$RUNTIME" \
+"$(_readiness_python)" "$SCRIPT_DIR/installer-readiness.py" --runtime "$RUNTIME" \
     --runtime-root "$NETCLAW_RUNTIME_ROOT" --config "$RUNTIME_CONFIG" \
     --components "$SELECTED" --failed-components "$FAILED_COMPONENTS $VERIFY_FAILED_COMPONENTS" \
     --output "$INSTALL_LOG_DIR/readiness.json" --probe --check-provider || READINESS_FAILED=1

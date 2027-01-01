@@ -98,6 +98,9 @@
         "--transport",
         "stdio"
       ],
+      "required_env": [
+        "NVD_API_KEY"
+      ],
       "expected_tools": [
         "search_cve"
       ],

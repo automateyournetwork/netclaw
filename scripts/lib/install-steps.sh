@@ -229,11 +229,31 @@ echo ""
 # installer and many existing installs omit it, and `hermes mcp list` still shows
 # the servers as enabled, so verify by importing `mcp` in Hermes's own interpreter.
 _hermes_has_mcp() {
+    local interp
+    interp="$(_hermes_interpreter)" || return 1
+    "$interp" -c 'import mcp' >/dev/null 2>&1
+}
+
+_hermes_interpreter() {
     local launcher interp
     launcher="$(command -v hermes)" || return 1
     interp="$(head -n1 "$launcher" 2>/dev/null | sed -n 's/^#![[:space:]]*//p' | awk '{print $1}')"
     [ -n "$interp" ] && [ -x "$interp" ] || return 1
-    "$interp" -c 'import mcp' >/dev/null 2>&1
+    printf '%s\n' "$interp"
+}
+
+# Readiness parses Hermes's config.yaml. Use Hermes's own interpreter when the
+# system python3 has no YAML library.
+_readiness_python() {
+    local interp check='
+try: import yaml
+except ImportError: import ruamel.yaml'
+    if [ "$RUNTIME" = "hermes" ] && ! python3 -c "$check" >/dev/null 2>&1 \
+        && interp="$(_hermes_interpreter)" && "$interp" -c "$check" >/dev/null 2>&1; then
+        printf '%s\n' "$interp"
+    else
+        echo python3
+    fi
 }
 
 _install_verified_tools() {
@@ -2516,7 +2536,7 @@ python3 "$NETCLAW_DIR/scripts/install-mcp-config.py" \
 if [ "$RUNTIME" = "hermes" ]; then
     # Port NetClaw's MCP registrations (config/openclaw.json → mcp_servers in
     # Hermes' config.yaml). hermes setup created config.yaml already; this
-    # merges the servers in non-destructively.
+    # adds the servers it lacks and leaves existing entries alone.
     if [ -f "$NETCLAW_DIR/config/openclaw.json" ]; then
         if python3 "$NETCLAW_DIR/scripts/openclaw-to-hermes-mcp.py" \
                 --source "$generated_config" \
