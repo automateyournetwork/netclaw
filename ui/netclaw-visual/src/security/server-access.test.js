@@ -8,6 +8,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import { stopHud } from './fixtures/hud-child.js';
 
 const source = fileURLToPath(new URL('../..', import.meta.url));
 function request(port, headers = {}) {
@@ -69,13 +70,13 @@ else process.exit(1);
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(async () => {
-    if (child.exitCode === null) { child.kill(); await once(child, 'exit'); }
-    fs.rmSync(root, { recursive: true, force: true });
+    try { await stopHud(child); }
+    finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
   let stderr = ''; child.stderr.on('data', chunk => { stderr += chunk; });
   await new Promise((resolve, reject) => {
     child.stdout.on('data', chunk => { if (String(chunk).includes('listening')) resolve(); });
-    child.once('exit', code => reject(new Error(`HUD exited ${code}: ${stderr}`)));
+    child.once('exit', (code, signal) => reject(new Error(`HUD exited ${signal ?? code}: ${stderr}`)));
     child.once('error', reject);
   });
   // Spec 209 FR-004 (A-08): loopback alone no longer authenticates a caller.

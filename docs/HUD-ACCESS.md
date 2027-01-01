@@ -8,6 +8,32 @@ After updating the checkout, from `ui/netclaw-visual`, run `npm ci` (required to
 
 `HUD_PORT` configures the API port (default 3001), and `HUD_UI_PORT` configures the frontend port (default 3000). Export the same values in the API and frontend processes. Ports must differ; the frontend fails rather than silently moving to an untrusted port.
 
+## Recover from a Node shutdown crash
+
+If the HUD exits with signal 11 or status 139, run `bash scripts/upgrade-hud.sh --check` from the repository root. Its SSH probe constructs a client without opening a connection and verifies normal shutdown and an intentional exit of 1. To check only that dependency, run `node ui/netclaw-visual/scripts/check-ssh-runtime.mjs`. Success is silent.
+
+A Node binary installed separately from the system npm can pick up build tools for another Node version. On one Linux host, both optional SSH addons linked to Node 22 while the HUD ran Node 24. Changing the headers alone left the wrong shared library in place. See the [reproduction and results](../specs/330-hud-node24-shutdown/verification.md).
+
+Use a complete, supported Node distribution with its bundled npm and build tools. Choose a staging checkout or stop the HUD before replacing its dependencies. From the repository root, replace the example directory below with the location of that distribution.
+
+```bash
+(
+  set -e
+  export PATH="/path/to/node-distribution/bin:$PATH"
+  command -v node
+  command -v npm
+  node scripts/hud-node-version.mjs
+  cd ui/netclaw-visual
+  npm ci
+  node scripts/check-ssh-runtime.mjs
+  npm test
+)
+```
+
+Both commands should resolve inside the chosen distribution. Keep install scripts enabled. Start the HUD with that same toolchain. For an upgrade, `bash scripts/upgrade-hud.sh --apply --install-deps` from the repository root also replaces stale modules before building. The check alone never reinstalls dependencies or restarts services.
+
+The subshell keeps the PATH change local. To roll back, select the last working checkout and its matching Node distribution, rerun `npm ci` in the HUD directory and verify shutdown before restarting. Keep the existing runtime home and gateway configuration.
+
 ## Bind to a trusted Ethernet interface
 
 From `ui/netclaw-visual`, select the host's concrete interface IP:
