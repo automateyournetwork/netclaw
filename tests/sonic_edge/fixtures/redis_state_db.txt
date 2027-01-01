@@ -1,0 +1,6 @@
+platform
+x86_64-accton_as7726_32x-r0
+hwsku
+Accton-AS7726-32X
+hostname
+sonic-lab

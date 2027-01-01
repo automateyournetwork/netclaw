@@ -1,30 +1,30 @@
 # Tasks: SONiC EdgeCore Edge Agent
 
-## Phase 0 — Alignment (this draft)
+## Phase 0: Alignment (this draft)
 
 - [ ] Maintainer reserves spec number (replace 300 if needed)
 - [ ] Confirm whether this belongs in the main NetClaw repo or as an external extension
-- [ ] Agree on packaging approach (Docker feature container vs. plain container)
+- [x] Agree on packaging approach for this lab path: plain Docker, not a feature container (see research.md)
 
-## Phase 1 — Design
+## Phase 1: Design
 
-- [ ] Document SONiC container loading and start procedure for target EdgeCore platforms
-- [ ] Define minimal read-only local interface (CLI or state DB)
-- [ ] Sketch resource envelope and restart behavior
+- [x] Document SONiC container loading and start procedure for target EdgeCore platforms
+- [x] Define minimal read-only local interface (CLI `show` plus one STATE_DB read)
+- [x] Sketch resource envelope and restart behavior
 
-## Phase 2 — Implementation (after alignment)
+## Phase 2: Implementation
 
-- [ ] Container image build
-- [ ] Install script or documented procedure
-- [ ] Health endpoint and basic read-only tool
-- [ ] Docs (install, limits, recovery, lab-only status)
+- [x] Container image build (`linux/amd64` and `linux/arm64`)
+- [x] Install, status, and uninstall script
+- [x] Health endpoint and basic read-only tools
+- [x] Docs (install, limits, recovery, lab-only status)
 
-## Phase 3 — Verification
+## Phase 3: Verification
 
 - [ ] Lab validation on physical EdgeCore + SONiC hardware
 - [ ] Artifact checklist updates if the capability is accepted into main
-- [ ] Explicit statement of untested boundaries
+- [x] Explicit statement of untested boundaries
 
 ## Notes
 
-This draft contains no implementation. Implementation should wait for maintainer alignment on scope and spec number.
+This branch now contains the lab packaging path. Hardware validation and maintainer reservation of the spec number are still open. The agent is read-only. Writes are refused and logged.

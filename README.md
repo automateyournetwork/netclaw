@@ -12,6 +12,8 @@ Work from chat, the visual HUD, your phone, or a Zoom meeting. Start with one Ne
 
 **[AristaClaw preview](docs/aristaclaw/README.md)** brings NetClaw Edge to Arista EOS. It runs in containers on the switch, shows live OSPF, EVPN and VXLAN state, and can add a read-only AI agent to chat. Qualified on two virtual switches (vEOS-lab) only. [What was tested](specs/9002-aristaclaw/verification.md)
 
+**[SonicClaw lab packaging](docs/sonicclaw/README.md)** runs a read-only NetClaw edge agent as a Docker container on SONiC, initially for EdgeCore switches. The model stays off the switch. Lab only until validated on physical hardware. Install: `scripts/sonic-edge/install.sh`.
+
 **NEW in NetClaw 2.2 — CatClaw, an AI agent that lives inside your Catalyst 9300.** CatClaw (the NetClaw **Edge Border**) runs as an IOx app on the switch, reads what the switch sees,
 explains it in plain words and proposes changes that a human approves. Talk to it from the dashboard, VS Code, your phone, or [Slack](docs/EDGE-SLACK.md).
 **[Read the story](https://automateyournetwork.com/netclaw/catclaw/)** · **Start here: [the CatClaw guide](docs/catclaw/README.md)** · [The trailer and 35 short episodes](docs/catclaw/VIDEOS.md) · [The story and the numbers](https://automateyournetwork.github.io/netclaw/catclaw-2-2/) · One-command install: `scripts/catclaw-install.sh` (Cisco DevNet sandbox or your own C9300; the FRR lab router is optional).

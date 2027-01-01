@@ -2,25 +2,32 @@
 
 ## Approach
 
-1. **Draft alignment (this PR)**  
-   Reserve a spec number and confirm scope with maintainers before implementation.
+1. **Draft alignment**
+   Reserve a spec number and confirm scope with maintainers. Implementation of the lab packaging path proceeds on this branch so the draft PR can carry working code.
 
-2. **Packaging**  
-   Produce a Docker image containing the NetClaw edge agent (OpenClaw/Hermes runtime + selected skills). Keep the image small and read-only by default.
+2. **Packaging**
+   Produce a Docker image containing the NetClaw edge coordinator (health, read-only tools, external model settings). Build `linux/amd64` and `linux/arm64`. Keep the image small. Do not host a model on the switch.
 
-3. **Install path**  
-   Add a guided script (or document an operator procedure) that:
+3. **Install path**
+   Guided script `scripts/sonic-edge/install.sh`:
    - Checks workstation prerequisites
-   - Builds or pulls the image
+   - Builds or reuses the image tarball for the switch CPU
    - Loads the image onto the SONiC switch
-   - Starts the container with constrained mounts and network access
-   - Reports a health endpoint
+   - Starts the host collector and the container with constrained mounts and published health port
+   - Reports `/healthz`
+   - Supports `status` and `uninstall`
 
-4. **Local interaction**  
-   Define a minimal read-only interface to SONiC (CLI exec or state DB). Gate any write path behind existing approval/audit mechanisms.
+   On-switch helper: `deploy/sonic-edge/on-switch.sh` (`load`, `start`, `status`, `stop`, `uninstall`).
 
-5. **Documentation & verification**  
+4. **Local interaction**
+   A host collector runs a fixed list of read-only `show` commands and one STATE_DB read, then writes `snapshot.json`. The container serves that snapshot. Write HTTP calls are refused and logged. There is no configuration approval path in this release.
+
+5. **Documentation and verification**
    Document lab-only status, resource limits, recovery steps, and differences between community SONiC and EdgeCore-supported builds. Require physical-hardware validation before any production claim.
+
+## Packaging choice
+
+Plain Docker plus systemd, not a SONiC feature container. Feature containers and `sonic-package-manager` packages are tied to SONiC image build and extension tooling that community and EdgeCore builds do not share. See [research.md](research.md).
 
 ## Constraints
 
@@ -33,5 +40,6 @@
 
 - SONiC container lifecycle and privilege model differ significantly from IOx
 - Resource limits on switch platforms may be tight
-- Persistence and reload behavior need explicit design
-- Community vs. vendor SONiC builds may require conditional logic
+- Persistence and reload behavior need hardware measurement
+- Community vs. vendor SONiC builds may require conditional logic later
+- A NOS upgrade can drop an unregistered container

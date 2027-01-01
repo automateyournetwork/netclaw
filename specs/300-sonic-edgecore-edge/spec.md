@@ -1,7 +1,7 @@
 # Spec 300: SONiC EdgeCore Edge Agent
 
-**Status:** Draft — number requires maintainer reservation  
-**Author:** NetworkNerd1337  
+**Status:** Draft. Number requires maintainer reservation
+**Author:** NetworkNerd1337
 **Related:** CatClaw (Catalyst IOx edge agent)
 
 ## Problem
@@ -19,7 +19,7 @@ Operators of open networking platforms want the same pattern: the agent lives on
 ## Desired Behavior
 
 1. A guided install path (similar to `scripts/catclaw-install.sh`) that can target a SONiC switch.
-2. The NetClaw edge agent packaged as a Docker container that can be loaded and run alongside SONiC’s existing containers.
+2. The NetClaw edge agent packaged as a Docker container that can be loaded and run alongside SONiC's existing containers.
 3. Read-only by default; writes require explicit approval and are logged.
 4. Model remains external (API key / provider chosen by the operator); the on-switch agent is the coordinator and tool runner.
 5. Clear documentation of resource constraints, networking model, and lab-only status until validated on real hardware.
@@ -27,10 +27,10 @@ Operators of open networking platforms want the same pattern: the agent lives on
 ## Acceptance Criteria
 
 - [ ] Spec number reserved with maintainers
-- [ ] Install script or documented procedure that can deploy the edge container to a SONiC host
-- [ ] Container starts, reaches a health endpoint, and can call at least one local SONiC interface (e.g. CLI or Redis/state) in read-only mode
-- [ ] Documentation covers EdgeCore + community SONiC differences, resource limits, and recovery
-- [ ] No production claims until validated on physical hardware
+- [x] Install script or documented procedure that can deploy the edge container to a SONiC host
+- [x] Container starts, reaches a health endpoint, and can call at least one local SONiC interface (CLI or Redis/state) in read-only mode
+- [x] Documentation covers EdgeCore + community SONiC differences, resource limits, and recovery
+- [x] No production claims until validated on physical hardware
 - [ ] Follows NetClaw artifact checklist for any new capability that is ultimately merged
 
 ## Out of Scope (this draft)
@@ -39,3 +39,4 @@ Operators of open networking platforms want the same pattern: the agent lives on
 - Automatic model hosting on the switch
 - Changes to the core OpenClaw/Hermes runtime
 - Support for non-EdgeCore SONiC platforms (can be a follow-on)
+- Dashboard, change workflow, and on-switch chat against a live model

@@ -1,0 +1,31 @@
+[Unit]
+Description=NetClaw SONiC edge agent container
+After=docker.service sonic-edge-collector.service
+Requires=docker.service sonic-edge-collector.service
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=5
+EnvironmentFile=-/opt/sonic-edge/edge.env
+EnvironmentFile=-/opt/sonic-edge/edge.secrets.env
+ExecStartPre=-/usr/bin/docker rm -f netclaw-sonic-edge
+ExecStart=/usr/bin/docker run --rm --name netclaw-sonic-edge \
+  --user 10001:10001 \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+  --cap-drop all \
+  --security-opt no-new-privileges \
+  --memory ${NETCLAW_SONIC_MEMORY} \
+  --cpus ${NETCLAW_SONIC_CPUS} \
+  --pids-limit 128 \
+  -p ${NETCLAW_SONIC_PORT}:9108 \
+  -v /var/lib/sonic-edge/samples:/samples:ro \
+  -v /var/lib/sonic-edge/data:/data \
+  --env-file /opt/sonic-edge/edge.env \
+  --env-file /opt/sonic-edge/edge.secrets.env \
+  netclaw-sonic-edge:latest
+ExecStop=/usr/bin/docker stop -t 10 netclaw-sonic-edge
+
+[Install]
+WantedBy=multi-user.target

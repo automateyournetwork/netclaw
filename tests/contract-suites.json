@@ -522,6 +522,24 @@
       },
       "timeout_seconds": 900
     },
+    "sonic_edge": {
+      "kind": "pytest",
+      "paths": [
+        "tests/sonic_edge"
+      ],
+      "environment": {
+        "path": ".contract-test-envs/sonic-edge",
+        "requirements": [],
+        "packages": [
+          "pytest>=8,<9"
+        ],
+        "required_imports": [
+          "pytest"
+        ],
+        "prepend_path": true
+      },
+      "timeout_seconds": 300
+    },
     "eos_edge": {
       "kind": "pytest",
       "paths": [
