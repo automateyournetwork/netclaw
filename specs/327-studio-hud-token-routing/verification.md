@@ -2,6 +2,14 @@
 
 The feature was exercised on Linux from an isolated checkout based on `fc2828e0`. OpenClaw 2026.7.1-2 used a separate loopback gateway, a private copy of the approved Composer library and independent GAIT repositories. The temporary gateway had cron disabled. Production schedules and their approval records stayed in the original home. The HUD and its API were exercised against the isolated evidence.
 
+## Public review evidence
+
+The [40-run HUD screenshot](evidence/pairs.png) shows the fresh direct pairs. The [token usage screenshot](evidence/usage.png) shows a different historical page, with seven measured and thirteen direct runs per engine. Only the aggregate part of that page is shown to keep private run identifiers out of the capture. Neither screenshot measures the external model pilot.
+
+The [run ledger](evidence/live.csv) lists 40 direct executions (`phrase`) followed by five blocks of three pilot executions (`step` and `extract`). The `pair` number starts again at one for the pilot. In the direct rows, blank token counters mean there was no model turn. In the pilot, zero cached tokens is a measured value. The [decision ledger](evidence/model-calls.csv) includes the 30 pilot decisions and six successful offline replay decisions. Replay labels are excluded from live results.
+
+Run `python3 specs/327-studio-hud-token-routing/evidence/check.py` from the repository root to check the row counts, pairing, timings and token arithmetic offline. Private identifiers, credentials, device responses, transcripts and GAIT stores are excluded. The checker reconciles the published observations. Only the lab harness verified the original receipts and transcripts.
+
 ## Linux regression results
 
 | Check | Result |
