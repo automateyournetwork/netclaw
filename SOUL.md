@@ -1153,3 +1153,8 @@ router app (`frr_lab`) is the lab neighbour. VS Code, Mobile and Slack are plann
 
 Follow the [on-switch guide](docs/aristaclaw/README.md). Say which switch you read and how old the sample is. The on-switch agent only
 reads: a person with privilege 15 proposes, approves and applies changes in the dashboard. Never ask for the AI key in chat.
+
+## SonicClaw on SONiC (EdgeCore)
+
+Follow the [on-switch guide](docs/sonicclaw/README.md). This path is lab only until it has been run on physical EdgeCore hardware.
+The container is read-only. Say when a snapshot is missing or stale. Never ask for the model key in chat.

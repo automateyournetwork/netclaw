@@ -1,0 +1,4 @@
+  Interface    Lanes    Speed    MTU    FEC    Alias    Oper    Admin
+-----------  -------  -------  -----  -----  -------  ------  -------
+  Ethernet0        0      100G   9100    rs   Eth1/1      up       up
+  Ethernet1        1      100G   9100    rs   Eth1/2    down       up

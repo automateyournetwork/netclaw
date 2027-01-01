@@ -1,0 +1,3 @@
+SONiC Software Version: SONiC.Edgecore-202411.1
+Distribution: Debian 12.8
+Kernel: 6.1.0-22-2-amd64

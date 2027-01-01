@@ -1,0 +1,3 @@
+BGP router identifier 192.0.2.1, local AS number 65000
+Neighbor        V    AS MsgRcvd    State
+192.0.2.2       4 65001      12 Established

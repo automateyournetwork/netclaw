@@ -1,0 +1,12 @@
+[Unit]
+Description=NetClaw SONiC read-only snapshot collector
+After=network.target
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=5
+ExecStart=/usr/bin/python3 /opt/sonic-edge/collector.py --loop --interval 30 --out /var/lib/sonic-edge/samples/snapshot.json
+
+[Install]
+WantedBy=multi-user.target

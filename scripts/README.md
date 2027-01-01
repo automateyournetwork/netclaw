@@ -12,6 +12,7 @@ Everything else is grouped by purpose:
 | `pal/` | The Tavus PAL avatar build and agent preparation. |
 | `integrations/` | The commands an administrator runs to enable, configure, approve or disable one integration: the `*-enable.sh` scripts with their Python helpers, the Proxmox and UniFi approval tools, the DefenseClaw enable, disable and Slack guard scripts, `qualys-admin.sh` and the Twilio and Twitter installers. |
 | `catalyst-edge/` | Catalyst 9300 Edge lab and maintainer tools: the feature and routing labs with their `lab_stages/`, FRR, the owner-only reload test, app signing, the NetBox seed, the CatClaw kit builder, the reference-config generator and the off-box RISK member. |
+| `sonic-edge/` | Guided install, status and uninstall for the SONiC EdgeCore edge container (`install.sh`). |
 | `dev/` | Repository checks, CI gates, contract and isolation suites, release preparation, MCP scanners and probes. Nothing an installation runs. |
 | `genie-worlds/`, `jev-audit/`, `patches/`, `systemd/`, `workspace-runtime/` | Feature-specific helpers. |
 
