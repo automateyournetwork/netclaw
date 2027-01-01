@@ -6,6 +6,11 @@ Use the [NexusClaw guide](docs/nexusclaw/README.md) for the independently deploy
 
 ## Workflow Studio pilot
 
+The [Studio HUD](docs/WORKFLOW-HUD.md) reads saved reports. A local Linux
+OpenClaw owner can start the HUD server with `NETCLAW_STUDIO_EDITOR=1`
+to enable the [visual editor](docs/WORKFLOW-EDITOR.md). This setting is
+independent of the webchat plugin. Check history after a lost reply.
+
 The [operator guide](docs/WORKFLOW-STUDIO.md) covers the local chat runner,
 managed pyATS inventory and IPv4 BGP reads, private per-installation state,
 GAIT references and optional Swamp assertions. The native demo needs Python

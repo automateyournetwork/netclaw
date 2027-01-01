@@ -11,6 +11,10 @@ The opt-in editor passed the two starter journeys on an isolated Linux OpenClaw 
 
 ## Observed results
 
+The [desktop editor](evidence/graph.png) and [390 px editor](evidence/mobile.png) show the unsaved `cedar-preview` starter with its built-in example aliases. The [engine comparison](evidence/comparison.png) shows the separate saved `cedar-studio v2` test below. The chat badge reflects the disconnected test gateway. The screenshots are browser captures. Private receipts and the test library are excluded.
+
+The [two observation rows](evidence/results.json) list workflow and browser timings in milliseconds. Each row represents one run. `exact` means that the report returned to the browser matched the corresponding library report. `gait` records the evaluation and workspace checks. `swamp_history` applies only to Swamp. These aggregate observations allow the timing differences to be recalculated without access to the raw receipts.
+
 | Six-router v2 | Native first | Swamp second |
 |---|---:|---:|
 | Verified result | Healthy | Healthy |
@@ -26,6 +30,8 @@ The dropped response produced an unconfirmed warning. The recovered report exact
 
 The team reviewed the graph at 1,560 and 390 CSS pixels and verified saved-version and recovered-history access at 390 pixels. The graph scrolls inside its panel. These were scripted simulations. The live engine pair preceded final UI refresh, recovery and workspace guard refinements. The final browser checks used the local provider and the six-router preview without another device run.
 
+An early browser run failed the origin check because the headless launcher disabled web security. Removing that test flag let the browser send a normal same-origin request. The server continued to require the origin check. A targeted refresh test also exposed a selection reset. The final suite passed after the UI fix.
+
 ## Regression checks on Linux
 
 | Check | Result |
@@ -40,6 +46,8 @@ The team reviewed the graph at 1,560 and 390 CSS pixels and verified saved-versi
 
 The skipped three-voter integration test requires a qualified `rqlited` binary. No cluster behavior is claimed. The 20 reviewed operations were available to the editor. Only the local calculator, CML readiness, fleet BGP, image inventory and private report paths were exercised end to end.
 
+During packaging, a proposed documentation pointer in the pinned chat skill changed its digest. The offline contracts caught the mismatch with one failure and eleven errors. The draft keeps the original skill and catalog pins. The editor entry points are in the README, TOOLS and HUD guides. The regression counts above apply to the restored skill.
+
 Run these checks in a disposable Linux checkout with HUD dependencies installed.
 
 ```sh
@@ -50,6 +58,7 @@ done
 node --test extensions/openclaw/studio-receipt/index.test.js
 python3 scripts/dev/run-contract-tests.py --suite workflow-studio
 python3 scripts/dev/verify-spec-artifacts.py
+python3 scripts/verify-catalog-coverage.py
 python3 scripts/dev/reconcile-mcp.py --surface catalog --surface dependencies --surface docs --surface meraki-ids --surface packages --surface portability
 cd ui/netclaw-visual
 npm run build
