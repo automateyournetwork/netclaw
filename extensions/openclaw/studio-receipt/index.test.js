@@ -70,8 +70,8 @@ function fixture(t, config = {}) {
   const pluginConfig = { workspace, checkout, ...config };
   plugin.register({ pluginConfig, registerCommand: cmd => commands.push(cmd) });
   assert.deepEqual(commands.map(cmd => cmd.name), ["studio-receipt", "studio-report", "studio-run",
-                                                  "studio-history", "studio-compare", "studio-usage", "studio-schedule"]);
-  const send = (verb, args, changes) => commands.find(c => c.name === "studio-" + verb)
+                                                  "studio-history", "studio-compare", "studio-usage", "studio-schedule", "studio"]);
+  const send = (verb, args, changes) => commands.find(c => c.name === (verb === "studio" ? verb : "studio-" + verb))
       .handler({ ...ctx, args, ...changes });
   return { command: commands[0], handler: commands[0].handler, structured: commands[1],
            home, state, workspace, entry, calls, result, pluginConfig, commands, send };
@@ -358,6 +358,7 @@ test("never queues a concurrent run or blocks the independent read commands", as
   const callback = f.result.defer;
   f.result.defer = false;
   assert.match((await f.send("run", nativeArgs)).text, /in progress/);
+  assert.match((await f.send("studio", "run morning v2 with native on ops")).text, /in progress/);
   f.result.stdout = history;
   assert.deepEqual(await f.send("history", "morning"), { text: FENCE + "text\n" + history + FENCE });
   assert.match((await f.send("run", "other v2 swamp ops")).text, /in progress/);
@@ -476,4 +477,39 @@ test("routes schedules through a separate fixed command and displays only bound,
   const once = ["create", "morning", "v2", "native", "ops", "once", "2027-05-01T12:00:00Z"];
   assert.match((await send(once.join(" "), { error: "time" })).text, /60 seconds/);
   assert.deepEqual(f.calls.at(-1).argv, ["-I", entry, "manage", ...once]);
+});
+
+test("explicit Studio phrases share the exact direct execution and history validators", async t => {
+  const f = fixture(t, { enableRun: true });
+  for (const [engine, document] of [["native", native], ["swamp", direct]]) {
+    f.result.stdout = document;
+    assert.equal((await f.send("studio", "Run morning v2 with " + engine + " on ops")).text, document);
+    assert.deepEqual(f.calls.at(-1).argv, ["-I", f.entry, "_run", "morning", "v2", engine, "ops"]);
+  }
+  f.pluginConfig.enableRun = false;
+  f.result.stdout = history.replace("All versions", "v2");
+  assert.equal((await f.send("studio", "show history for morning v2")).text, FENCE + "text\n" + f.result.stdout + FENCE);
+  assert.deepEqual(f.calls.at(-1).argv, ["-I", f.entry, "history", "morning", "v2"]);
+  assert.equal(f.calls.length, 3);
+});
+
+test("no inferred approval, partial commands, schedule mutation or retries via /studio", async t => {
+  const f = fixture(t);
+  const phrase = "rerun morning v2 with native on ops";
+  assert.match((await f.send("studio", phrase)).text, /disabled/);
+  f.pluginConfig.enableRun = true;
+  for (const patch of [{ channel: "slack" }, { agentId: "other" }, { sessionKey: "" },
+                       { gatewayClientScopes: ["operator.read"] }, { isAuthorizedSender: false }]) {
+    assert.match((await f.send("studio", phrase, patch)).text, /private administrator/);
+  }
+  for (const args of ["run morning", "run morning latest with swamp on ops", "run morning v0 with native on ops",
+                      "run morning v1 with auto on ops", "show history for morning", "schedule morning",
+                      phrase + " twice", phrase + "\n", phrase + "; pwd", phrase.replace("ops", "prod"),
+                      phrase.replace(" v2", "  v2"), "run ../x v1 with native on ops"]) {
+    assert.match((await f.send("studio", args)).text, /^Use \/studio /);
+  }
+  assert.equal(f.calls.length, 0);
+  f.result.stdout = direct;
+  assert.match((await f.send("studio", phrase)).text, /^Run unconfirmed/);
+  assert.equal(f.calls.length, 1);
 });

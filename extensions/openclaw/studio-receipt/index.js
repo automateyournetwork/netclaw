@@ -21,6 +21,8 @@ const COMMANDS = {
   compare: ["NAME vN [PAIRS]", "Compare adjacent native and Swamp runs of one version."],
   usage: ["NAME [vN] [LIMIT]", "Show verified token usage and execution time by engine."],
   schedule: ["help", "Schedule a saved NetClaw workflow with OpenClaw cron or manage existing schedules."],
+  studio: ["run NAME vN with native|swamp on SOURCE or /studio show history for NAME vN",
+           "Run a saved version or show its history using an explicit phrase without a model turn."],
 };
 const UNAVAILABLE = {
   schedule: "Schedule unconfirmed. Check /studio-schedule list and OpenClaw cron before retrying.",
@@ -107,6 +109,20 @@ function within(value, limit) {
 
 // Only explicit positional requests. Never forward a free-form command line or CLI flags.
 function parse(verb, args) {
+  if (verb === "studio") {
+    // Do not infer defaults or forward unrecognized input to a model.
+    if (typeof args !== "string" || args.length > 120 || /[^a-zA-Z0-9 -]/.test(args)) return null;
+    const words = args.split(" ");
+    if (words.length === 7 && ["run", "rerun"].includes(words[0].toLowerCase()) &&
+        words[3] === "with" && words[5] === "on") {
+      return parse("run", [words[1], words[2], words[4], words[6]].join(" "));
+    }
+    if (words.length === 5 && words[0].toLowerCase() === "show" && words[1] === "history" &&
+        words[2] === "for" && VERSION.test(words[4])) {
+      return parse("history", words.slice(3).join(" "));
+    }
+    return null;
+  }
   if (verb === "schedule") {
     if (typeof args !== "string" || args.length > 192 || /[^a-zA-Z0-9_+:/ -]/.test(args)) return null;
     return scheduleRequest(args.split(" "));
@@ -327,14 +343,16 @@ module.exports = {
   register(api) {
     const config = api.pluginConfig || {};
     let running = false;
-    for (const [verb, [usage, description]] of Object.entries(COMMANDS)) {
-      const name = "studio-" + verb;
-      const run = verb === "run";
-      const schedule = verb === "schedule";
+    for (const [command, [usage, description]] of Object.entries(COMMANDS)) {
+      const name = command === "studio" ? command : "studio-" + command;
       api.registerCommand({
         name, description,
         acceptsArgs: true, requireAuth: true, requiredScopes: ["operator.admin"], channels: ["webchat"],
         async handler(ctx) {
+          const request = parse(command, ctx?.args);
+          const verb = request?.verb ?? command;
+          const run = verb === "run";
+          const schedule = verb === "schedule";
           if (!admitted(ctx) || ((run || schedule) && (ctx.agentId !== "main" || !ctx.sessionKey))) {
             return { text: "Studio commands require a private administrator webchat." };
           }
@@ -343,7 +361,6 @@ module.exports = {
             return { text: "Studio scheduling is disabled. Check enableRun and enableSchedule." };
           }
           if (schedule && (!ctx.args || ctx.args === "help")) return { text: SCHEDULE_HELP };
-          const request = parse(verb, ctx.args);
           if (!request) return { text: "Use /" + name + " " + usage };
           // Never queue, retry or race a second execution. Readers remain independent.
           if (run && running) return { text: "A Studio run is in progress. No second run was started." };

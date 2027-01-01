@@ -23,6 +23,7 @@ import { createChatRuntime } from './src/hud-server/chat-runtime.js';
 import { publicChatModels, resolveChatModel, resolveChatEffort } from './src/hud-server/chat-models.js';
 import { chatTimeouts, postGatewayChat } from './src/hud-server/chat-transport.js';
 import { gatewayAgentId } from './src/hud-server/gateway-agent.js';
+import { mountStudio } from './src/hud-server/studio.js';
 import { createTerminalProfiles, cleanConfiguredValue, validateTerminalProfileInput } from './terminal-profiles.js';
 import { createTerminalHostStore, terminalHostFingerprint, terminalHostKeyType } from './terminal-host-store.js';
 import { controlUiLocation } from './src/hud-server/control-ui.js';
@@ -179,6 +180,10 @@ app.use((req,_res,next) => {
   req.headers.cookie=selected?'nc_hud='+selected.slice(hudBindings.cookieName.length+1):(legacy || '');
   next();
 });
+const studioAvailable = mountStudio(app, {
+  installation, bindings: hudBindings, localAuth, allowedRequest: allowedLocalRequest, root: ROOT,
+  remote: Boolean(openLabWorkspace), protectedMode: protectedProfile || protectedOperations.enabled,
+});
 const hermesRuntime = installation.kind === 'hermes' ? createHermesRuntime(installation, ROOT) : null;
 const NETCLAW_VERSION_INFO = versionInfo(ROOT);
 app.get('/api/runtime', async (req, res) => {
@@ -200,7 +205,7 @@ app.get('/api/runtime', async (req, res) => {
   let readiness = { ready: false, code: 'runtime_stopped' };
   if (hermesRuntime) { try { readiness = await hermesRuntime.call('status'); } catch(error) {readiness.code=error.code || 'runtime_unavailable';} }
   else readiness = { ready: fs.existsSync(installation.configPath), executionVerified: false };
-  res.set('Cache-Control', 'no-store').json({ ...NETCLAW_VERSION_INFO, kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API,daemonFetch)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
+  res.set('Cache-Control', 'no-store').json({ ...NETCLAW_VERSION_INFO, kind: installation.kind, installationId: installation.installationId, label: installation.kind === 'hermes' ? 'Hermes' : 'OpenClaw', readiness, capabilities: { studio: studioAvailable(), mobileEnrollment: {schema:1}, protectedOperations: protectedOperations.enabled, convergence: convergenceEnabled({ ...parseEnvFile(), ...process.env }), attachments: !hermesRuntime, modelSelection: !hermesRuntime, effort: !hermesRuntime, federation: !hermesRuntime || (await federationReadiness(installation,BGP_API,daemonFetch)).ready, hostedAvatar: !hermesRuntime, writes: !hermesRuntime } });
 });
 app.get('/api/hud/management', async (req, res) => {
   try { hudBindings.read(cookieFrom(req)); } catch { return res.status(401).json({error:'An owned HUD session is required.'}); }

@@ -2,6 +2,8 @@
 
 Use the same reviewed Composer version with native NetClaw or optional Swamp. The two engines can finish independent steps in different orders. **A report always lists steps in the order you approved.** Reading reports never starts a workflow or opens a device connection.
 
+On a private Linux OpenClaw installation, open [Workflow Studio in the HUD](WORKFLOW-HUD.md) to inspect the saved graph, recover a report by run ID, compare adjacent engine pairs and inspect verified token usage. The browser can also copy an explicit request for private administrator webchat.
+
 [Native report](../specs/323-workflow-contracts/examples/six-router-native.md) · [Swamp report](../specs/323-workflow-contracts/examples/six-router-swamp.md) · [JSON example](../specs/323-workflow-contracts/examples/six-router-native.json) · [20-pair comparison](../specs/323-workflow-contracts/examples/six-router-comparison.md)
 
 These examples use real retained measurements. Workflow names are aliases and evidence identifiers are redacted. The private originals remain on the operator host.
