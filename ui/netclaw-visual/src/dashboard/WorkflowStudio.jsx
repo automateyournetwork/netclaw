@@ -102,7 +102,7 @@ function Report({ run }) {
         <time dateTime={run.at}>{utc(run.at)}</time></div>
       <div className="ws-line"><h2 data-status={run.status}>{run.status}</h2><Engine name={run.engine}/></div>
       <div className="ws-facts"><span>{TRIGGER[run.trigger]}</span><span>{duration(run.elapsed_ms)} workflow</span><span>{usageLabel(run)}</span></div>
-      {schedule && <p>Scheduled for {utc(schedule.slot)}. This is a historical trigger. Check OpenClaw for current job status.</p>}
+      {schedule && <p>Scheduled for {utc(schedule.slot)}. OpenClaw ran a direct Studio command for this historical trigger. Check OpenClaw for current job status.</p>}
     </header>
     <section><h3>Findings</h3>
       {run.threshold != null && <p>Assessment threshold · {run.threshold}%</p>}

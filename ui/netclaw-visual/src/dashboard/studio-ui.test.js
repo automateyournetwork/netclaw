@@ -116,12 +116,13 @@ test('Basic navigation opens a verified report, saved dependencies and private c
   assert.deepEqual([...doc.querySelectorAll('.ws-report h3')].map(h => h.textContent),
     ['Findings','Workflow steps','Measurements','Provider calls','Chat usage','Evidence']);
   assert.match(content(), /After power/);
-  assert.match(content(), /historical trigger/);
+  assert.match(content(), /OpenClaw ran a direct Studio command for this historical trigger/);
   assert.match(content(), /No model turn/);
   for (const marker of [id(2),id(502),id(902),'<img src=x>']) assert.ok(content().includes(marker));
   assert.equal(doc.querySelector('.workflow-studio img'),null);
   doc.querySelectorAll('.ws-history button')[1].click();
   await until(() => doc.querySelector('.ws-evidence').textContent.includes(id(1)));
+  assert.doesNotMatch(content(), /historical trigger/);
   button('Chat commands').click();
   const command = '/studio run night-check v2 with swamp on ops';
   const copy = () => doc.querySelector('[aria-label="Copy ' + command + '"]');
