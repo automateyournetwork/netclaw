@@ -98,6 +98,12 @@ Retry failed installation steps with the exact runtime and components you select
 ./scripts/install.sh --runtime openclaw --add "pyats netbox cml"
 ```
 
+On an existing Hermes home, a re-run adds only the servers missing from `mcp_servers`
+in `config.yaml`. It never changes an existing entry. When a generated entry differs
+from yours, or the block has a shape the installer does not recognize, the generated
+version goes to `netclaw-mcp-servers.yaml` in the Hermes home and the installer warns
+you. Copy an entry over if you want it, for example after adding its credentials.
+
 After editing settings, rerun checks without package installation:
 
 ```bash
@@ -107,7 +113,8 @@ python3 scripts/installer-readiness.py --runtime openclaw \
   --output "$HOME/.openclaw/readiness.json" --probe --check-provider
 ```
 
-For Hermes use its home/config.yaml and `--runtime hermes`; check AI-provider
+For Hermes use its home/config.yaml and `--runtime hermes`, with a Python that has
+PyYAML or ruamel.yaml (the installer falls back to Hermes's own). Check AI-provider
 readiness with Hermes itself. Local/remote Ollama on OpenClaw is checked using the
 configured endpoint and model catalog/capabilities. A remote Ollama host requires no
 local Ollama executable. Checks never pull models, generate text, or call device

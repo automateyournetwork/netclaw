@@ -6,6 +6,7 @@ Checked on 2027-01-01 against `main` at `78f2987`.
 2. **Readiness interpreter.** Issue #559 suggests running readiness with Hermes's interpreter, because Hermes 0.19.0 shipped PyYAML. The revision NetClaw pins now (`818c13be`, in `config/hermes-hud-compatibility.json`) declares `ruamel.yaml` and not PyYAML. Changing the interpreter alone would therefore still fail, so readiness has to accept either library.
 3. **Readiness errors.** YAML parse errors are not `ValueError`s, so a malformed config currently ends in a traceback.
 4. **NVD key.** The issue proposes changing `config/components/catalog.json`. Readiness does not read `required` from there. It reads `required_env` in `config/installer-access.json`, and `nvd-cve` has none. Both files need the change. [`mcp_nvd/server.py`](https://github.com/marcoeg/mcp-nvd/blob/main/mcp_nvd/server.py) raises `ValueError` at import when the key is unset. `scripts/in2n-profiles.py` already treats the key as required.
+5. **Setup engine audit.** `scripts/lib/setup_deploy.py` refuses every component install when `scripts/lib/install-steps.sh` no longer matches `sourceSha256` in `config/components/effects.json`. Any edit to that file needs the hash refreshed. Found during implementation, when the `setup-installer` suite failed.
 
 ## Decisions
 

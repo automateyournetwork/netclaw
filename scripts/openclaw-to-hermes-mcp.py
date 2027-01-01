@@ -16,9 +16,11 @@ not share OpenClaw's ``${VAR}`` expansion semantics:
     .env (+ process env). A bare ``${VAR}`` with no value and no default is left
     as a literal placeholder so it's easy to grep and fill in later.
 
-Merge is non-destructive: if the target config.yaml has no ``mcp_servers:`` block
-the generated block is appended; if one already exists, the block is written to a
-sidecar file and the user is told to merge it (we never rewrite existing YAML).
+Merge is additive: if the target config.yaml has no ``mcp_servers:`` block the
+generated block is appended; if one exists, only the server names it lacks are
+added to it. Existing entries are never changed. A generated entry that differs
+from the existing one, or a block whose shape we do not recognise, goes to a
+sidecar file for the user to merge.
 
 Usage:
     openclaw-to-hermes-mcp.py \
@@ -176,6 +178,108 @@ def emit_yaml(
     return "\n".join(lines) + "\n"
 
 
+class UnrecognisedConfig(ValueError):
+    """The existing YAML has a shape this script will not edit."""
+
+
+_KEY = r"""(?:"([^"\\]+)"|'([^']+)'|([A-Za-z0-9_][\w.\-]*))\s*:(?=\s|$)"""
+_ENTRY_RE = re.compile(_KEY)
+_TOP_RE = re.compile(r"""(["']?)mcp_servers\1\s*:(?=\s|$)([^\n]*)""")
+_FIELD_RE = re.compile(rf"(-\s+)?(?:{_KEY}\s*)?(.*)")
+_COMMENT_RE = re.compile(r"(?:^|\s)#.*$")
+_UNTYPED_RE = re.compile(r"(?i)true|false|yes|no|on|off|null|~|[-+.\d][\d.e_:+-]*")
+
+
+def _scalar(text: str) -> tuple[str, bool]:
+    """(value, True when YAML would not read the bare text as a string)."""
+    if text.startswith('"'):
+        try:
+            return json.JSONDecoder().raw_decode(text)[0], False
+        except ValueError:
+            return text, False
+    quoted = re.match(r"'((?:[^']|'')*)'", text)
+    if quoted:
+        return quoted[1].replace("''", "'"), False
+    text = _COMMENT_RE.sub("", text).strip()
+    return text, bool(_UNTYPED_RE.fullmatch(text))
+
+
+def _definition(lines: list[str]) -> list[tuple]:
+    """An entry's fields without indentation, quoting style or comments.
+
+    Only good enough to recognise an entry we generated, also after Hermes has
+    re-saved it. Anything else compares as different, which is the safe answer.
+    """
+    fields = []
+    for line in lines[1:]:
+        text = line.strip()
+        if text and not text.startswith("#"):
+            dash, *names, value = _FIELD_RE.match(text).groups()
+            fields.append((bool(dash), next((n for n in names if n), None), _scalar(value)))
+    return fields
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def read_block(text: str) -> tuple[list[str], int, int, int, dict[str, list[str]]] | None:
+    """Locate the top-level mcp_servers block without a YAML parser.
+
+    Returns (lines, header index, insertion index, child indent, entries), or
+    None when the file has no such key. Raises UnrecognisedConfig otherwise.
+    """
+    lines = re.findall(r"[^\n]*\n|[^\n]+", text)
+    if next((ln for ln in lines if ln.strip() and not ln.lstrip().startswith("#")), "").startswith(("{", "[")):
+        raise UnrecognisedConfig("the file uses inline YAML or JSON")
+    headers = [i for i, ln in enumerate(lines) if _TOP_RE.match(ln)]
+    if not headers:
+        return None
+    if len(headers) > 1:
+        raise UnrecognisedConfig("mcp_servers is declared more than once")
+    header = headers[0]
+    value = _COMMENT_RE.sub("", _TOP_RE.match(lines[header])[2]).strip()
+    empty = value in ("{}", "null", "~")
+    if value and not empty:
+        raise UnrecognisedConfig("mcp_servers is not a plain block")
+
+    insert, indent, name, entries = header + 1, 0, None, {}
+    for number, line in enumerate(lines[header + 1:], header + 1):
+        text = line.strip()
+        if not text or line.startswith("#"):
+            continue
+        if line[0] not in " \t":
+            if line.startswith("-"):
+                raise UnrecognisedConfig("mcp_servers is a list")
+            break
+        insert = number + 1
+        if text.startswith("#"):
+            continue
+        depth = _indent(line)
+        indent = indent or depth
+        if empty or "\t" in line[:len(line) - len(line.lstrip())] or depth < indent:
+            raise UnrecognisedConfig("mcp_servers has unexpected indentation")
+        if depth == indent:
+            match = _ENTRY_RE.match(text)
+            name = next(filter(None, match.groups())) if match else None
+            if name is None or name in entries:
+                raise UnrecognisedConfig("mcp_servers has an entry this script cannot read")
+            entries[name] = []
+        entries[name].append(line)
+    return lines, header, insert, indent or 2, entries
+
+
+def add_entries(lines: list[str], header: int, insert: int, indent: int, block: str) -> str:
+    """Insert generated entries after the block's last line; keep every other line."""
+    lines = list(lines)
+    # An explicit empty value has to go before the block can have children.
+    lines[header] = re.sub(r":\s*(?:\{\}|null|~)(?=\s|$)", ":", lines[header], count=1)
+    if not lines[insert - 1].endswith("\n"):
+        lines[insert - 1] += "\n"
+    added = [" " * indent + ln[2:] for ln in block.splitlines(keepends=True)[1:]]
+    return "".join(lines[:insert] + added + lines[insert:])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--source", required=True, help="path to config/openclaw.json")
@@ -213,12 +317,13 @@ def main() -> int:
         print(f"[INFO] materialised {injected} .env var(s) implicitly inherited under "
               f"OpenClaw into their server env blocks (e.g. CML_VERIFY_SSL).")
 
-    block = emit_yaml(servers, repo, env, env_file_vars)
     config = Path(args.config)
     config.parent.mkdir(parents=True, exist_ok=True)
 
-    existing = config.read_text() if config.is_file() else ""
-    has_block = bool(re.search(r"(?m)^mcp_servers:\s*$", existing))
+    existing = ""
+    if config.is_file():
+        with config.open(newline="") as stream:  # keep the file's own line endings
+            existing = stream.read()
 
     disabled = sum(1 for name,s in servers.items() if not is_configured(
         native_entry(name,s,env,allow_legacy=True), repo, env))
@@ -226,19 +331,41 @@ def main() -> int:
         print(f"[INFO] {disabled}/{len(servers)} servers have unresolved required "
               f"env → emitted enabled:false (fill creds in .env + re-run to enable).")
 
-    if not has_block:
+    sidecar = Path(args.sidecar) if args.sidecar else config.with_name("netclaw-mcp-servers.yaml")
+    try:
+        found = read_block(existing)
+    except UnrecognisedConfig as reason:
+        _writer.write_private(sidecar, emit_yaml(servers, repo, env, env_file_vars))
+        print(f"[WARN] {config} was not modified: {reason}.")
+        print(f"[WARN] Generated {len(servers)} servers to {sidecar} — merge them under mcp_servers manually,")
+        print("[WARN] or run 'hermes config edit' and paste them in.")
+        return 0
+
+    if found is None:
         suffix = "" if not existing or existing.endswith("\n") else "\n"
         _writer.write_private(config, existing + suffix
-            + "\n# NetClaw MCP servers (generated by openclaw-to-hermes-mcp.py)\n" + block)
+            + "\n# NetClaw MCP servers (generated by openclaw-to-hermes-mcp.py)\n"
+            + emit_yaml(servers, repo, env, env_file_vars))
         print(f"[INFO] wrote {len(servers)} MCP servers into {config}")
         return 0
 
-    # config.yaml already declares mcp_servers — don't rewrite the user's YAML.
-    sidecar = Path(args.sidecar) if args.sidecar else config.with_name("netclaw-mcp-servers.yaml")
-    _writer.write_private(sidecar, block)
-    print(f"[WARN] {config} already has an mcp_servers block — not modifying it.")
-    print(f"[WARN] Generated {len(servers)} servers to {sidecar} — merge them under mcp_servers manually,")
-    print(f"[WARN] or run 'hermes config edit' and paste them in.")
+    lines, header, insert, indent, entries = found
+    missing = {name: spec for name, spec in servers.items() if name not in entries}
+    differing = {
+        name: spec for name, spec in servers.items() if name in entries
+        and _definition(entries[name]) != _definition(
+            emit_yaml({name: spec}, repo, env, env_file_vars).splitlines()[1:])
+    }
+    if differing:
+        _writer.write_private(sidecar, emit_yaml(differing, repo, env, env_file_vars))
+    if missing:
+        block = emit_yaml(missing, repo, env, env_file_vars)
+        _writer.write_private(config, add_entries(lines, header, insert, indent, block))
+    print(f"[INFO] added {len(missing)} new MCP servers to {config}; existing entries were not changed")
+    if differing:
+        print(f"[WARN] {len(differing)} existing entries differ from the generated ones: {', '.join(differing)}")
+        print(f"[WARN] The generated versions are in {sidecar}. Copy an entry over if you want it,")
+        print("[WARN] for example after adding its credentials to .env.")
     return 0
 
 
