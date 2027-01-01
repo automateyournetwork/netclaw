@@ -56,10 +56,17 @@ The merged change (#616) added `python3 -c "$check"` to `install-steps.sh`. `tes
 
 The result first recorded here for `unit`, "the same 6 that fail on the base commit", was wrong. The runner prints only the end of a long log, which cut off the first group of tests, including this failure.
 
-The code now sits in single quotes in `_has_yaml`. Behavior is the same. Checked in the same container, one test file at a time with complete output:
+The code now sits in single quotes in `_has_yaml`. Behavior is the same.
 
-- `test_f023...` passes, as do all 33 cases in `test_hermes_rerun_registration.py`.
-- The other 11 `unit` failures are the same 11 on `6db4396c`. CI shows fewer, so some are probably specific to this container.
-- `_has_yaml` accepts a real interpreter with PyYAML and the pinned Hermes one, which has only `ruamel.yaml`. It rejects one with neither.
-- `installer` and `reconcile` PASS. `setup-installer` has the same 3 failures as before.
-- The repository checks listed above pass again. The full installer comparison was not repeated.
+Two clean checkouts, `6db4396c` (before #616) and this fix, ran side by side in the same container with Node 24 and no outside network. Complete logs were kept and every failing test name was compared.
+
+| Suite | Before #616 | With this fix |
+| --- | --- | --- |
+| `hermes-hud` | PASS | PASS |
+| `setup-installer` | 3 failures | the same 3 |
+| `unit` | 10 failures | the same 10; `test_f023...` passes |
+| `n2n` | 27 failures, 102 errors | the same 129 |
+
+`n2n` cannot fully run in this container: NetClaw's CI shows 3 failures, the same 3 before and after #616. `installer` and `reconcile` PASS, and the repository checks listed above pass again.
+
+The installer run at the top of this file was repeated with this fix on a new throwaway home, with the same result: 3 servers, 24 lines added and none changed or removed, `markmap` DISCOVERY_VERIFIED, `nvd-cve` CONFIGURATION_REQUIRED, exit code 0. `_has_yaml` also rejects an interpreter that has neither library.
