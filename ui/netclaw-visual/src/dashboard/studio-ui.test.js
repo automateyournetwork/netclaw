@@ -1,0 +1,297 @@
+// Exercise the real dashboard in a private, isolated DOM with an in-memory GET transport.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+import { build } from 'esbuild';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { studioVisible, validLibrary, validSnapshot, summarize, COUNTERS, AUDIT } from './studio-model.js';
+
+const bundle = await build({ entryPoints: [new URL('./main.jsx', import.meta.url).pathname],
+  bundle: true, write: false, outfile: 'studio.js', format: 'iife', define: { 'process.env.NODE_ENV': '"production"' } });
+const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
+const root = '/api/hud/studio';
+const id = n => '20000000-abcd-4012-8abc-' + String(n).padStart(12, '0');
+const local = { kind: 'openclaw', installationId: id(100), label: 'OpenClaw',
+  readiness: { ready: true }, capabilities: { studio: true } };
+const flow = { name: 'night-check', version: 2, definition: 'a'.repeat(64),
+  steps: [{ id: 'power', op: 'cml-lab-lifecycle.status', after: [] },
+    { id: 'report', op: 'studio.report', after: ['power'] }] };
+const other = { ...flow, version: 1, definition: 'b'.repeat(64) };
+const index = { workflows: [flow, other] };
+
+function run(n, trigger = 'assisted', workflow = flow) {
+  const measured = trigger === 'assisted', swamp = n % 2 === 0;
+  return { ...workflow, schema: 'netclaw.report.v1', trigger, run: id(n), at: '2027-01-02T02:00:00Z',
+    ...(trigger === 'scheduled' && { schedule: { id: id(900 + n), slot: '2027-01-02T01:59:00Z' } }),
+    engine: swamp ? 'swamp' : 'native', scenario: 'ops', status: 'HEALTHY', elapsed_ms: 125,
+    alerts: [], gaps: [], notes: ['<img src=x>'], advice: [], threshold: null,
+    steps: workflow.steps.map((s, i) => ({ ...s, state: 'succeeded', ms: 30, value: i ? null : { kind: 'status', booted: 6 } })),
+    providers: [{provider:'cml', tool:'status', calls:1, command:null, ms: 13}],
+    usage: measured ? { calls: 1, cached: 0, uncached: 1200, output: 50, reasoning: 30, total: 1250, turnMs: 500 }
+      : { ...Object.fromEntries(Object.keys(COUNTERS).map(k => [k, null])), turnMs: null },
+    chat: { model_reply_exact: measured ? false : null, ids_exact: null, values_exact: null, gateway_ms: null },
+    gait_commit: 'c'.repeat(39) + (n % 10), result_digest: (swamp ? 'f' : 'd').repeat(64),
+    swamp_run: swamp ? id(n + 500) : null };
+}
+
+function pair() {
+  const score = { pairs: 1, native: 0, swamp: 0, both: 0 };
+  const row = value => ({ mean:value, median:value, total:value });
+  const entry = value => ({ pairs: value == null ? 0 : 1, native:row(value), swamp:row(value), mean_delta:value == null ? null : 0 });
+  return { ...flow, schema: 'netclaw.comparison.v1', scenario: 'ops', pairs: 1, first: { native:1, swamp:0 },
+    status_matches:1, result_matches:0, different_results:[1],
+    metrics: { workflow_ms:entry(125), turn_ms:entry(500), gateway_ms:entry(null),
+      ...Object.fromEntries(Object.keys(COUNTERS).map(k => [k, entry(run(1).usage[k])])) },
+    chat_accuracy:Object.fromEntries(Object.keys(AUDIT).map(k => [k,k === 'model_reply_exact' ? score :
+      {pairs:0, native:null, swamp:null, both:null}])) };
+}
+const page = (runs, options = {}) => ({ ...flow, offset:0, hasMore:false, runs, comparisons:{}, ...options });
+const ok = data => ({ ok:true, json: async () => data });
+
+async function until(check) {
+  for (let i = 0; i < 300; i++) { if (check()) return; await wait(12); }
+  assert.fail('Timed out waiting for ' + check.toString());
+}
+
+async function app(t, handler, runtime = local) {
+  const calls = [], copied = [], errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', e => errors.push(e.cause?.stack || e.message));
+  vc.on('error', (...args) => errors.push(args.map(e => e?.stack || String(e)).join(' ')));
+  const { window } = new JSDOM('<div id="root"></div>', {
+    url:'http://localhost:3000', runScripts:'outside-only', pretendToBeVisual:true, virtualConsole:vc });
+  const doc = window.document;
+  window.NETCLAW_PREVIEW = false;
+  window.Headers = Headers;
+  window.AbortSignal = AbortSignal;
+  window.AbortController = AbortController;
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async text => copied.push(text) } });
+  window.fetch = async (url, options = {}) => {
+    if (url === '/api/runtime') return ok(runtime);
+    if (url.startsWith(root)) {
+      calls.push([url, options]);
+      return handler(url, options);
+    }
+    if (url === '/api/chat' || url.startsWith('/api/terminal/')) errors.push(url);
+    return ok(url === '/api/chat/models' ? { models:[] } : {});
+  };
+  t.after(() => { window.close(); assert.deepEqual(errors, []); });
+  window.eval(js);
+  const button = label => [...doc.querySelectorAll('button')].find(b => b.textContent.trim() === label);
+  const change = (selector, value) => {
+    const input = doc.querySelector(selector);
+    input.value = value;
+    input.dispatchEvent(new window.Event('change', { bubbles:true }));
+  };
+  await until(() => doc.querySelector('h1') || errors.length || doc.querySelector('#root > [role=alert]'));
+  assert.ok(doc.querySelector('h1'), 'Dashboard failed to start: ' +
+    JSON.stringify({ errors, body: doc.body.textContent.slice(0, 350) }));
+  return { doc, button, calls, copied, change, content: () => doc.querySelector('.workflow-studio')?.textContent || '' };
+}
+
+test('Studio requires the private capability and stays out of unsupported runtime profiles', async t => {
+  assert.ok(studioVisible(local));
+  for (const incompatible of [{kind:'hermes'}, {access:{mode:'open-lab'}}, {access:{mode:'named-local'}},
+    {capabilities:{}}, {capabilities:{studio:true,protectedProfile:true}}, {capabilities:{studio:true,unauthenticatedDeployment:true}}]) {
+    assert.equal(studioVisible({...local, ...incompatible}), false);
+  }
+  const {button, calls} = await app(t, () => ok(index), {...local,capabilities:{}});
+  button('Advanced').click();
+  await until(() => button('09Operations'));
+  button('09Operations').click();
+  await until(() => button('09Operations').getAttribute('aria-current') === 'page');
+  assert.equal(button('22Workflow Studio'), undefined);
+  assert.equal(button('Open Workflow Studio →'), undefined);
+  assert.equal(calls.length, 0);
+});
+
+test('Basic navigation opens a verified report, saved dependencies and private copy-only commands', async t => {
+  const data = page([run(2,'scheduled'),run(1,'direct')]);
+  const {doc, button, calls, copied, content} = await app(t, url => ok(url === root ? index : data));
+  assert.equal(calls.length, 0);
+  button('22Workflow Studio').click();
+  await until(() => doc.querySelector('.ws-report'));
+  await until(() => doc.querySelector('.heading-actions .badge')?.textContent === 'HUD chat unavailable');
+  assert.match(doc.querySelector('.page-heading').textContent, /private library. Live HUD chat status is separate/);
+  assert.deepEqual([...doc.querySelectorAll('.ws-report h3')].map(h => h.textContent),
+    ['Findings','Workflow steps','Measurements','Provider calls','Chat usage','Evidence']);
+  assert.match(content(), /After power/);
+  assert.match(content(), /OpenClaw ran a direct Studio command for this historical trigger/);
+  assert.match(content(), /No model turn/);
+  for (const marker of [id(2),id(502),id(902),'<img src=x>']) assert.ok(content().includes(marker));
+  assert.equal(doc.querySelector('.workflow-studio img'),null);
+  doc.querySelectorAll('.ws-history button')[1].click();
+  await until(() => doc.querySelector('.ws-evidence').textContent.includes(id(1)));
+  assert.doesNotMatch(content(), /historical trigger/);
+  button('Chat commands').click();
+  const command = '/studio run night-check v2 with swamp on ops';
+  const copy = () => doc.querySelector('[aria-label="Copy ' + command + '"]');
+  await until(copy);
+  assert.ok(content().includes('/studio-receipt night-check ' + id(1)));
+  assert.ok(content().includes('/studio-run night-check v2 native ops'));
+  copy().click();
+  await until(() => copied.length);
+  assert.deepEqual(copied,[command]);
+  assert.equal(calls.length, 2);
+  for (const [,opts] of calls) {
+    assert.equal(opts.method,'GET');
+    assert.equal(opts.cache,'no-store');
+    assert.equal(opts.credentials,'same-origin');
+    assert.equal(opts.headers['X-NetClaw-Installation'], local.installationId);
+  }
+});
+
+test('overflow cue describes a keyboard-accessible table only while its columns need scrolling', async t => {
+  const { doc, button } = await app(t, url => ok(url === root ? index : page([run(1)])));
+  let check;
+  doc.defaultView.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(element) { if (element.classList.contains('table-scroll')) check = this.callback; }
+    disconnect() {}
+  };
+  button('22Workflow Studio').click();
+  await until(() => check);
+  const box = doc.querySelector('.ws-report .table-scroll');
+  assert.equal(box.tabIndex, 0);
+  let width = 320;
+  Object.defineProperties(box, { scrollWidth: { value: 640 }, clientWidth: { get: () => width } });
+  check();
+  await until(() => box.hasAttribute('aria-describedby'));
+  assert.match(doc.getElementById(box.getAttribute('aria-describedby')).textContent, /Swipe or scroll horizontally/);
+  width = 720;
+  check();
+  await until(() => !box.hasAttribute('aria-describedby'));
+  assert.equal(doc.querySelector('.ws-scroll-hint'), null);
+});
+
+test('Operations entry and paired comparison retain mismatches, denominators and measured zeros', async t => {
+  const data = page([run(2),run(1)], { comparisons:{1:pair()} });
+  const {button, content, doc} = await app(t, url => ok(url === root ? index : data));
+  button('Advanced').click();
+  await until(() => button('09Operations'));
+  button('09Operations').click();
+  await until(() => button('Open Workflow Studio →'));
+  button('Open Workflow Studio →').click();
+  await until(() => doc.querySelector('.ws-report'));
+  button('Compare engines').click();
+  await until(() => content().includes('Different results in pairs 1'));
+  const rows = [...doc.querySelectorAll('.workflow-studio tbody tr')].map(tr => [...tr.cells].map(cell => cell.textContent));
+  assert.ok(rows.some(row => row.join('|') === 'Cached input|1 / 1|0|0|0'));
+  assert.ok(rows.some(row => row.join('|') === 'Gateway (ms)|0 / 1|—|—|—'));
+  assert.ok(rows.some(row => row.join('|') === 'Exact reply|1 / 1|0 / 1|0 / 1|0 / 1'));
+  button('Token usage').click();
+  await until(() => content().includes('1,250 tokens'));
+  assert.match(content(), /Model calls/);
+  assert.match(content(), /Uncached input/);
+});
+
+test('historical windows, version and limit changes never carry over a stale run', async t => {
+  let resolveLate;
+  const {button, change, doc, content, calls} = await app(t, url => {
+    if (url === root) return ok(index);
+    if (url.includes('offset=10')) return new Promise(resolve => { resolveLate = resolve; });
+    if (url.includes('version=1')) return ok(page([run(4,'direct',other)],other));
+    return ok(page([run(2,'scheduled')],{hasMore:true}));
+  });
+  button('22Workflow Studio').click();
+  await until(() => button('Older →'));
+  button('Older →').click();
+  await until(() => resolveLate);
+  assert.equal(doc.querySelector('.ws-report'), null);
+  change('.ws-controls select','night-check v1');
+  await until(() => content().includes(id(4)));
+  assert.match(calls.at(-1)[0], /version=1&limit=10&offset=0/);
+  resolveLate(ok(page([run(3)], {offset:10})));
+  await wait(25);
+  assert.equal(content().includes(id(3)), false);
+  assert.equal(button('Older →').disabled,true);
+  change('.ws-controls label:nth-child(2) select','40');
+  await until(() => calls.at(-1)[0].includes('limit=40&offset=0'));
+  await until(() => button('Compare engines') && button('Older →'));
+  button('Compare engines').click();
+  await until(() => content().includes('No matched pairs'));
+});
+
+test('empty results, changed evidence and unavailable data stay distinct without automatic retry', async t => {
+  let state = 'empty';
+  const {doc, button, calls, content} = await app(t, url => {
+    if (state === 'unavailable') return {ok:false,json:async()=>({message:'private detail'})};
+    if (url === root) return ok(index);
+    return ok(state === 'empty' ? page([]) : page([run(1)], {definition:'d'.repeat(64)}));
+  });
+  button('22Workflow Studio').click();
+  await until(() => content().includes('No completed runs'));
+  assert.equal(doc.querySelector('.ws-command'),null);
+  const refresh = () => doc.querySelector('[aria-label="Refresh Workflow Studio"]').click();
+  state = 'changed';
+  refresh();
+  await until(() => content().includes('could not be verified'));
+  state = 'unavailable';
+  refresh();
+  await until(() => doc.body.textContent.includes('library unavailable'));
+  assert.doesNotMatch(doc.body.textContent,/private detail/);
+  await wait(40);
+  assert.equal(calls.length,5);
+});
+
+test('usage separates no-turn and unknown, and the overview refuses mixed-trigger pairs', () => {
+  const mixed = [run(2,'direct'),run(1)];
+  assert.equal(validSnapshot(page(mixed,{comparisons:{1:pair()}}),flow,10),false);
+  assert.equal(validLibrary({workflows:[{...flow,name:'bad\ncommand'}]}),false);
+  assert.equal(validLibrary({workflows:[]}),true);
+  const r = run(3,'scheduled');
+  r.usage = run(3).usage;
+  assert.equal(validSnapshot(page([r]),flow,10),false);
+  const summary = summarize([run(1,'unknown'),run(3,'scheduled'),run(5,'direct')], 'native');
+  assert.equal(summary.measured,0);
+  assert.equal(summary.direct,1);
+  assert.equal(summary.scheduled,1);
+  assert.equal(summary.unknown,1);
+  assert.equal(summary.totals.total,null);
+});
+
+test('refresh pins even the initial version, then hides commands if its digest changes', async t => {
+  let catalog = index;
+  const {doc, button, calls, content} = await app(t, url =>
+    ok(url === root ? catalog : page([run(1,'direct')])));
+  button('22Workflow Studio').click();
+  await until(() => doc.querySelector('.ws-report'));
+  button('Chat commands').click();
+  await until(() => doc.querySelector('.ws-command'));
+  const refresh = () => doc.querySelector('[aria-label="Refresh Workflow Studio"]').click();
+  catalog = {workflows:[{...other, name:'another-flow'}, flow]};
+  refresh();
+  await until(() => calls.length === 4 && doc.querySelector('.ws-command'));
+  assert.match(calls.at(-1)[0], /name=night-check&version=2/);
+  assert.match(content(), /studio run night-check v2/);
+  catalog = {workflows:[{...flow, definition:'e'.repeat(64)}]};
+  refresh();
+  await until(() => content().includes('selected version changed'));
+  assert.equal(doc.querySelector('.ws-command'), null);
+  assert.equal(calls.length, 5);
+});
+
+test('refuse missing comparison values, invalid denominators and contradictory no-model evidence', () => {
+  const data = () => page([run(2),run(1)], {comparisons:{1:pair()}});
+  assert.ok(validSnapshot(data(),flow,10));
+  for (const change of [
+    c => delete c.metrics.cached,
+    c => delete c.metrics.cached.native.mean,
+    c => { c.metrics.calls.pairs = 2; },
+    c => { c.chat_accuracy.ids_exact.pairs = 2; },
+    c => { c.chat_accuracy.model_reply_exact.native = 2; },
+    c => { c.different_results = [3]; },
+  ]) {
+    const invalid = data();
+    change(invalid.comparisons[1]);
+    assert.equal(validSnapshot(invalid,flow,10),false);
+  }
+  for (const trigger of ['direct','scheduled']) {
+    const r = run(1,trigger);
+    r.chat.gateway_ms = 20;
+    assert.equal(validSnapshot(page([r]),flow,10),false);
+    r.chat.gateway_ms = null;
+    r.chat.model_reply_exact = false;
+    assert.equal(validSnapshot(page([r]),flow,10),false);
+  }
+});

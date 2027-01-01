@@ -28,7 +28,8 @@ import sqlite3
 import stat
 import subprocess
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 TRAIL_FILE = 'federation-events.jsonl'
@@ -44,6 +45,7 @@ ROTATE_AGE_MS = 86_400_000
 ROTATE_BYTES = 8 * 1024 * 1024
 ROTATE_EVENTS = 50_000
 MAX_LINE = 1024 * 1024
+_READ_ONLY_INDEX = ContextVar('gait_read_only_index', default=False)
 
 
 def now_ms():
@@ -85,13 +87,30 @@ def _write_atomic(path, data, mode=0o600):
 
 
 @contextmanager
+def read_only_index():
+    """Keep nested receipt verification from creating or repairing the GAIT index."""
+    token = _READ_ONLY_INDEX.set(True)
+    try:
+        yield
+    finally:
+        _READ_ONLY_INDEX.reset(token)
+
+
+@contextmanager
 def index(gait_dir):
     path = Path(gait_dir) / INDEX
-    if not path.exists():
+    readonly = _READ_ONLY_INDEX.get()
+    if not readonly and not path.exists():
         os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
     info = os.lstat(path)
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError('unsafe GAIT index')
+    if readonly:
+        if path.resolve(strict=True) != path:
+            raise ValueError('unsafe GAIT index')
+        with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=10)) as db:
+            yield db
+        return
     db = sqlite3.connect(str(path), isolation_level=None, timeout=10)
     try:
         db.executescript('''

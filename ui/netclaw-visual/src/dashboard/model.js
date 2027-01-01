@@ -9,6 +9,7 @@ export const VIEWS = [
   ['settings', 'Settings', '11'], ['rag', 'RAG', '12'], ['configuration', 'Configuration', '13'], ['tokenomics', 'Tokenomics', '14'], ['documentation', 'Documentation', '15'], ['logs', 'Logs', '16'], ['security', 'Security', '17'], ['pal', 'Avatar', '18'], ['convergence', 'Convergence', '19'],
   ['catclaws', 'Federated Claws', '21'],
   ['approved', 'Approved operations', '20'],
+  ['studio', 'Workflow Studio', '22'],
 ];
 export const GUIDES = {
   knowledge: [

@@ -2,6 +2,21 @@
 
 Use a private administrator webchat to run a saved [Composer workflow](../../../docs/WORKFLOW-COMPOSER.md) now with `/studio-run` or [schedule it](#schedule-a-saved-workflow) with `/studio-schedule`. Both features are off by default. The five report commands read retained results without contacting devices. Chat history contains the replies.
 
+## Run a saved version in one phrase
+
+Open [Workflow Studio in the NetClaw HUD](../../../docs/WORKFLOW-HUD.md) to check the version, last result and source. The browser only reads saved evidence. Use **Chat commands** to copy a request to a private OpenClaw administrator webchat with the main agent.
+
+First check history. If you want a fresh run, send the second line separately.
+
+```text
+/studio show history for maple-review v1
+/studio run maple-review v1 with native on ops
+```
+
+Use `swamp` in place of `native` to run the whole approved workflow on the optional engine. Both `run` and `rerun` start new work. There is no need to send the equivalent `/studio-run` as well. Run requests require `enableRun`. Leaving it off still permits history.
+
+The installed plugin recognizes these exact phrases. Include the slash, a version such as `v1`, and single spaces. The leading verb is case-insensitive. A missing engine, a guess like “latest”, or extra instructions produce a usage hint without execution. The plugin does not intercept ordinary conversation. Confirm that `/studio` is registered on your gateway before using it. An agent handling a normal message may use tokens.
+
 ## Try one workflow
 
 Start or resume the normal GAIT session in the active workspace. Use the [Workflow Studio skill](../../../workspace/skills/workflow-studio/SKILL.md) to draft, review and save a workflow first. The examples assume a saved, repeatable `maple-review v1` with reviewed operations. Replace its name, version and source with your own. These commands use versioned compositions. The standalone Daily BGP recipe has a separate runner.
@@ -85,6 +100,8 @@ Use a separate version for paired benchmarks. Scheduled runs can change which ev
 
 | Command | What to expect |
 |---|---|
+| `/studio show history for NAME vN` | Up to ten verified runs of that version. |
+| `/studio run NAME vN with native\|swamp on SOURCE` | The same opt-in execution, checks and report as `/studio-run`. |
 | `/studio-run NAME vN native\|swamp SOURCE` | One execution of an approved version. Specify every argument, including an exact version such as `v1`. |
 | `/studio-schedule help` | See how to create, list, inspect and remove daily or one-time schedules. |
 | `/studio-history NAME [vN] [LIMIT]` | Verified runs, newest first, with UTC time, source, status and workflow duration. |
