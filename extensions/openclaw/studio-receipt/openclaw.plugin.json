@@ -1,0 +1,19 @@
+{
+  "id": "netclaw-studio-receipt",
+  "name": "NetClaw Workflow Studio",
+  "description": "Review verified reports, receipts, history, usage and comparisons. Optionally run or schedule saved workflows in private administrator webchat.",
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["checkout", "workspace"],
+    "properties": {
+      "checkout": { "type": "string", "pattern": "^/[^\\u0000]+$" },
+      "workspace": { "type": "string", "pattern": "^/[^\\u0000]+$" },
+      "enableRun": { "type": "boolean", "default": false },
+      "enableSchedule": { "type": "boolean", "default": false },
+      "openclawBinDir": { "type": "string", "pattern": "^/[^:\\u0000-\\u001f\\u007f]+$" },
+      "swampBinDir": { "type": "string", "pattern": "^/[^:\\u0000-\\u001f\\u007f]+$" }
+    }
+  }
+}

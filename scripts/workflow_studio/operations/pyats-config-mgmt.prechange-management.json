@@ -1,0 +1,6 @@
+{
+  "operation": "pyats-config-mgmt.prechange-management",
+  "family": "pyats-show-v1",
+  "handler": "pyats-network.management",
+  "version": 1
+}

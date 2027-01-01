@@ -33753,9 +33753,9 @@
     {
       "id": "workflow-studio",
       "title": "workflow-studio",
-      "description": "Create, preview, save, list and rerun Daily BGP Health workflows in chat. Compare IPv4 BGP neighbors against the previous complete report using synthetic data or explicitly approved IOS XE lab routers. Optional Swamp policy checks.",
+      "description": "Compose and run private subnet, CML, pyATS BGP and export analysis workflows in chat using native or Swamp. Check skill coverage, review drafts and retrieve receipts. Includes synthetic workflows and Daily BGP Health.",
       "path": "workspace/skills/workflow-studio/SKILL.md",
-      "sha256": "01466facdd7c778ac7f72158b794f291982da0489621f91d52227572cb66757d",
+      "sha256": "624f81c9a1d91fcab172710ff8ab9a871d0eb5960f3df9b1779f4efb98b08fc7",
       "components": [],
       "servers": [],
       "availability": "supported",

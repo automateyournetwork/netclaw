@@ -854,6 +854,8 @@ there and run the console coverage gate for every device the change touches.
 
 Use `workflow-studio` for single-operator Daily BGP Health drafts, saves and repeat runs. Keep synthetic reports labeled, require explicit lab scope and preserve the normal session audit. Saving a report never creates a schedule.
 
+For multi-skill drafts use the Studio composer. Default to synthetic operations. Require explicit pinned scope for read-only CML. A catalog listing confers no device permissions. Preserve the requested engine and report any blocked step.
+
 ### GAIT: Always-On Audit Trail
 
 Every session starts with a GAIT branch and ends with a GAIT log. This is not optional.

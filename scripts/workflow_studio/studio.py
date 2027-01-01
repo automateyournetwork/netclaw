@@ -16,6 +16,7 @@ HELP = ("create NAME demo [using native|swamp] · create NAME [cml] on R1,R2 [us
         "receipt NAME [RUN_UUID] · usage NAME")
 NAME = r"[a-z][a-z0-9-]{0,47}"
 ROUTER = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}"
+COMMAND_ORIGIN = "studio-command-v1"
 
 
 def digest(value):
@@ -38,6 +39,8 @@ def parse(text):
     match = re.fullmatch(rf"(save|show|run|rerun|history|report|usage) ({NAME})", text)
     if match:
         return match[1], match[2], None
+    if re.match(rf"(?:run|rerun) {NAME} (?:v[0-9]+|latest)\b", text):
+        raise bgp.Refused("Versioned workflows require compose run NAME VERSION ENGINE FIXTURE.")
     match = re.fullmatch(rf"create ({NAME}) (demo|(?:cml )?on ({ROUTER}(?:, ?{ROUTER}){{0,15}}))"
                          r"(?: using (native|swamp))?", text)
     if not match:
@@ -50,13 +53,17 @@ def parse(text):
     return "create", match[1], spec
 
 
-def open_store(home):
+def require_local(home):
     if (os.environ.get("NETCLAW_PROTECTED_ROLE_CONTRACT") or os.environ.get("N2N_PROTECTED_OPERATIONS") == "1"
             or os.environ.get("NETCLAW_R17_NAMED_EXECUTION") == "1"
             or any((home / "netclaw-federation" / marker).exists() for marker in
                    ("protected-profile.json", "protected-owner.sqlite", "ha-required.json"))
             or (home / "n2n/keys/protected/enrollment.json").exists()):
         raise bgp.Refused("Workflow Studio is limited to a single local operator.")
+
+
+def open_store(home):
+    require_local(home)
     directory = home / "workflow-studio"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = directory / "library.sqlite"
@@ -98,6 +105,9 @@ def run(spec, directory, db, operation):
 
 
 def render(report):
+    if report.get("schema") in ("composition-v2", "composition-v3"):
+        from .composer import render as render_composition
+        return render_composition(report)
     counts = report["counts"]
     established = sum(r["state"] == "Established" for r in report["rows"])
     lines = [f'**{report["status"]}** · {report["at"]} · run {report["run"]}',
@@ -143,6 +153,14 @@ def verified_run(db, directory, name, rid=None):
     return report, commit
 
 
+def tool_render(report):
+    """Reconstruct exactly the text emitted to this turn, including older formats."""
+    if report.get("chat_format") == "compact-v1" and report.get("schema") == "composition-v3":
+        from . import composer
+        return composer.render(report, compact=True)
+    return render(report)
+
+
 def receipt_line(commit, operation):
     return f"GAIT commit {commit} · operation {operation}"
 
@@ -153,6 +171,13 @@ def perform(db, directory, operation, verb, name, draft, audit):
         return "\n".join(f'{key} · {"saved" if saved else "draft"} · {s["source"]} · {s["engine"]}'
                          for key, saved, raw in entries for s in [json.loads(raw)]) or "No workflows yet.", None
     current = db.execute("SELECT spec,sha,saved FROM workflows WHERE name=?", (name,)).fetchone()
+    if not current and verb != "create" and db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='compositions'").fetchone():
+        version = db.execute("SELECT MIN(version) FROM compositions WHERE name=?", ("@" + name,)).fetchone()[0]
+        if version is not None:
+            hint = (f"compose show {name} draft, then compose save {name} REVIEW after approval"
+                    if version == 0 else f"compose show {name}")
+            raise bgp.Refused(f"This is a versioned composition. Use {hint}.")
     if verb == "create":
         if current:
             raise bgp.Refused("Name already taken. Use show or choose another name.")
@@ -219,7 +244,7 @@ def perform(db, directory, operation, verb, name, draft, audit):
     return header + "\n" + render(report), report
 
 
-def execute(home, text, *, chat=False):
+def execute(home, text, *, chat=False, chat_request=None, command_binding=None, command_schedule=None):
     directory, db = open_store(home)
     operation = str(uuid.uuid4())
     trail = Path(os.environ.get("N2N_GAIT_DIR", home / "n2n/gait")).expanduser()
@@ -239,16 +264,55 @@ def execute(home, text, *, chat=False):
         # Serialize per installation, including baseline selection and external reads.
         db.execute("BEGIN IMMEDIATE")
         try:
-            verb, name, draft = parse(text)
+            composing = text.split()[:1] == ["compose"]
+            if composing:
+                from . import composer
+                verb, name, draft = composer.parse(text)
+                explicit_ops = verb == "draft-ops" or (verb in ("run", "rerun") and draft[2:] == ["ops"])
+                audit["schema"] = "composition-v3" if explicit_ops else "composition-v2"
+            else:
+                verb, name, draft = parse(text)
             audit.update(action=verb, workflow=digest(name) if name else None)
-            if verb in ("run", "rerun"):
+            if command_binding is not None:
+                # Bind the exact saved version under the same write transaction as dispatch.
+                # The direct command cannot create a draft or represent a model-mediated turn.
+                from . import delivery
+                if (not chat or chat_request is not None or not composing or verb != "run"
+                        or not isinstance(command_binding, tuple) or len(command_binding) != 2
+                        or not re.fullmatch(delivery.ID, command_binding[1])
+                        or len(draft) != 3 or not re.fullmatch(r"v[1-9][0-9]{0,7}", draft[0])
+                        or delivery._definition(db, name[1:], int(draft[0][1:])) != command_binding[0]):
+                    raise bgp.Refused("Direct command requires the selected saved definition.")
+                audit.update(origin=COMMAND_ORIGIN, definition=command_binding[0])
+            if command_schedule is not None:
+                from . import schedule_run
+                if (command_binding is None or not isinstance(command_schedule, dict)
+                        or set(command_schedule) != {"id", "slot"}):
+                    raise bgp.Refused("Schedule metadata requires a direct command.")
+                audit["schedule"] = schedule_run.marker(command_schedule["id"], command_schedule["slot"])
+            if not composing and verb in ("run", "rerun"):
                 current = db.execute("SELECT sha FROM workflows WHERE name=?", (name,)).fetchone()
                 audit.update(definition=current[0] if current else None)
             record("requested")
             if chat:
                 from . import session
                 branch = session.preflight()
-            result, report = perform(db, directory, operation, verb, name, draft, audit)
+            if composing:
+                result, report = composer.perform(db, directory, operation, verb, name, draft, audit, record)
+                if chat and report:
+                    if command_binding is not None:
+                        report["origin"] = COMMAND_ORIGIN
+                        report["command_request"] = digest(command_binding[1])
+                        if command_schedule is not None:
+                            report["schedule"] = audit["schedule"]
+                    if chat_request is not None:
+                        report["chat_request"] = digest(chat_request)
+                    if report.get("schema") == "composition-v3":
+                        report["chat_format"] = "compact-v1"
+                        result = tool_render(report)
+                    audit.update(report=digest(report))
+            else:
+                result, report = perform(db, directory, operation, verb, name, draft, audit)
         except Exception as exc:
             db.rollback()
             receipt = record("refused" if isinstance(exc, bgp.Refused) else "failed")

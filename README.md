@@ -2293,6 +2293,42 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ## Workflow Studio pilot
 
+[Check saved approvals and generate standard reports](docs/WORKFLOW-REPORTS.md).
+Add reviewed read operations independently. Retrieve one verified report or a batch
+in saved step order. Compare paired native and Swamp runs, including cached
+and uncached input, time and measured chat accuracy.
+
+[Run parallel pyATS checks through chat](docs/WORKFLOW-PYATS-FLEET.md).
+Use the same saved version on native NetClaw and optional Swamp to check
+IPv4 BGP, image inventory or CPU and memory across approved IOS XE routers.
+See the [six-router comparison](specs/322-workflow-pyats/verification.md).
+
+[Check skill coverage and get exact chat receipts](docs/WORKFLOW-ONBOARDING.md).
+Use the same reviewed operations with native NetClaw or optional Swamp.
+Count rows and columns in an approved private CSV and include result service
+defaults. See the [Phase 2D.3 tests and limits](specs/321-workflow-onboarding/verification.md).
+
+[Build a private workflow from five additional skills](docs/WORKFLOW-OPERATIONS.md).
+Calculate an IPv4 or IPv6 subnet without a router, check CML capacity, lab status
+and link counts, or compare live BGP state with a private pyATS snapshot.
+Run the same saved version through native NetClaw or Swamp.
+See the [Phase 2D validation record](specs/320-workflow-operations/verification.md).
+
+**New on this branch** · [Compose a multi-skill workflow in chat](docs/WORKFLOW-COMPOSER.md).
+Explore the catalog, review a version and run the whole graph using native NetClaw
+or the local `@calcuttin/netclaw` Swamp extension. Start with synthetic evidence or
+explicitly select approved read-only CML node and BGP checks.
+
+For [direct SSH with CML MCP and pyATS MCP](docs/WORKFLOW-MCP.md), select
+the MCP source explicitly. Add management status, CPU, memory, IOS release
+diversity or CDP counts to the readiness and BGP checks. The optional Swamp
+package includes [skill discovery and planning](extensions/swamp/netclaw/CATALOG.md),
+step execution and [paired token and runtime comparisons](extensions/swamp/netclaw/EVIDENCE.md).
+See the [six-router lab results](specs/319-workflow-mcp/verification.md) for
+measured coverage, retries and limits.
+
+### Daily BGP Health
+
 Save a Daily BGP Health report in chat and reuse it across sessions. This pilot supports one local operator and one IPv4 BGP recipe. Start with the demo in a private NetClaw conversation with the `workflow-studio` skill and GAIT session tracking enabled. Send one message at a time.
 
 ```text

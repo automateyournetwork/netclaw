@@ -1,0 +1,37 @@
+{
+  "native": {
+    "cached": 90531,
+    "calls": 3,
+    "output": 622,
+    "total": 92175,
+    "uncached": 1022,
+    "workflowMs": 5362.13
+  },
+  "nativeFirst": 1,
+  "pairCount": 1,
+  "pairs": [
+    [
+      1,
+      2
+    ]
+  ],
+  "scenario": "ops",
+  "swamp": {
+    "cached": 90527,
+    "calls": 3,
+    "output": 664,
+    "total": 92250,
+    "uncached": 1059,
+    "workflowMs": 8620.592
+  },
+  "swampFirst": 0,
+  "swampMinusNative": {
+    "cached": -4,
+    "calls": 0,
+    "output": 42,
+    "total": 75,
+    "uncached": 37,
+    "workflowMs": 3258.462
+  },
+  "version": 1
+}

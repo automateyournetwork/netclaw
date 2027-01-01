@@ -21,9 +21,9 @@ def private_file(path, limit=16384):
     return path.read_text()
 
 
-def scope(directory, routers):
+def scope(directory, routers, *, mcp=False):
     try:
-        cfg = json.loads(private_file(directory / "cml-devices.json"))
+        cfg = json.loads(private_file(directory / ("mcp-devices.json" if mcp else "cml-devices.json")))
         host = str(ipaddress.IPv4Address(cfg["host"]))
         fingerprint = cfg["certificate_sha256"]
         if not re.fullmatch("[a-f0-9]{64}", fingerprint):
@@ -78,8 +78,8 @@ def request(binding, route, token=None, login=None, summary=False):
         con.close()
 
 
-def collect(spec, directory):
-    binding = scope(directory, spec["routers"])
+def preflight(spec, directory):
+    binding = scope(directory, spec["routers"], mcp=True) if spec.get("mcp") else scope(directory, spec["routers"])
     if binding != spec.get("binding"):
         raise bgp.Refused("CML scope changed. Review a new workflow.")
     try:
@@ -96,6 +96,27 @@ def collect(spec, directory):
             paths[name] = path
     except ERRORS:
         raise bgp.Refused("CML preflight failed. Check session, lab and booted IOL XE aliases.") from None
+    return binding, token, paths
+
+
+def capacity(spec, directory):
+    """Conservative single-compute gate for the small composer lab."""
+    binding, token, paths = preflight(spec, directory)
+    try:
+        health = request(binding, "system_health", token)
+        computes = request(binding, "system_stats", token)["computes"]
+        if len(computes) == 1 and health["valid"] is True and health["status"] == "ok":
+            stats = next(iter(computes.values()))["stats"]
+            if (stats["memory"]["free"] > 6144 * 1048576 and stats["cpu"]["percent"] < 60
+                    and stats["cpu"]["load"][0] < 3.5):
+                return len(paths)
+    except ERRORS:
+        pass
+    raise bgp.Refused("CML capacity or health gate failed. No router command sent.")
+
+
+def collect(spec, directory):
+    binding, token, paths = preflight(spec, directory)
     observed, unknown = {}, {}
     for name, path in paths.items():
         try:

@@ -1,0 +1,6 @@
+{
+  "operation": "pyats-config-mgmt.prechange-bgp",
+  "family": "pyats-show-v1",
+  "handler": "pyats-routing.bgp",
+  "version": 1
+}

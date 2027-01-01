@@ -1,0 +1,12 @@
+manifestVersion: 1
+name: "@calcuttin/netclaw"
+version: "2026.12.31.6"
+description: "Discover skills, dispatch approved NetClaw steps and review private evidence locally."
+behaviors:
+  - netclaw.ts
+  - catalog.ts
+  - evidence.ts
+labels:
+  - netclaw
+  - workflow-studio
+  - networking

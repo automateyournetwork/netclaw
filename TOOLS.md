@@ -11,6 +11,9 @@ managed pyATS inventory and IPv4 BGP reads, private per-installation state,
 GAIT references and optional Swamp assertions. The native demo needs Python
 and Git. No timer, device authorization or external service is enabled by default.
 
+The [composer](docs/WORKFLOW-COMPOSER.md) supports versioned synthetic and read-only CML graphs.
+The optional local `@calcuttin/netclaw` extension dispatches individual approved steps.
+
 ## Protected Foundry pilot
 
 The [operator guide](docs/FOUNDRY-QUALIFICATION.md) covers reproducible Linux amd64 inputs, temporary credential mounts, verified TLS and per-user grants. A protected IOS XE binding needs an independently trusted host key and the exact CLI hostname. Keep a failed step with an unknown outcome in the audit record.

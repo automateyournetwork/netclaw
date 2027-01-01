@@ -1,0 +1,5 @@
+# Integration decisions
+
+Use the reviewed [CML node tool](https://github.com/xorrkaz/cml-mcp/blob/ffc70aa9e3ddc348ba31a379a3ecb20fa6868d6d/src/cml_mcp/tools/nodes.py) and [pyATS tools](https://github.com/automateyournetwork/pyATS_MCP/blob/35c2fbbe58835133cc71aa203d1ffc25b71e544e/pyats_mcp_server.py). The former uses a request client, the latter loads a private static testbed. Their MCP SDK versions differ. Host only the approved upstream callables on short-lived stdio servers. No persistent MCP network listeners. Use direct SSH with a pinned host key per DHCP lease. Keep one CLI command in flight and never retry an uncertain attempt.
+
+The existing lab uses all four provisioned spine ports. Cisco documents [node interface constraints](https://developer.cisco.com/docs/modeling-labs/node-interfaces/) and [external connectors](https://developer.cisco.com/docs/modeling-labs/external-connectors/). The operator selected an independent management VRF on each copied router connected to a common switch and System Bridge. Verify strict host-key checking and DHCP assignment on each deployment.
