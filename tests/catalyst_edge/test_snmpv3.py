@@ -120,6 +120,28 @@ def test_replay_and_stale_and_boots_regression(rx):
     assert r.stats["stale"] == 2
 
 
+def test_default_engine_clock_uses_elapsed_time_across_wall_corrections(tmp_path, monkeypatch):
+    # Advancing UTC on a virtual switch must not age out the sender's engine.
+    from types import SimpleNamespace
+
+    wall, elapsed = Clock(), Clock()
+    monkeypatch.setattr(snmpv3, "time", SimpleNamespace(time=wall, monotonic=elapsed))
+    receiver = V3Receiver(load_users(write_users(tmp_path)), OURS)
+    source = ("192.0.2.5", 162)
+    assert receiver.handle(build(SENDER, etime=1000), source)[0]
+    wall.t += 188
+    elapsed.t += 2
+    assert receiver.engine_time() == 2
+    trap = build(SENDER, etime=1002, msg_id=78)
+    assert receiver.handle(trap, source)[0]
+    wall.t -= 3600
+    assert receiver.handle(trap, source) == (None, None)
+    assert receiver.stats["replayed"] == 1
+    elapsed.t += snmpv3.WINDOW_S + 1
+    assert receiver.handle(build(SENDER, etime=1002, msg_id=79), source) == (None, None)
+    assert receiver.stats["stale"] == 1
+
+
 def test_engine_id_pin(tmp_path):
     r = V3Receiver(load_users(write_users(tmp_path, engine_id=SENDER.hex())), OURS, clock=Clock())
     assert r.handle(build(SENDER), ("1.1.1.1", 1))[0]

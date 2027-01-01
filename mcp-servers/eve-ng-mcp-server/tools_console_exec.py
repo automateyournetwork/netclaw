@@ -19,7 +19,7 @@ from eve_console import (
 EVE_CONSOLE_HOST = os.getenv("EVE_CONSOLE_HOST", "127.0.0.1")
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": True})
 @with_gait_logging("eve_discover_node")
 def eve_discover_node(lab_path: str, node: str) -> str:
     """
@@ -50,7 +50,7 @@ def eve_discover_node(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_exec_ios")
 def eve_exec_ios(
     lab_path: str,
@@ -101,7 +101,7 @@ def eve_exec_ios(
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_exec_junos")
 def eve_exec_junos(
     lab_path: str,
@@ -138,7 +138,7 @@ def eve_exec_junos(
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_exec_vpcs")
 def eve_exec_vpcs(
     lab_path: str,
@@ -180,7 +180,7 @@ def eve_exec_vpcs(
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_exec_eos")
 def eve_exec_eos(
     lab_path: str,
@@ -230,7 +230,7 @@ def eve_exec_eos(
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_exec_nxos")
 def eve_exec_nxos(
     lab_path: str,

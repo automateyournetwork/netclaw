@@ -39,9 +39,9 @@ import sys
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS = os.path.join(REPO_ROOT, "scripts")
 DEV = os.path.join(SCRIPTS, "dev")
-# Surface checks that install or runtime code also calls stay in scripts/; the rest are
-# repository checks in scripts/dev/.
-TOP_LEVEL = {"verify-catalog-coverage.py", "verify-inventory-counts.py", "check-dependency-pins.py"}
+# verify-catalog-coverage.py stays in scripts/ because install-mcp-config.py and the
+# VS Code extension load it; the other surface checks are in scripts/dev/.
+TOP_LEVEL = {"verify-catalog-coverage.py"}
 
 # surface name -> (script filename, human summary noun)
 SURFACES = {

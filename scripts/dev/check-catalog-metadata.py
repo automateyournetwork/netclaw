@@ -71,7 +71,7 @@ def check(catalog, root=ROOT):
             elif not (root / target.split('#')[0]).exists():
                 errors.append(entry['id'] + ':missing_local_link')
     # External integrations use explicit dispositions; no fuzzy keyword fallback.
-    module = ast.parse((root / 'scripts/verify-inventory-counts.py').read_text())
+    module = ast.parse((root / 'scripts/dev/verify-inventory-counts.py').read_text())
     expected = next(ast.literal_eval(n.value) for n in module.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'EXTERNAL_INTEGRATIONS' for t in n.targets))
     if set(expected) != {e['name'] for e in catalog.get('externalIntegrations', [])}:
         errors.append('external_inventory_mismatch')

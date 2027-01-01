@@ -160,6 +160,11 @@ class FederationService:
         self.transport_observations = {}  # registry ID -> bounded local observation
         self._supervisor_task = None
         self._member_reconcile_task = None
+        self._readvertise_task = None
+        try:   # how often the inventory (health card, posture) is re-pushed to each federated peer; 0 turns it off
+            self._readvertise_s = max(0, int(os.environ.get('NETCLAW_ADVERTISE_REFRESH_S', '90')))
+        except ValueError:
+            self._readvertise_s = 90
         self._reconcile_once = set()
         self._member_reconcile_s = _env_int("N2N_MEMBER_TASK_RECONCILE_S", 60)
         self._backoff_min = _env_int("N2N_RECONNECT_BACKOFF_MIN_S", 5)
@@ -551,11 +556,21 @@ class FederationService:
 
     async def _on_inventory(self, channel, params):
         self.inventory.cache_remote(channel.peer_identity, params)
+        if (watch := getattr(self, "_nexus_watch", None)) is not None:
+            try:
+                watch.receive(channel, params)
+            except Exception:
+                logger.warning("Nexus peer summary unavailable")
         logger.info("Cached inventory v%s from %s", params.get("version"), channel.peer_identity)
         return {"accepted": True, "version": params.get("version")}
 
+    def _inventory_for(self, channel):
+        inv = self.inventory.build(channel.peer_identity, posture=getattr(self, 'posture_cache', None))
+        watch = getattr(self, "_nexus_watch", None)
+        return watch.extend(channel, inv) if watch is not None else inv
+
     async def _on_inventory_get(self, channel, params):
-        return self.inventory.build(channel.peer_identity, posture=getattr(self, 'posture_cache', None))
+        return self._inventory_for(channel)
 
     async def refresh_from(self, ident: str) -> dict:
         """Actively PULL a federated peer's inventory over the open channel
@@ -585,16 +600,30 @@ class FederationService:
         """Push our inventory to the peer. Retries briefly because the peer may
         finish its own consent→federated transition a beat after we do (both
         sides advertise on federate, which can race)."""
-        inv = self.inventory.build(channel.peer_identity, posture=getattr(self, 'posture_cache', None))
+        watch = getattr(self, "_nexus_watch", None)
+        if watch is None:
+            inv = self._inventory_for(channel)
         for attempt in range(4):
+            if watch is not None:
+                if (self.channels.get(channel.peer_identity) is not channel or
+                        not self.manager.is_federated(channel.peer_identity)):
+                    return
+                # Recheck scope and channel before every attempt, including retries.
+                inv = self._inventory_for(channel)
+                watch.before(channel, inv)
             try:
-                await channel.call("n2n/inventory", inv, timeout=30.0)
-                return
+                ack = await channel.call("n2n/inventory", inv, timeout=10.0 if watch is not None else 30.0)
             except Exception as e:
-                if attempt == 3:
+                if attempt == 3 or (watch is not None and "nexusclaw" in inv):
+                    if watch is not None:
+                        watch.after(channel, inv, None)
                     logger.warning("Advertise to %s failed: %s", channel.peer_identity, e)
                     return
                 await asyncio.sleep(0.2)
+            else:
+                if watch is not None:
+                    watch.after(channel, inv, ack)
+                return
 
     # ---- feature 060: secured-channel credential + upgrade ------------
 
@@ -1187,9 +1216,38 @@ class FederationService:
         loop — e.g. the daemon main after the speaker starts)."""
         if self._supervisor_task is None:
             self._supervisor_task = asyncio.create_task(self._reconnect_supervisor())
+            if os.environ.get("NETCLAW_NXOS_INCIDENTS") == "1" and os.environ.get("NETCLAW_NXOS_DEVICE"):
+                from nxos.advertise import Publisher
+                self._nexus_watch = Publisher(self, os.environ)
+                self._nexus_task = asyncio.create_task(self._nexus_watch.run())
+                self._supervisor_task.add_done_callback(lambda _: self._nexus_task.cancel())
             logger.info("N2N reconnect supervisor started")
         if self._member_reconcile_task is None and self._member_reconcile_s > 0:
             self._member_reconcile_task = asyncio.create_task(self._member_reconcile_loop())
+        if self._readvertise_task is None and self._readvertise_s > 0:
+            self._readvertise_task = asyncio.create_task(self._readvertise_loop())
+
+    async def _readvertise_loop(self):
+        """Re-push our inventory to every federated peer with a live channel. Before this, the inventory (and the CatClaw health
+        card inside it) was pushed only at connect, so a peer's copy kept its first timestamp and went stale while the Border was fine."""
+        while True:
+            await asyncio.sleep(self._readvertise_s)
+            try:
+                # A Nexus parent publisher (nxos.advertise.Publisher) already refreshes its own targets on its
+                # own timer; skip them here so they are not sent duplicate inventory.
+                covered = set((getattr(getattr(self, '_nexus_watch', None), 'targets', None) or {}).values())
+                for ident, ch in list(self.channels.items()):
+                    try:
+                        if ident not in covered and self.manager.is_federated(ident):
+                            await self._advertise_to(ch)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        logger.debug("re-advertise to %s failed", ident, exc_info=True)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("inventory re-advertise pass failed")
 
     async def _reconnect_supervisor(self):
         """For each federated peer with no live channel, re-dial with bounded
@@ -1725,6 +1783,14 @@ class FederationService:
                 age = round(max(0.0, time.time() - float(hb)), 1)
         except (ValueError, TypeError, KeyError):
             age = None
+        # Agent members send empty iN2N frames. They do not use the phone's
+        # stored health record. Only report an age for the current trusted
+        # channel and keep the existing live and routing decisions independent.
+        ch = self.member_channels.get(mid)
+        stamp = getattr(ch, "last_member_heartbeat_monotonic", None)
+        if (isinstance(stamp, (int, float)) and ch.member_id == mid
+                and ch.is_border_side and ch.trusted and not ch._closed):
+            age = round(max(0.0, time.monotonic() - stamp), 1)
         # A down on-demand (or service-owned) local member is still routable: a
         # route starts it. Without this a caller reads `live: false` as "cannot
         # delegate" (spec 167 live run). Same rule as health_report's will_cold_start.

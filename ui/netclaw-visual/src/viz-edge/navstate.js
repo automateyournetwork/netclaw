@@ -2,7 +2,7 @@
 // State lives only in this browser (localStorage, versioned key). Works without localStorage (memory only).
 export const KEY = 'netclaw.edge.viz.nav.v1';
 export const PANELS = [   // card id -> label, in the order they are listed under "Panels shown"
-  ['c-hero', 'Visual overview'], ['c-river', 'NetFlow flow river'], ['c-nfv', 'NetFlow talkers and history'], ['c-qosv', 'QoS visuals'], ['c-topo', 'Topology map'], ['c-stp', 'Spanning-tree tree'], ['c-trend', 'Trends'], ['c-clock', 'Clocks'], ['c-health', 'Health rings'],
+  ['c-hero', 'Visual overview'], ['c-river', 'NetFlow flow river'], ['c-nfv', 'NetFlow talkers and history'], ['c-qosv', 'QoS visuals'], ['c-topo', 'Topology map'], ['c-stp', 'Spanning-tree tree'], ['c-endpoints', 'Endpoint chain'], ['c-trend', 'Trends'], ['c-clock', 'Clocks'], ['c-health', 'Health rings'],
   ['c-face', 'Faceplate'], ['c-ports', 'Ports'], ['c-rib', 'CPU, memory, temperature'], ['c-flow', 'Busiest ports'],
   ['c-ev', 'Event rate'], ['c-nf', 'NetFlow'], ['c-qos', 'QoS'], ['c-mem', 'Box memory'], ['c-fed', 'Federation'], ['c-proto', 'Protocol neighbours'],
   ['c-hw', 'Hardware'], ['c-tok', 'Tokenomics'], ['c-mon', 'Traps and monitors'], ['c-src', 'Where this data comes from'],

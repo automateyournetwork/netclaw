@@ -2,7 +2,17 @@
 
 NetClaw source releases use `2.x.y` (previously `1.x.y`). Feature specs increment the minor version and reset the patch; fixes, documentation and maintenance increment the patch. Every release records its numbered specs. Component and mobile distribution versions are independent.
 
+## [2.2.9] - 2026-12-31
+
+Public name: NetClaw 2.3. CatClaw gains a read-only endpoint explorer: MAC, ARP and IPv6 neighbour tables joined into one bounded view, with trace, move and duplicate-IP detection. The Border now re-advertises its health to federated peers every 90 seconds, so a parent HUD no longer shows a stale CatClaw card. DHCP snooping, device-tracking and 802.1X/MAB views join the explorer, and the HUD page "CatClaws" becomes "Federated Claws" with filters, fold controls and pagination. The Edge build check no longer trips on `secret(...)` function calls. [Spec 9003](specs/9003-catclaw-endpoint-explorer/spec.md) · [Release notes](docs/releases/2.2.9.md)
+
 ## [2.2.8] - 2026-12-29
+
+The parent HUD now labels expired reports, opens named Nexus dashboards and distinguishes fabric incidents from specialist findings. The opt-in Nexus assessment has 40 checks. A partial report, missing sensor or pending advisory review prevents green. Operators can explicitly request an updated report from a connected, verified Catalyst peer.
+
+NexusClaw runs a Border and four scoped specialists on each NX-OS leaf. Operators can follow an endpoint through MAC, ARP and EVPN, inspect sampled IPFIX and NetFlow v9, and compare QoS policy with observed markings. The dashboard adds remote member checks, scoped Jev advice, browser diagnostics and chat usage. The existing parent receives bounded incident and recovery reports. Secure event handling preserves SNMPv3 elapsed time across clock corrections. Builder exercises stay outside the product. [Card-by-card coverage](specs/9001-nexusclaw/card-parity.md) distinguishes measured results from missing operations.
+
+[Spec 9001](specs/9001-nexusclaw/spec.md) · [NexusClaw guide](docs/nexusclaw/README.md) · [Release notes](docs/releases/2.2.8.md) · [Qualification and limits](specs/9001-nexusclaw/verification.md)
 
 Installs the rustunifimcp 0.10.1 and rust-proxmoxmcp 1.2.1 security releases. Spec [305-unifi-mcp](specs/305-unifi-mcp/spec.md). See [release notes](docs/releases/2.2.8.md).
 

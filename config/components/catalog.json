@@ -33583,13 +33583,13 @@
     {
       "id": "edge-overview",
       "title": "edge-overview",
-      "description": "Index and router for the NetClaw Edge Border on a Catalyst 9300. Use FIRST on any question about the switch it runs on: it says which skill, tool, dashboard card or RISK member answers protocols, hardware, STP, CDP/LLDP, QoS, NetFlow, packet capture, tokens, NetBox, CVE/PSIRT and Jev decisions, and when to look an RFC up.",
+      "description": "Choose an on-switch NetClaw Edge profile. Use NexusClaw for NX-OS, CatClaw for IOS XE and AristaClaw for EOS. Check evidence freshness, capabilities and approval scope.",
       "path": "workspace/skills/edge-overview/SKILL.md",
-      "sha256": "1b5e8b40c919954cb0922ba39951f1af67c30f6b6b9e39e56ddd53cdf8184e35",
+      "sha256": "187b91b16262a1ea87f063a91afab9108cc2b598c7a058f49b6e208b601ff86e",
       "components": [],
       "servers": [],
       "availability": "external",
-      "reason": "CatClaw Edge Border backend (Catalyst 9300 app, spec 9000) is outside the current installer catalog; install it with scripts/catclaw-install.sh.",
+      "reason": "Install the Edge backend separately using scripts/catclaw-install.sh or scripts/catalyst-edge/nexusclaw_kit.py.",
       "links": [
         {
           "role": "skill",

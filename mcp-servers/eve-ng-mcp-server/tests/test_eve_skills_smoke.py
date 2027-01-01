@@ -92,6 +92,8 @@ def parse_server_tools() -> set[str]:
             for decorator in node.decorator_list:
                 if isinstance(decorator, ast.Call) and getattr(decorator.func, "attr", None) == "tool":
                     tools.add(node.name)
+                if isinstance(decorator, ast.Name) and decorator.id == "_task_tool":
+                    tools.add(node.name)
     return tools
 
 

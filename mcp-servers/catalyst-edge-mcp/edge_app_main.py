@@ -8,7 +8,7 @@ import os as _os, sys as _sys
 _ov = _os.path.join(_os.environ.get('NETCLAW_EDGE_DATA', '/var/lib/netclaw'), 'overlay')
 if _os.path.isdir(_ov) and _ov not in _sys.path:
     _sys.path.insert(0, _ov)
-import asyncio, html, json, os, re, time
+import asyncio, hashlib, html, json, os, re, time
 from pathlib import Path
 from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -73,8 +73,16 @@ def build_app(rt: Runtime | None = None):
     rt = rt or Runtime()
     mcp_token = mcp_bridge.ensure_token(rt.env if isinstance(getattr(rt, 'env', None), dict) else None)
 
+    cookie = COOKIE
+    if getattr(rt, "nexus", None):
+        # Ports on one TLS hostname share a cookie jar. Use the configured
+        # device binding, never a Host header or an unauthenticated request.
+        binding = rt.env["NETCLAW_NXOS_DEVICE"].encode("utf-8")
+        cookie = "nc_nx_" + hashlib.sha256(binding).hexdigest()[:20]
+        rt.nexus_cookie = cookie
+
     def sess(request):
-        tok = request.cookies.get(COOKIE)
+        tok = request.cookies.get(cookie)
         passive = (request.url.path.startswith("/edge/viz/api/") or request.url.path in ("/edge/api/timeline", "/edge/api/nexus"))
         active = request.url.path == "/edge/viz/api/snapshot" and request.query_params.get("ping") == "1"
         return rt.sessions.get(tok, touch=not passive or active) if tok else None
@@ -117,27 +125,27 @@ def build_app(rt: Runtime | None = None):
                 return HTMLResponse(PAGE + "<p class=bad>" + html.escape(exc.message) + "</p>", status_code=503)
             return RedirectResponse("/?e=1" if exc.code != "blocked" else "/?e=2", status_code=303)
         r = RedirectResponse("/edge", status_code=303)
-        r.set_cookie(COOKIE, tok, httponly=True, secure=rt.env.get("NETCLAW_EDGE_TLS", "1") == "1",
+        r.set_cookie(cookie, tok, httponly=True, secure=rt.env.get("NETCLAW_EDGE_TLS", "1") == "1",
                      samesite="strict", max_age=rt.sessions.idle_s)
         return r
 
     async def logout(request):
         s = sess(request)
-        tok = request.cookies.get(COOKIE)
+        tok = request.cookies.get(cookie)
         if tok:
             rt.sessions.end(tok)
         if s:
             rt.audit.record("logout", "ok", actor=s["user"], session=s["id"])
             rt.audit.summarize(s["id"], actor=s["user"])
         r = RedirectResponse("/", status_code=303)
-        r.delete_cookie(COOKIE)
+        r.delete_cookie(cookie)
         return r
 
     if getattr(rt, "nexus", None):
         from nxos.app import build_nexus
         app = build_nexus(rt, sess, login, logout, mcp_token)
         app.add_middleware(NameRedirect, env=rt.env)
-        app.add_middleware(SlidingCookie, sessions=rt.sessions, secure=rt.env.get("NETCLAW_EDGE_TLS", "1") == "1")
+        app.add_middleware(SlidingCookie, sessions=rt.sessions, cookie=cookie, secure=rt.env.get("NETCLAW_EDGE_TLS", "1") == "1")
         return app
 
     async def edge_classic(request):
@@ -797,6 +805,46 @@ def build_app(rt: Runtime | None = None):
             return JSONResponse({"available": False, "error": "unknown card"}, status_code=404)
         return JSONResponse(data)
 
+    def _endpoints_mod():
+        """The endpoint explorer (spec 9002). Signed-in routes only: addresses and MACs never travel on the shared card route."""
+        try:
+            import ext_endpoints
+            return ext_endpoints
+        except Exception:   # noqa: BLE001
+            return None
+
+    async def _ep_route(request, fn):
+        try:
+            need(request)
+        except PermissionError as e:
+            return err(e)
+        mod = _endpoints_mod()
+        if mod is None:
+            return JSONResponse({"available": False, "error": "endpoint explorer unavailable"}, status_code=503)
+        data = await asyncio.to_thread(fn, mod, request)
+        return JSONResponse(data, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+    async def api_endpoints(request):
+        return await _ep_route(request, lambda m, r: m.view(rt, m.clean_params(r.query_params)))
+
+    async def api_endpoints_trace(request):
+        return await _ep_route(request, lambda m, r: m.trace_view(rt, dict(r.query_params)))
+
+    async def api_endpoints_ask(request):
+        return await _ep_route(request, lambda m, r: m.ask_view(rt, str(r.query_params.get("q") or "")[:200]))
+
+    async def api_endpoints_vlans(request):
+        return await _ep_route(request, lambda m, r: m.vlans_view(rt, dict(r.query_params)))
+
+    async def api_endpoints_access(request):
+        return await _ep_route(request, lambda m, r: m.access_view(rt, dict(r.query_params)))
+
+    async def api_endpoints_route(request):
+        return await _ep_route(request, lambda m, r: m.route_view(rt, dict(r.query_params)))
+
+    async def api_endpoints_moves(request):
+        return await _ep_route(request, lambda m, r: m.moves_view(rt))
+
     async def api_posture(request):
         try:
             need(request)
@@ -951,7 +999,7 @@ def build_app(rt: Runtime | None = None):
                 hb_task.cancel()
 
     routes = chat_app.build_routes(rt, sess) + [Route("/healthz", health), Route("/edge/api/ready", api_ready), Route("/edge-boot/{name}", boot_asset), Route("/", login_page), Route("/auth/login", login, methods=["POST"]),
-              Route("/auth/logout", logout), Route("/edge", edge_page), Route("/edge/classic", edge_classic), Route("/edge/api/state", api_state), Route("/edge/api/routing", api_routing), Route("/edge/api/posture", api_posture), Route("/edge/api/ext/{cid}", api_ext), Route("/edge/api/tests", api_tests, methods=["POST"]), Route("/edge/api/security/run", api_security_run, methods=["POST"]), Route("/edge/api/member/{name}/{action}", api_member, methods=["GET", "POST"]),
+              Route("/auth/logout", logout), Route("/edge", edge_page), Route("/edge/classic", edge_classic), Route("/edge/api/state", api_state), Route("/edge/api/routing", api_routing), Route("/edge/api/posture", api_posture), Route("/edge/api/ext/{cid}", api_ext), Route("/edge/api/endpoints", api_endpoints), Route("/edge/api/endpoints/trace", api_endpoints_trace), Route("/edge/api/endpoints/ask", api_endpoints_ask), Route("/edge/api/endpoints/moves", api_endpoints_moves), Route("/edge/api/endpoints/vlans", api_endpoints_vlans), Route("/edge/api/endpoints/route", api_endpoints_route), Route("/edge/api/endpoints/access", api_endpoints_access), Route("/edge/api/tests", api_tests, methods=["POST"]), Route("/edge/api/security/run", api_security_run, methods=["POST"]), Route("/edge/api/member/{name}/{action}", api_member, methods=["GET", "POST"]),
               Route("/edge/api/events", api_events), Route("/edge/api/gnmi", api_gnmi), Route("/edge/api/federation", api_federation), Route("/edge/api/l3interfaces", api_l3interfaces), Route("/edge/api/ifcounters", api_ifcounters), Route("/edge/api/feeds", api_feeds),
               Route("/edge/api/change/{action}", api_change, methods=["POST"]), Route("/edge/api/diag/{kind}", api_diag, methods=["POST"]),
               Route("/edge/mcp/{action}", api_mcp, methods=["POST"]),
@@ -1311,7 +1359,8 @@ class SlidingCookie:
     timeline and /viz polling)."""
     PASSIVE = ("/edge/viz/api/", "/edge/api/timeline", "/edge/api/nexus")
 
-    def __init__(self, app, sessions=None, secure=True):
+    def __init__(self, app, sessions=None, secure=True, cookie=COOKIE):
+        self.cookie = cookie
         self.app, self.sessions, self.secure = app, sessions, secure
 
     async def __call__(self, scope, receive, send):
@@ -1323,14 +1372,14 @@ class SlidingCookie:
             if k == b"cookie":
                 for part in v.decode("latin-1").split(";"):
                     n, _, val = part.strip().partition("=")
-                    if n == COOKIE:
+                    if n == self.cookie:
                         tok = val
         live = bool(tok) and self.sessions.get(tok, touch=False) is not None and not path.startswith(self.PASSIVE)
 
         async def wrapped(message):
             if live and message["type"] == "http.response.start" and message.get("status", 500) < 400 \
-                    and not any(k == b"set-cookie" and v.startswith(COOKIE.encode() + b"=") for k, v in message.get("headers", [])):
-                c = f"{COOKIE}={tok}; Max-Age={int(self.sessions.idle_s)}; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if self.secure else "")
+                    and not any(k == b"set-cookie" and v.startswith(self.cookie.encode() + b"=") for k, v in message.get("headers", [])):
+                c = f"{self.cookie}={tok}; Max-Age={int(self.sessions.idle_s)}; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if self.secure else "")
                 message = {**message, "headers": list(message.get("headers", [])) + [(b"set-cookie", c.encode("latin-1"))]}
             await send(message)
         await self.app(scope, receive, wrapped)

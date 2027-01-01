@@ -8,7 +8,8 @@ STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/mcp-servers" "$STAGE/deploy" "$OUT"
 rsync -a --exclude __pycache__ --exclude '*.pyc' "$ROOT/mcp-servers/catalyst-edge-mcp" "$STAGE/mcp-servers/"
 rsync -a "$ROOT/deploy/catalyst-edge" "$STAGE/deploy/"
-if grep -R -I -n -E '(C9K_PASSWORD|ANTHROPIC_API_KEY|GODADDY_PAT)=[^[:space:]]+' "$STAGE" >/dev/null 2>&1; then
+# A value that is a call to the secret getter (e.g. ANTHROPIC_API_KEY=secret("anthropic-key") in eos/agent.py) is code, not a stored secret.
+if grep -R -I -n -E '(C9K_PASSWORD|ANTHROPIC_API_KEY|GODADDY_PAT)=[^[:space:]]+' "$STAGE" 2>/dev/null | grep -v -E '=secret\(' | grep -q .; then
   echo "hygiene: a secret-like assignment is in the build context; refusing to build" >&2; exit 1
 fi
 B="${NETCLAW_EDGE_BUILDER:-netclaw-edge}"

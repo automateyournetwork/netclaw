@@ -15,7 +15,7 @@ Two ground-truth sources are checked against the catalog:
    (e.g. "checkpoint" covers every chkp-* server, "chrome-devtools" covers
    both the headless and Watch Mode registrations).
 
-2. scripts/verify-inventory-counts.py's EXTERNAL_INTEGRATIONS list --
+2. scripts/dev/verify-inventory-counts.py's EXTERNAL_INTEGRATIONS list --
    human-readable names for integrations NetClaw supports that are NOT
    registered as static config/openclaw.json entries (installed on demand,
    remote/OAuth, or bundled into an existing skill's runtime). Matched
@@ -40,7 +40,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG_SH = os.path.join(REPO_ROOT, "scripts", "lib", "catalog.sh")
 CANONICAL_CATALOG = os.path.join(REPO_ROOT, "config", "components", "catalog.json")
 OPENCLAW_CONFIG = os.path.join(REPO_ROOT, "config", "openclaw.json")
-VERIFY_INVENTORY = os.path.join(REPO_ROOT, "scripts", "verify-inventory-counts.py")
+VERIFY_INVENTORY = os.path.join(REPO_ROOT, "scripts", "dev", "verify-inventory-counts.py")
 
 # Catalog ids that intentionally cover every registered config/openclaw.json
 # key starting with the given prefix, rather than a single exact id match.
@@ -119,7 +119,7 @@ GROUPED_EXTERNAL_COVERAGE = {
 # the only way to silence it is to state why -- which is human knowledge that
 # cannot be inferred from the source.
 VENDORED_STATE_REASONS = {
-    "catalyst-edge-mcp": "runs inside the Catalyst 9300 IOx app (CatClaw Edge Border), installed by scripts/catclaw-install.sh and scripts/catalyst_edge.py; not an agent MCP (spec 9000)",
+    "catalyst-edge-mcp": "on-switch CatClaw or NexusClaw backend, installed separately via scripts/catclaw-install.sh or scripts/catalyst-edge/nexusclaw_kit.py (specs 9000 and 9001)",
     "hermes-hud-mcp": "HUD-private eight-tool bridge; never agent-native to prevent recursive conversation dispatch (spec 148)",
     "tavus-pal-mcp": "optional HUD-invoked stdio facade; deliberately absent from the main agent registry to prevent recursive agent dispatch (spec 144)",
     "netclaw-dot-mcp": "operator-run HTTP service (netclaw-dot.service) that ChatGPT Dots call over OAuth; deliberately NOT registered as an agent MCP (spec 134)",

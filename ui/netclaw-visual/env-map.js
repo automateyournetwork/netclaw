@@ -1,4 +1,4 @@
-// Generated from config/components/catalog.json by scripts/build-catalog.py.
+// Generated from config/components/catalog.json by scripts/dev/build-catalog.py.
 export const ENV_MAP = {
   "security": {
     "env": [

@@ -1,0 +1,5 @@
+# Separate Python 3.12 parser environment on the private provider host.
+pyats==26.11
+genie==26.11
+genie.libs.parser==26.11
+unicon==26.11

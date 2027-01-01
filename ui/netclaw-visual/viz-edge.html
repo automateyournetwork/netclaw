@@ -44,6 +44,7 @@
     <li class="ngrp">Control plane</li>
     <li><a href="#c-proto" data-card="c-proto"><span class="ico" aria-hidden="true">&#8734;</span>Protocol neighbours</a></li>
     <li><a href="#c-stp" data-card="c-stp"><span class="ico" aria-hidden="true">&#9783;</span>Spanning-tree tree</a></li>
+    <li><a href="#c-endpoints" data-card="c-endpoints"><span class="ico" aria-hidden="true">&#8982;</span>Endpoint chain</a></li>
     <li><a href="#c-fed" data-card="c-fed"><span class="ico" aria-hidden="true">&#9901;</span>Federation</a></li>
     <li class="ngrp">Operations</li>
     <li><a href="#c-mon" data-card="c-mon"><span class="ico" aria-hidden="true">&#9888;</span>Traps and monitors</a></li>
@@ -147,6 +148,15 @@
     <div class="topowrap"><div class="cstage tallc" id="topostage"></div><aside id="topodetail" class="detail" aria-live="polite"></aside></div>
     <div class="lgrow" id="topolist" role="group" aria-label="Nodes"></div>
     <details class="pdet"><summary>All links as a table</summary><div class="scroll"><table id="topotab"></table></div></details>
+  </section>
+  <section id="c-endpoints" class="card w12" aria-labelledby="h-endpoints">
+    <h2 id="h-endpoints">Endpoint chain <span class="mut sm">signed in &middot; read-only &middot; nothing is stored or sent to a model</span></h2>
+    <form id="ec-form" class="row" style="flex-wrap:wrap;gap:.5rem" autocomplete="off">
+      <label>IP or MAC <input id="ec-q" type="search" maxlength="64" placeholder="10.0.10.20 or aaaa.bbbb.cccc" aria-describedby="ec-out" style="min-width:14rem"></label>
+      <label>VRF (optional, IP only) <input id="ec-vrf" maxlength="32" size="10"></label>
+      <button type="submit">Follow it</button>
+    </form>
+    <div id="ec-out" role="status" aria-live="polite" class="mut"></div>
   </section>
   <section id="c-stp" class="card w12" aria-labelledby="h-stp">
     <h2 id="h-stp">Spanning-tree tree <span class="mut" id="stpsrc"></span></h2>

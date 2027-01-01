@@ -16,10 +16,35 @@ import time
 
 from .insights import RULES, compare, display
 from .guidance import GUIDE
+from .hud import sample as hud_sample
 
 # Stable classification, customer impact and first read. Keep evidence separate
 # from these instructions, including when displaying peer-reported conditions.
 TOPICS = {
+    "controlplane": (
+        "Security",
+        "Control plane policy absent",
+        "Control traffic may lack the expected rate limits. The observation cannot establish packet loss.",
+        "Review show copp status against the approved platform policy and check control-plane CPU. Do not apply a policy automatically.",
+    ),
+    "time": (
+        "System",
+        "Clock synchronization uncertain",
+        "Events across switches may be misordered.",
+        "Check NTP associations and clock offset.",
+    ),
+    "stability": (
+        "Access",
+        "Storm control activity",
+        "Excess traffic may be discarded.",
+        "Compare new discards with the protection policy.",
+    ),
+    "hardware": (
+        "Hardware",
+        "Module or sensor alert",
+        "Hardware may be degraded.",
+        "Inspect the module, physical sensors and platform alarms.",
+    ),
     "collector": (
         "Collection",
         "Switch evidence incomplete",
@@ -173,22 +198,29 @@ def issue(key, scope, topic, detail, severity="warning", confirmed=False):
 def local_conditions(snapshot):
     out = []
     if snapshot["state"] != "current":
-        return [
+        out.append(
             issue(
                 "sample",
                 "local",
                 "collector",
                 snapshot["state"] + " · " + display(sorted(snapshot.get("errors", {}))),
             )
-        ]
+        )
+        if snapshot["state"] != "partial":
+            return out
     for row in snapshot["findings"]:
         key = row["card"]
         if key not in TOPICS or row["severity"] == "info":
             continue
         detail = row["title"] + " · " + row["detail"]
-        ident = sha256(row["title"].encode()).hexdigest()[:12]
+        if row["title"] == "Incomplete switch data":
+            continue
+        entity = row["title"].split(" · ", 1)[0]
+        if entity.startswith("Expected ") or entity == "L3 VNI binding mismatch":
+            entity += " " + row["detail"]
+        ident = sha256(entity.encode()).hexdigest()[:16]
         out.append(issue(key + "-" + ident, "local", key, detail, row["severity"]))
-    return out[:32]
+    return out[:80]
 
 
 def peer_conditions(status, parent=None):
@@ -234,7 +266,7 @@ def paired_conditions(comparison):
                 row["id"],
                 desc,
                 "critical" if row["state"] == "fault" else "warning",
-                True,
+                set(row.get("affected", ())) == {a, b},
             )
         )
     return out
@@ -249,7 +281,11 @@ class Ledger:
         self.seen = {}
         self.lock = threading.RLock()
         self.quota = []
+        self.extra = []
+        self.follow = False
+        self.attempted = {}
         self.last_pair = None
+        self.hud = None
         if self.path and self.path.exists():
             if self.path.is_symlink() or self.path.stat().st_size > 256_000:
                 raise ValueError("Invalid incident record")
@@ -260,7 +296,11 @@ class Ledger:
             self.history = raw["history"]
             self.seen = raw["seen"]
             self.quota = raw["quota"]
+            self.extra = raw.get("extra", [])
+            self.follow = raw.get("follow", False)
+            self.attempted = raw.get("attempted", dict(self.seen))
             self.last_pair = raw["pair"]
+            self.hud = raw.get("hud")
 
     def persist(self):
         if not self.path:
@@ -272,31 +312,61 @@ class Ledger:
             history=self.history,
             seen=self.seen,
             quota=self.quota,
+            extra=self.extra,
+            follow=self.follow,
+            attempted=self.attempted,
             pair=self.last_pair,
+            hud=self.hud,
         )
         handle, name = tempfile.mkstemp(dir=self.path.parent)
         try:
             with os.fdopen(handle, "w") as f:
-                json.dump(data, f, allow_nan=False, separators=(",", ":"))
+                json.dump(data, f, allow_nan=False, ensure_ascii=False, separators=(",", ":"))
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(name, self.path)
         finally:
             Path(name).unlink(missing_ok=True)
 
-    def transition(self, scope, rows, at, valid=True, hold=()):
+    def transition(self, scope, rows, at, valid=True, hold=(), hud=None):
         """Open on the first defect. Two clean, distinct reads are required to resolve it."""
         with self.lock:
-            if not math.isfinite(at) or at <= self.seen.get(scope, 0):
+            if not math.isfinite(at) or at <= self.attempted.get(scope, 0):
                 return False
-            self.seen[scope] = at
+            self.attempted[scope] = at
+            if scope == "local":
+                self.hud = hud
+            if valid:
+                self.seen[scope] = at
             changed = False
             found = {r["key"]: r for r in rows}
             for key, row in found.items():
                 old = self.live.get(key)
                 if row["scope"] != scope or (old and old["scope"] != scope):
                     raise ValueError
-                if not old or old["phase"] == "recovering":
+                if (
+                    scope == "local"
+                    and not old
+                    and sum(r["scope"] == "local" for r in self.live.values()) >= 96
+                ):
+                    if "capacity" not in self.live:
+                        self.live["capacity"] = dict(
+                            issue(
+                                "capacity",
+                                "local",
+                                "collector",
+                                "Incident capacity reached. Inspect the switch findings.",
+                            ),
+                            first=at,
+                            last=at,
+                            count=1,
+                            clean=0,
+                            phase="active",
+                        )
+                        changed = True
+                    valid = False
+                    continue
+                if not old or old["phase"] in ("unknown", "recovering") or old["severity"] != row["severity"]:
                     changed = True
                 first = old["first"] if old else at
                 count = old["count"] + 1 if old else 1
@@ -312,6 +382,8 @@ class Ledger:
                 if key in found or current["scope"] != scope:
                     continue
                 if not valid or key in hold:
+                    if current["phase"] != "unknown":
+                        changed = True
                     current.update(clean=0, phase="unknown")
                     continue
                 changed = True
@@ -332,33 +404,61 @@ class Ledger:
     def reserve(self, now, event):
         """Count attempts before sending. Reserve capacity for operators and incidents."""
         with self.lock:
-            self.quota = [t for t in self.quota if now - t < 86400]
-            if len(self.quota) >= 120 or (not event and len(self.quota) >= 96):
+            if not math.isfinite(now) or (self.quota and now - self.quota[-1] < (75 if event else 900)):
                 return False
-            if self.quota and now - self.quota[-1] < (75 if event else 900):
+            self.quota = [t for t in self.quota if now - t < 86400]
+            self.extra = [t for t in self.extra if now - t < 86400]
+            if (
+                len(self.quota) >= 120
+                or (event and len(self.extra) >= 24)
+                or (not event and len(self.quota) - len(self.extra) >= 96)
+            ):
                 return False
             self.quota.append(now)
+            if event:
+                self.extra.append(now)
+            self.follow = False
             self.persist()
             return True
 
     def record_pair(self, result, task):
         at = result["at"]
         rows = paired_conditions(result)
-        hold = set()
+        present = {r["id"] for r in result["checks"]}
+        omitted = set(RULEBOOK) - present
+        hold = {"comparison-" + name for name in omitted}
         for row in result["checks"]:
             if row["state"] == "unknown":
                 hold.add("comparison-" + row["id"])
         with self.lock:
-            if self.last_pair and any(
-                x <= y for x, y in zip(result["collected"], self.last_pair["collected"])
+            if (
+                not math.isfinite(at)
+                or at <= max(self.attempted.get(k, 0) for k in ("peer", "pair"))
+                or len(result["collected"]) != 2
+                or result["expires"] < at
+                or any(not math.isfinite(x) or x > at + 5 for x in result["collected"])
+            ):
+                return False
+            if self.last_pair and (
+                task == self.last_pair["task"]
+                or any(x <= y for x, y in zip(result["collected"], self.last_pair["collected"]))
             ):
                 return False
             self.last_pair = {
                 k: result[k] for k in ("at", "expires", "skew_s", "devices", "counts", "collected")
             }
             self.last_pair["task"] = task
-            self.transition("peer", [r for r in rows if r["scope"] == "peer"], at)
+            self.transition(
+                "peer",
+                [r for r in rows if r["scope"] == "peer"],
+                at,
+                hold={"unverified-" + name for name in omitted},
+            )
             self.transition("pair", [r for r in rows if r["scope"] == "pair"], at, hold=hold)
+            self.follow = any(
+                r["scope"] in ("peer", "pair") and r["phase"] in ("observed", "recovering")
+                for r in self.live.values()
+            )
             self.persist()
             return True
 
@@ -380,7 +480,15 @@ class Ledger:
                 (copy(row) for row in self.live.values()),
                 key=lambda r: (r["severity"] != "critical", r["first"]),
             )
-            pair = dict(self.last_pair, stale=self.last_pair["expires"] < now) if self.last_pair else None
+            pair = (
+                dict(
+                    self.last_pair,
+                    stale=not self.last_pair["at"] - 5 <= now <= self.last_pair["expires"]
+                    or self.attempted.get("pair") != self.last_pair["at"],
+                )
+                if self.last_pair
+                else None
+            )
             return dict(
                 enabled=True,
                 device=self.device,
@@ -409,22 +517,36 @@ class Ledger:
             )
 
         return dict(
-            at=self.seen.get("local"),
+            at=self.attempted.get("local"),
+            current=self.seen.get("local") == self.attempted.get("local"),
             open=len(view["active"]),
-            conditions=[tag(r) for r in view["active"] if not r["stale"]][:4],
+            uncertain=sum(bool(r["stale"] or r["phase"] == "unknown") for r in view["active"]),
+            local_revision=sha256(
+                json.dumps(
+                    sorted(
+                        (r["key"], r["phase"], r["severity"], r["first"])
+                        for r in view["active"]
+                        if r["scope"] == "local"
+                    )
+                ).encode()
+            ).hexdigest()[:24],
+            conditions=[tag(r) for r in view["active"] if not r["stale"] or r["topic"] == "collector"][:4],
             resolved=[tag(r) for r in view["history"] if 0 <= now - r["closed"] <= 3600][:2],
         )
 
 
-def read_summary(env, now):
+def read_summary(env, now, *, local_hud=False):
     if env.get("NETCLAW_NXOS_INCIDENTS") != "1":
         return None
     path = Path(env["OPENCLAW_STATE_DIR"]) / "nexus-incidents.json"
     if not path.exists():
         return None
     try:
-        state = Ledger(env["NETCLAW_NXOS_DEVICE"], path).export(now)
+        ledger = Ledger(env["NETCLAW_NXOS_DEVICE"], path)
+        state = ledger.export(now)
         if state["at"] and -5 <= now - state["at"] <= 150:
+            if local_hud:
+                state["hud"] = ledger.hud
             return state
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         pass
@@ -443,16 +565,35 @@ class Monitor:
         self.last_local = None
         self.waiting = False
         self.ready = False
+        self.last_remote = None
 
     def sample(self, now):
         state = self.fabric.view()
+        finished = state.get("finished")
+        signature = (state["state"], finished)
         valid = state["state"] == "current"
-        at = state.get("finished") if valid else None
-        if at is not None and self.last_local == at:
+        if signature == self.last_local and (valid or now - self.ledger.attempted.get("local", 0) < 60):
             return state, False
-        if valid:
-            self.last_local = at
-        changed = self.ledger.transition("local", local_conditions(state), at if valid else now, valid)
+        self.last_local = signature
+        at = finished if state["state"] in ("current", "partial") and finished else now
+        incomplete = {
+            card["id"]
+            for card in state.get("cards", [])
+            if card["state"] in ("disabled", "partial", "unknown")
+        }
+        hold = {
+            r["key"]
+            for r in self.ledger.view(now)["active"]
+            if r["scope"] == "local" and r["topic"] in incomplete
+        }
+        changed = self.ledger.transition(
+            "local",
+            local_conditions(state),
+            at,
+            valid and len(state.get("findings", [])) < 80,
+            hold=hold,
+            hud=hud_sample(state, self.ledger.device),
+        )
         return state, changed
 
     def tick(self, now=None):
@@ -466,6 +607,7 @@ class Monitor:
             status = self.broker.status()
         except Exception:
             if self.ready or now - self.started >= 60:
+                self.ledger.transition("pair", [], now, False)
                 self.ledger.transition(
                     "agents",
                     [issue("daemon", "agents", "channel", "Local NCFED status unavailable")],
@@ -477,6 +619,13 @@ class Monitor:
         if conditions and not self.ready and now - self.started < 60:
             return
         self.ready = True
+        # Only the other leaf's locally observed change can expedite a read.
+        # Never reflect a received bulletin or a second-hand comparison back.
+        if hasattr(self.broker, "remote_revision"):
+            revision = self.broker.remote_revision(status, now)
+            if revision and revision != self.last_remote:
+                self.waiting |= self.last_remote is not None or revision != sha256(b"[]").hexdigest()[:24]
+                self.last_remote = revision
         self.waiting |= self.ledger.transition("agents", conditions, now)
         try:
             members = self.broker.members()
@@ -486,6 +635,8 @@ class Monitor:
                 "members", [issue("member", "members", "member", "Risk status unavailable")], now, False
             )
         if any(r["key"].startswith("channel") for r in conditions) or state["state"] != "current":
+            # The most recent comparison no longer establishes present state.
+            self.ledger.transition("pair", [], now, False)
             return
         if not self.broker.target:
             return
@@ -500,19 +651,14 @@ class Monitor:
         # A changed condition triggers one bounded cross-check. Keep enough
         # daily budget for interactive investigations. Never poll in a loop
         # after a denied request or reuse a cached task as a second witness.
-        view = self.ledger.view(now)
-        recent = view["pair"]
-        recovering = any(
-            r["scope"] in ("pair", "peer") and r["phase"] == "recovering" for r in view["active"]
-        )
-        follow = bool(recent and any(r["scope"] == "pair" and r["count"] == 1 for r in view["active"]))
-        due = self.waiting or recovering or follow
-        if not self.ledger.reserve(now, due):
+        due = self.waiting or self.ledger.follow
+        if not self.ledger.reserve(now, due) and not (due and self.ledger.reserve(now, False)):
             return
         self.waiting = False
         try:
             result = self.broker.request()
-            self.observe_pair(state, result, fixed_time)
+            if not result.get("cached"):
+                self.observe_pair(state, result, fixed_time)
         except Exception:
             self.ledger.transition(
                 "peer",
@@ -525,7 +671,11 @@ class Monitor:
     def observe_pair(self, state, result, now=None):
         from .peer import observation
 
-        if result["peer"] != self.broker.target or not re.fullmatch(r"[0-9a-f-]{36}", result["request_id"]):
+        if (
+            result.get("cached")
+            or result["peer"] != self.broker.target
+            or not re.fullmatch(r"[0-9a-f-]{36}", result["request_id"])
+        ):
             raise ValueError
         local = observation(state)
         pair = compare(local, result["observation"], [self.ledger.device, self.broker.device], now)

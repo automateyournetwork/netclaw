@@ -6,6 +6,7 @@ corroborated against the other switch. No remote text is executable.
 
 from collections import Counter
 from dataclasses import dataclass
+import ipaddress
 import math
 import re
 import time
@@ -755,12 +756,21 @@ def first_hop(kind, primary, backup):
         rows = a[kind]
 
         def key(r):
-            return (r["group"], value(r["addresses"][-1]))
+            # Only compare an unambiguous L2 domain. A routed interface
+            # with another name needs a topology binding outside this rule.
+            vlan = re.fullmatch(r"(?i)vl(?:an)?(\d+)", value(r["interface"]))
+            ip = ipaddress.ip_address(value(r["vip"]))
+            if not vlan or ip.is_multicast or ip.is_unspecified or ip.is_loopback:
+                raise Missing
+            return (value(r["vrf"]), int(vlan[1]), int(value(r["group"])), str(ip))
 
+        own = {key(r) for r in rows}
         remote = {key(r): r["state"].lower() for r in b[kind]}
+        if len(own) != len(rows) or len(remote) != len(b[kind]):
+            raise Missing
         return (
             all_rows(rows, lambda r: {r["state"].lower(), remote.get(key(r))} == {primary, backup}),
-            label(project(rows, "interface group state")),
+            label(project(rows, "vrf interface group vip state")),
             signature(key(r) for r in rows),
         )
 

@@ -60,7 +60,7 @@ def eve_list_networks(lab_path: str, page: int = 1, page_size: int = 50) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False})
 @with_gait_logging("eve_create_network")
 def eve_create_network(
     lab_path: str,
@@ -118,7 +118,7 @@ def eve_create_network(
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_delete_network")
 def eve_delete_network(lab_path: str, network: str) -> str:
     """
@@ -162,7 +162,7 @@ def eve_list_node_interfaces(lab_path: str, node: str) -> str:
         return error_response(e)
 
 
-@mcp.tool()
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
 @with_gait_logging("eve_connect_interface")
 def eve_connect_interface(
     lab_path: str,

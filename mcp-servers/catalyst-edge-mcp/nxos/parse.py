@@ -372,27 +372,57 @@ def vpc(t):
 
 
 def group(t, proto):
+    """Parse Nexus group address columns, never guess the VIP from a lone peer address."""
     rows = []
+    is_hsrp = proto.lower() == "hsrp"
+    current_vrf = None
     for line in t.splitlines():
-        m = re.match(
-            rf"^\s*({IF}|Vl\d+)\s+(\d+)\s+(?:\d+\s+)?(\d+)\s+(.*?)\b(Active|Standby|Listen|Speak|Init|Backup|Master)\b\s+(.*)$",
-            line,
-            re.I,
+        name = re.search(r"(?i)\bvrf\s+(?:name\s*)?[:=]?\s*[\x22']?([\w.-]+)", line)
+        if name:
+            current_vrf = name[1]
+        match = re.match(rf"^\s*({IF}|Vl\d+)\s+(\d+)\s+(.+)$", line, re.I)
+        if not match:
+            continue
+        interface, number, tail = match.groups()
+        interface = re.sub(r"(?i)^vl(?:an)?(?=\d)", "Vlan", port(interface))
+        role = re.search(
+            r"\b(Active|Standby|Listen|Speak|Init|Backup|Master|Initialize|Learn)\b", tail, re.I
         )
-        if m:
-            i, num, priority, _, state, tail = m.groups()
-            rows.append(
-                dict(
-                    protocol=proto,
-                    interface=port(i),
-                    group=int(num),
-                    priority=int(priority),
-                    state=state,
-                    addresses=re.findall(rf"{IP}|local|unknown", tail),
-                )
+        if not role:
+            raise ValueError("Unrecognized first-hop state")
+        before = tail[: role.start()].split()
+        if not is_hsrp and before and before[0].lower() in ("ipv4", "ip4", "ipv6", "ip6", "v4", "v6"):
+            before.pop(0)
+        if not before or not before[0].isdigit():
+            raise ValueError("Missing first-hop priority")
+        after = tail[role.end() :].split()
+        addrs = [
+            token
+            for token in after
+            if re.fullmatch(rf"{IP}|local|unknown|[a-f0-9]*:[a-f0-9:]+", token, re.I)
+        ]
+        vip = None
+        if len(addrs) == (3 if is_hsrp else 1):
+            try:
+                addr = ipaddress.ip_address(addrs[-1])
+                if not addr.is_multicast and not addr.is_unspecified:
+                    vip = str(addr)
+            except ValueError:
+                pass
+        rows.append(
+            dict(
+                protocol=proto.upper(),
+                interface=interface,
+                group=int(number),
+                priority=int(before[0]),
+                state=role[1],
+                addresses=addrs,
+                vip=vip,
+                vrf=current_vrf,
             )
+        )
     if not rows and not re.search(r"(?i)no .*group|0 groups", t):
-        raise ValueError
+        raise ValueError("No recognizable first-hop output")
     return rows
 
 

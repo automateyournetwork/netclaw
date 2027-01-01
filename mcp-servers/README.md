@@ -8,7 +8,7 @@ MCP servers provide tool interfaces for AI agents to interact with network platf
 
 ## Available Servers
 
-This table covers every server vendored under this directory (54 as of this writing). Servers that are Remote HTTP endpoints or installed on demand via pip/npm without a local vendored directory (e.g. GitHub, Microsoft Graph, Datadog, AWS/GCP, Grafana) are documented in the top-level [README.md](../README.md#mcp-servers-108) MCP Servers table instead, not here. Run `python3 ../scripts/verify-inventory-counts.py` to confirm this list is current.
+This table covers every server vendored under this directory (54 as of this writing). Servers that are Remote HTTP endpoints or installed on demand via pip/npm without a local vendored directory (e.g. GitHub, Microsoft Graph, Datadog, AWS/GCP, Grafana) are documented in the top-level [README.md](../README.md#mcp-servers-108) MCP Servers table instead, not here. Run `python3 ../scripts/dev/verify-inventory-counts.py` to confirm this list is current.
 
 | Server | Description | Type |
 |--------|-------------|------|

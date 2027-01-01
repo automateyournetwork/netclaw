@@ -1,12 +1,28 @@
 """Bounded fabric evidence for local answers, Canvas, a configured Border and MCP."""
 
 from __future__ import annotations
+
 import json
 import re
-from .fabric import CARDS, PLATFORM, lookup
+import time
+
+from .assessment import aetest_detail, kev_detail
+from .fabric import CARDS, PLATFORM
+from .operations import WHY as OP_WHY
+from .paths import IP, VRF, path_answer
 
 EXTRA = {"neighbors": ["adjacency"], "gateways": ["gateways"], "evpn": ["received"]}
 HINTS = {
+    "runtime": r"container|application health|cgroup",
+    "controlplane": r"\bcopp\b|control.plane polic",
+    "identity": r"license|licence|\baaa\b|tacacs|radius|login policy|ssh service",
+    "time": r"\bntp\b|clock|time source|synchroni[sz]",
+    "tree": r"root bridge|tree roles|stp (?:role|root|tree)",
+    "qos": r"qos|quality of service|queueing|queuing",
+    "hardware": r"temperature|module|fan\b|hardware|power suppl",
+    "physical": r"optics|transceiver|optical",
+    "stability": r"storm.control|storm drops",
+    "ipv6": r"ipv6 (?:route|interface|address|forward)",
     "telemetry": r"telemetry|syslog|snmp|g[nr][mp][ic]|grpc|netconf|restconf|nx-?api|feed",
     "redundancy": r"\bvpc\b|lacp|port.channel",
     "fhrp": r"hsrp|vrrp|fhrp|standby",
@@ -58,7 +74,10 @@ if PLATFORM == "eos":
 
     OS_NAME = "EOS"
     WHY = {k: localize(v) for k, v in WHY.items()}
-    HINTS = {**HINTS, "redundancy": r"mlag|lacp|port.channel"}
+    HINTS = {k: v for k, v in HINTS.items() if k in CARDS}
+    HINTS["redundancy"] = r"mlag|lacp|port.channel"
+else:
+    WHY.update(OP_WHY)
 
 
 def card(s, cid, limit=50):
@@ -74,12 +93,13 @@ def card(s, cid, limit=50):
                 totals[k] = len(v)
                 v = v[:limit]
             data[k] = v
+    if cid == "runtime":
+        data["runtime"] = s.get("runtime", {})
     if cid == "telemetry":
         data["feeds"] = s.get("feeds", {})
     return dict(
         meta,
-        available=meta["state"] not in ("disabled", "unknown")
-        and s["state"] not in ("stale", "unavailable"),
+        available=meta["state"] not in ("disabled", "unknown") and s["state"] not in ("stale", "unavailable"),
         freshness=s["state"],
         age=s["age"],
         data=data,
@@ -103,6 +123,24 @@ def facts(s):
                 "total": len(t[key]),
             }
     return out
+
+
+def specialist_summary(s):
+    """Only classifications generated locally by assessment.local_results."""
+    rows = s.get("specialists")
+    if not rows:
+        return ""
+    lines = ["Specialist results for this switch. A working fabric does not establish security."]
+    for r in rows:
+        at = r["observed_at"]
+        observed = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(at)) if at else "no verified time"
+        lines.append(f"- {r['name']} · {r['status']} · {observed} · {r['detail']}")
+    lines.append(
+        "Cisco and NVD results can overlap. Check model and enabled features before assessing exposure."
+    )
+    if any(r["status"] != "ok" for r in rows):
+        lines.append("Open Risk members to review or refresh individual results.")
+    return "\n".join(lines)
 
 
 def summary(s):
@@ -132,6 +170,13 @@ def summary(s):
         )
     )
     lines += [r["title"] + " — " + r["detail"] for r in s["findings"][:5]]
+    if s.get("specialists"):
+        lines.append(specialist_summary(s))
+        journal = s.get("federation", {}).get("incidents") or {}
+        if journal.get("enabled"):
+            from .federation import peer_incident_summary
+
+            lines.append(peer_incident_summary(journal))
     return "\n".join(lines)
 
 
@@ -139,23 +184,164 @@ def focus(message):
     return next((k for k, p in HINTS.items() if re.search(p, message, re.I)), None)
 
 
+def delegated_answer(directory, q):
+    from .directory import ADVICE, NEXUS_SKILLS, STATUS
+
+    if not directory.get("enabled"):
+        return "No current remote inventory is verified. Check the pinned connections in Agents."
+    advice = "jev" in q
+    role = next((k for k in NEXUS_SKILLS if k in q), None)
+    if not role and re.search(r"\b(kev|cisa|nvd)\b", q):
+        role = "cve"
+    if not role and re.search(r"\b(aetest|genie)\b", q):
+        role = "pyats"
+    visible = [
+        r
+        for r in directory["rows"]
+        if r["advertised"] and r["code"] != STATUS and ((r["code"] in ADVICE) == advice)
+    ]
+    output = [f"{len(visible)} advertised skills. Only returned tasks establish that a request was accepted."]
+    for j in directory["jobs"]:
+        code = j["code"]
+        if code.startswith("jev") != advice or (not advice and role and role != code):
+            continue
+        if j["state"] != "completed":
+            output.append(f"- {code} · {j['state']}. No current result.")
+            continue
+        r = j["result"]
+        if advice:
+            line = ADVICE.get(code, "Jev readiness") + " · " + r["state"]
+            if r.get("probability") is not None:
+                line += f" · {r['probability']:.1%} probability of yes"
+            output.append("- " + line)
+        else:
+            state = "records retrieved" if code == "cve" and r["state"] == "verified" else r["state"]
+            line = f"- {r['device']} · {code} · {state} · {r['count']} " + (
+                "parser comparisons"
+                if code == "pyats"
+                else "release references"
+                if code == "psirt"
+                else "NVD records"
+                if code == "cve"
+                else "inventory matches"
+            )
+            output.append(line)
+            if code in ("cve", "psirt"):
+                at = r.get("provider_at")
+                stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(at)) if at else "unknown"
+                output.append(f"  Provider observation · {stamp}. Device applicability unconfirmed.")
+                if code == "cve":
+                    output.append("  " + kev_detail(r.get("kev"), time.time()))
+                elif r.get("truncated"):
+                    output.append("  The advisory or CVE list is incomplete.")
+            if code == "pyats":
+                output.append("  " + aetest_detail(r))
+                output.extend(
+                    f"  {row['key']} · Edge {row['edge']} · Genie {row['genie']} · {row['state']}"
+                    for row in r["checks"]
+                    if row["state"] != "agrees"
+                )
+    if len(output) == 1:
+        output.append(
+            "Use " + ("Jev" if advice else "Remote members") + " to request a current check in this session."
+        )
+    output.append("Advisory evidence only. This chat did not submit work or authorize changes.")
+    return "\n".join(output)
+
+
+def telemetry_answer(s, q):
+    t = s["tables"]
+    if re.search(r"\b(net\s?flow|ipfix|flows?|packet captures?|pcap|capture[sd]?|talkers?)\b", q):
+        v = s.get("traffic") or {}
+        state = v.get("state", "off")
+        if state not in ("current", "partial", "quiet"):
+            return (
+                f"On-box traffic observation is {state}. No current header or export counts can be verified."
+            )
+        ports = v["ports"]
+        details = []
+        for fmt in ("IPFIX", "NetFlow v9"):
+            group = [p for p in ports if p["format"] == fmt]
+            if group:
+                checks = ", ".join(
+                    p["interface"] + " " + (str(p["records"]) + " records" if "records" in p else p["state"])
+                    for p in group
+                )
+                details.append(f"- {fmt} · {checks}")
+        elapsed = round(v["finished"] - v["started"], 1)
+        return (
+            f"Local software export · {state}. {v['count']} records decoded in a {elapsed}s observation window.\n"
+            + "\n".join(details)
+            + f"\n\nThe collector retains only {v['snaplen']}-byte headers from selected IPv4 fabric traffic. "
+            "These sampled records cannot establish total throughput or prove that a quiet interface is down. "
+            "See Traffic for per-port counts and Capture for the latest header details."
+        )
+    if re.search(r"\b(qos|quality of service|queue(?:s|ing)?|queuing|scheduler)\b", q):
+        classes, counts = t.get("queuing"), t.get("queue_counts")
+        explanation = []
+        for row in classes or []:
+            kind = (
+                f"priority {row['priority']}"
+                if row.get("priority") is not None
+                else f"{row['remaining']}% of remaining bandwidth"
+                if row.get("remaining") is not None
+                else "no share reported"
+            )
+            explanation.append(f"- {row['name']} · {kind}")
+        info = (
+            f"{sum(i['dropped'] for i in counts)} cumulative drops across {len(counts)} measured queues."
+            if counts
+            else "No hardware queue counters were returned. Drops and utilization are unknown."
+        )
+        intro = (
+            f"{classes[0]['policy']} · {len(classes)} scheduling classes"
+            if classes
+            else "No scheduling classes confirmed."
+        )
+        return "\n".join(
+            [
+                intro,
+                *explanation,
+                info,
+                "Class assignments and MTUs describe policy. They cannot measure congestion.",
+            ]
+        )
+
+
 def answer(s, message):
     """Local, deterministic read-only questions. No tool execution or implied model."""
     q = message[:2048].lower()
     t = s["tables"]
-    if (
-        re.search(
-            r"\b(configure|reload|restart|erase|change|delete|shut|disable|enable|apply|set|remove)\b", q
-        )
-        and "what change" not in q
+    if re.search(
+        r"\b(configure|reload|restart|erase|change|delete|shut|disable|enable|apply|set|remove)\b", q
+    ) and not re.search(
+        r"\b(?:what (?:will )?change|did .* change|last change|has .* changed|what has changed)\b", q
     ):
         return "No commands were sent. In Changes, select a resource and review the live baseline and proposed commands. Applying it requires separate approval and fresh switch authentication."
     if s["state"] in ("unavailable", "stale"):
-        return summary(s)
+        from .federation import member_answer
+
+        detail = (
+            member_answer(s, q)
+            if re.search(r"\b(incident|incidents|watch|parent|alerts|recovery)\b", q)
+            else None
+        )
+        return summary(s) + ("\n" + detail if detail else "")
     prefix = f"**{t.get('host', 'Switch')} · {s['age']}s old · {s['state']}**\n\n"
     from .federation import member_answer
 
-    reply = member_answer(s, q)
+    if "delegation" in s:
+        return prefix + delegated_answer(s["delegation"], q)
+    if s.get("specialists") and (
+        re.search(
+            r"\b(overall health|security posture|security findings|are we secure|risk summary|vulnerabilit(?:y|ies))\b",
+            q,
+        )
+        or (re.search(r"\bgreen\b", q) and not re.search(r"\b(vrf|tenant|vlan|vni)\b", q))
+        or (re.search(r"\b(psirt|advisories)\b", q) and re.search(r"\b(cves?|nvd|kev|cisa)\b", q))
+    ):
+        return summary(s)
+    reply = telemetry_answer(s, q) or member_answer(s, q)
     if reply:
         return prefix + reply
     if re.search(r"changed|changes|history|timeline|since", q):
@@ -163,37 +349,11 @@ def answer(s, message):
             "\n".join(f"- {r['item']}  {r['before']} → {r['after']}" for r in s["changes"][:10])
             or "No changes observed in the retained samples."
         )
-    ip = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", q)
-    mac = re.search(r"\b(?:[0-9a-f]{4}\.){2}[0-9a-f]{4}\b", q)
+    result = path_answer(s, q)
+    if result:
+        return prefix + result
     requested = re.search(r"\b(?:vni|vlan)\s*#?(\d+)\b", q)
     cid = focus(q)
-    if ip or mac:
-        target = (ip or mac).group()
-        lines = []
-        vrf = re.search(r"\bvrf\s+([\w.-]+)", q)
-        for r in t.get("l2", []):
-            if target in (r["ip"], r["mac"].lower()) and (not vrf or str(r["vrf"]).lower() == vrf[1]):
-                lines.append(
-                    f"- {r['ip']} · {r['mac']} · {r['location']} via {r['port'] or r['hop']} · VLAN {r['vlan']} · L2 VNI {r['vni']} · VRF {r['vrf']} · L3 VNI {r['l3vni']}"
-                )
-        if ip:
-            try:
-                for name in sorted({r["vrf"] for r in t.get("vroutes", [])}):
-                    if vrf and name.lower() != vrf[1]:
-                        continue
-                    for p in lookup(t["vroutes"], target, name):
-                        lines.append(
-                            f"- {name} · {p['prefix']} via {p['hop']} {p['interface'] or ''} · {p['protocol']} · metric {p['metric']}"
-                        )
-            except ValueError:
-                return "Enter a valid IPv4 address."
-        if "l2" in s["errors"] or "vroutes" in s["errors"]:
-            lines.append("Endpoint or route evidence is incomplete.")
-        return (
-            prefix
-            + ("\n".join(lines[:24]) or "No matching endpoint or selected IPv4 route in this sample.")
-            + "\n\nSources: L2RIB, MAC table and IPv4 RIB. No probe was sent."
-        )
     if requested:
         lines = []
         for v in t.get("vni", []):
@@ -225,6 +385,8 @@ def answer(s, message):
     lines.extend("- " + f["title"] + " · " + f["detail"] for f in c["findings"][:5])
     if c["errors"]:
         lines.append("Unreadable: " + ", ".join(c["errors"]))
+    if cid == "runtime":
+        lines.extend(f"- {key} · {val}" for key, val in s.get("runtime", {}).items() if val is not None)
     if cid == "evpn":
         peers = t.get("evpn", [])
         if peers:
@@ -268,9 +430,7 @@ def answer(s, message):
                         )[:240]
                     )
         elif isinstance(data, dict):
-            lines.extend(
-                f"- {key} {val}" for key, val in data.items() if k != "feature" or val == "enabled"
-            )
+            lines.extend(f"- {key} {val}" for key, val in data.items() if k != "feature" or val == "enabled")
     if cid == "telemetry":
         lines.extend(f"- {k} · {r['state']} · {r.get('detail', '')}" for k, r in s.get("feeds", {}).items())
     return (
@@ -286,17 +446,20 @@ def context(s, message):
         data["errors"] = s["errors"]
         data["disabled"] = s["disabled"]
         data["received"] = s["tables"].get("received")
+        if s.get("specialists"):
+            # Never include raw task replies, member identities, titles or logs.
+            data["specialists"] = s["specialists"]
+            data["scope"] = (
+                "This switch only. Cisco and NVD results can overlap. A heartbeat is connectivity only. "
+                "A peer incident count excludes specialist findings and cannot establish peer security."
+            )
         chosen = focus(message) or "segments"
         data["topic"] = chosen
         for key in CARDS[chosen][1].split() + EXTRA.get(chosen, []):
             v = s["tables"].get(key)
             if isinstance(v, list):
                 rows = [
-                    {
-                        k: val
-                        for k, val in r.items()
-                        if k not in ("name", "description", "flags", "counters")
-                    }
+                    {k: val for k, val in r.items() if k not in ("name", "description", "flags", "counters")}
                     for r in v[:8]
                     if isinstance(r, dict)
                 ]
@@ -326,7 +489,11 @@ def local_turn(s, message, recent):
                 previous,
             )
             if x:
-                reference = x.group()
+                addresses = list(dict.fromkeys(IP.findall(previous)))
+                reference = " to ".join(addresses[:2]) if addresses else x.group()
+                selected = VRF.search(previous)
+                if selected and not VRF.search(question):
+                    reference += " VRF " + selected[1].rstrip(".")
             elif not focus(question) and focus(previous):
                 reference = CARDS[focus(previous)][0]
     if reference:
