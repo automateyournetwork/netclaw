@@ -11,7 +11,9 @@ cd ui/netclaw-visual
 NETCLAW_STUDIO_EDITOR=1 npm run dev
 ```
 
-Open the HUD as the local owner with `netclaw hud open`. The editor has separate permission from the OpenClaw chat plugin. Turning on one does not enable the other. To return to read-only operation, restart the HUD server without the editor setting and reload the page.
+Open the HUD as the local owner with `netclaw hud open`. Manual editing and execution have separate permission from the OpenClaw chat plugin. To return to read-only operation, restart the HUD server without the editor setting and reload the page.
+
+To [schedule a saved version](WORKFLOW-SCHEDULES-HUD.md), enable the separate HUD scheduling switch and the Studio scheduling plugin. Saving and running a version never creates a timer. Turning off the HUD editor leaves existing schedules registered.
 
 ## Start with a local report
 
@@ -52,7 +54,7 @@ Complete [optional Swamp setup](WORKFLOW-COMPOSER.md#optional-swamp-setup) under
 
 Try a second execution of the saved subnet version. Select **Swamp** under **Execution engine**. Recheck the scope and approve the run separately. This choice leaves the saved default unchanged. Each execution can collect fresh data. Compare the adjacent runs under **Compare engines**. Both direct runs bypass model inference, so their token counts are inapplicable.
 
-A review is valid once for five minutes. Reviewing a different action in another tab of the same browser session replaces it. If your base version has changed, load the latest version and reapply your edits. If the outcome of a save or run is uncertain, refresh the library and [inspect history and evidence](WORKFLOW-HUD.md#recover-a-result-after-a-lost-reply) before attempting another action. A lost reply can follow a successful commit. No action in the editor creates a recurring job.
+A review is valid once for five minutes. Reviewing a different action in another tab of the same browser session replaces it. If your base version has changed, load the latest version and reapply your edits. If the outcome of a save or run is uncertain, refresh the library and [inspect history and evidence](WORKFLOW-HUD.md#recover-a-result-after-a-lost-reply) before attempting another action. A lost reply can follow a successful commit.
 
 Keep the editor open while an approved action is in progress. A page reload or closed tab cannot cancel an execution already sent. A warning about an unconfirmed action stays visible when you move between HUD views. Check the library for a save or match the approximate UTC time and engine in run history before selecting **Dismiss after checking history**. A full reload can clear the warning.
 
@@ -60,4 +62,4 @@ To recover the subnet example through the [chat plugin](../extensions/openclaw/s
 
 The definition digest identifies a saved plan. The GAIT commit in **Evidence** identifies one evaluated run. To audit the save itself, check the separate `save` record in the active [GAIT session](../workspace/skills/gait-session-tracking/SKILL.md) and its workflow event. Saving alone produces no run history.
 
-**Planning around timers.** The editor and scheduled runs share one lock. The editor refuses a save or run while another worker holds it. A scheduled run can wait for the editor, but a slot that is ten minutes late expires. Use [schedule management](../extensions/openclaw/studio-receipt/README.md#schedule-a-saved-workflow) to check upcoming slots before a long execution.
+**Planning around timers.** The editor and scheduled runs share one lock. The editor refuses a save or run while another worker holds it. A scheduled run can wait for the editor, but a slot that is ten minutes late expires. Use [schedule management](WORKFLOW-SCHEDULES-HUD.md#inspect-a-result) to check upcoming slots before a long execution.

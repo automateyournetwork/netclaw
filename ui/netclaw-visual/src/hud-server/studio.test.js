@@ -351,3 +351,119 @@ test('a missing explicitly selected Swamp CLI cannot be silently replaced', linu
   await assert.rejects(call({action:'run',engine:'swamp'}));
   assert.equal(invoked,false);
 });
+
+const scheduled = {
+  ...saved, id:'aaaa0000-bbbb-4000-8aaa-001122334455', engine:'swamp', source:'ops',
+  when:['daily','08:45','America/Toronto'], state:'active', next:'2032-01-13T13:45:00Z', slot:null, run:null,
+};
+const addReview = {...prepare, action:'prepareSchedule', when:scheduled.when};
+const removeReview = {action:'prepareRemove', id:scheduled.id, definition};
+const binding = 'b'.repeat(64);
+
+async function scheduler(t, invoke) {
+  const f = await editing(t, invoke);
+  f.write(path.join(f.root,'scripts/workflow-schedule.py'), {});
+  assert.equal(f.available.schedules(),false);
+  f.env.NETCLAW_STUDIO_SCHEDULES = '1';
+  assert.equal(f.available.schedules(),true);
+  return f;
+}
+
+test('schedules require both opt-ins, a trusted entry point, owner and exact origin', linux, async t => {
+  const f = await scheduler(t, () => assert.fail('dispatch denied'));
+  const body = {action:'schedules'};
+  for (const key of ['NETCLAW_STUDIO_EDITOR','NETCLAW_STUDIO_SCHEDULES']) {
+    delete f.env[key];
+    assert.equal((await f.post(body)).status,403);
+    f.env[key] = '1';
+  }
+  assert.equal((await f.post(addReview,{cookie:''})).status,401);
+  for (const headers of [{origin:'https://other.invalid'}, {'x-netclaw-installation':''}]) {
+    assert.equal((await f.post(addReview, headers)).status,403);
+  }
+  fs.chmodSync(path.join(f.root,'scripts/workflow-schedule.py'),0o666);
+  assert.equal((await f.post(body)).status,403);
+  assert.equal(f.available.editor(),true);
+});
+
+test('browser cannot set payload, cron expression, command, approval or gateway ID', linux, async t => {
+  const f = await scheduler(t, () => assert.fail('invalid request'));
+  for (const body of [{...addReview,source:'ops'}, {...removeReview, binding}, {action:'schedule',id:'../bad'},
+    {action:'createSchedule', ticket:definition, approve:true}, {action:'schedules',command:'list'},
+    {action:'removeSchedule',item:scheduled,approve:true}, {...addReview,engine:'automatic'}, {...addReview,version:'latest'},
+    ...[['daily','08:45','../UTC'],['daily','25:15','UTC'],['daily','* * * * *','UTC'],
+      ['once','2030-02-31T00:00:00Z'],['once','2030-02-01T09:00:00-05:00']].map(when => ({...addReview,when}))]) {
+    assert.equal((await f.post(body)).status,400);
+  }
+});
+
+test('one approval covers only the reviewed schedule and cannot be used from another session or action', linux, async t => {
+  const calls = [];
+  const f = await scheduler(t, b => {
+    calls.push(b);
+    if (b.action === 'prepareSchedule') return {...prepared,when:b.when};
+    if (b.action === 'prepareRun') return prepared;
+    return {status:'created',item:scheduled};
+  });
+  const ticket = async () => (await (await f.post(addReview)).json()).ticket;
+  const stale = await ticket();
+  await f.post(prepare);
+  assert.equal((await f.post({action:'createSchedule',ticket:stale})).status,409);
+  const commit = {action:'createSchedule',ticket:await ticket()};
+  assert.equal((await f.post({...commit,action:'removeSchedule'})).status,409);
+  assert.equal((await f.post(commit,{cookie:await f.signIn()})).status,409);
+  assert.equal((await f.post(commit)).status,200);
+  assert.equal((await f.post(commit)).status,409);
+  assert.deepEqual(calls.filter(b => b.approve),[{...addReview,action:'createSchedule',approve:true}]);
+});
+
+test('removal ticket protects the reviewed job binding and consumes it even on a lost reply', linux, async t => {
+  const calls = [];
+  const f = await scheduler(t,b => {
+    if (b.action === 'prepareRemove') return {item:scheduled,binding};
+    calls.push(b);
+    throw Error('gateway output');
+  });
+  const review = await (await f.post(removeReview)).json();
+  assert.deepEqual(Object.keys(review).sort(),['item','ticket']);
+  const body = {action:'removeSchedule',ticket:review.ticket};
+  assert.deepEqual(await (await f.post(body)).json(),{error:'uncertain'});
+  assert.equal((await f.post(body)).status,409);
+  assert.deepEqual(calls,[{action:'removeSchedule',item:scheduled,binding,approve:true}]);
+});
+
+test('schedule reads reject changed, unbounded or private response fields', linux, async t => {
+  let result;
+  const f = await scheduler(t, () => result);
+  result = {items:[scheduled]};
+  assert.deepEqual(await (await f.post({action:'schedules'})).json(),result);
+  for (const items of [[scheduled,scheduled],[{...scheduled,job:scheduled.id}],
+    [{...scheduled,state:'completed'}],[{...scheduled,run:id}],[{...scheduled,source:'other'}],
+    [{...scheduled,next:'not a date'}],Array(21).fill(scheduled)]) {
+    result = {items};
+    assert.deepEqual(await (await f.post({action:'schedules'})).json(),{error:'unavailable'});
+  }
+  result = {...prepared,when:['daily','08:45','UTC']};
+  assert.equal((await f.post(addReview)).status,503);
+  result = {item:{...scheduled,id:'aaaa0000-bbbb-4000-8aaa-001122334456'}};
+  assert.equal((await f.post({action:'schedule',id:scheduled.id})).status,503);
+});
+
+test('a manual editor run leaves schedule removal available', linux, async t => {
+  let begin, finish;
+  const started = new Promise(r=>{begin=r;});
+  const gate = new Promise(r=>{finish=r;});
+  const f = await scheduler(t, async b => {
+    if (b.action==='prepareRun') return prepared;
+    if (b.action==='run') { begin(); await gate; return {error:'uncertain'}; }
+    if (b.action==='prepareRemove') return {item:scheduled,binding};
+    return {status:'removed',id:scheduled.id};
+  });
+  const {ticket} = await (await f.post(prepare)).json();
+  const running = f.post({action:'run',ticket});
+  try {
+    await Promise.race([started,running.then(()=>assert.fail('run not started'))]);
+    const remove = await (await f.post(removeReview)).json();
+    assert.equal((await f.post({action:'removeSchedule',ticket:remove.ticket})).status,200);
+  } finally { finish(); await running; }
+});

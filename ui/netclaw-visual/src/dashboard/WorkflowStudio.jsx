@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { workspaceFetch } from '../shared/runtime-client.js';
 import StudioEditor from './StudioEditor.jsx';
+import StudioSchedules from './StudioSchedules.jsx';
 import { AUDIT, COUNTERS, ENGINE, METRICS, TRIGGER, WINDOWS, noTurn, summarize,
   sameGraph, validLibrary, validSnapshot, versionKey } from './studio-model.js';
 import './workflow-studio.css';
@@ -304,12 +305,16 @@ function Window({ flow, installationId, limit, offset, onPage, tab, refresh }) {
   </>;
 }
 
-export default function WorkflowStudio({ installationId, refresh, editorEnabled = false, recovery, setRecovery }) {
+export default function WorkflowStudio({ installationId, refresh, editorEnabled = false, schedulesEnabled = false, recovery, setRecovery }) {
+  const [managing, manage] = useState(false);
   const [editor, setEditor] = useState(null);
   const [revision, bump] = useState(0);
   const [focus, setFocus] = useState(null);
   const snapshot = useRead(root, installationId, [refresh,revision]);
-  if (editorEnabled && editor) return <StudioEditor installationId={installationId} workflows={editor} setRecovery={setRecovery}
+  if (editorEnabled && schedulesEnabled && managing) return <StudioSchedules
+    {...{installationId, recovery, setRecovery, Report, refresh}}
+    onExit={() => { manage(false); bump(n => n + 1); }}/>;
+  if (editorEnabled && editor) return <StudioEditor refresh={refresh} schedulesEnabled={schedulesEnabled} recovery={recovery} installationId={installationId} workflows={editor} setRecovery={setRecovery}
     Report={Report} onExit={item => {
       setFocus(item && {name:item.name,version:item.version,definition:item.definition,
         steps:item.steps.map(({id,op,after}) => ({id,op,after}))});
@@ -323,6 +328,7 @@ export default function WorkflowStudio({ installationId, refresh, editorEnabled 
     </div>}
     {editorEnabled && <div className="we-entry ws-line">
       <div><strong>Visual editor</strong><p>Create a workflow or open a saved operations version.</p></div>
+      {schedulesEnabled && <button className="we-manage" onClick={() => manage(true)}>Manage schedules</button>}
       <button className="primary" disabled={snapshot.loading || !!recovery} onClick={() =>
         setEditor(validLibrary(snapshot.data) ? snapshot.data.workflows : [])}>Open visual editor</button>
     </div>}
@@ -367,7 +373,7 @@ function Library({ data, loading, failed, installationId, refresh, focus, editor
           {WINDOWS.map(n => <option key={n}>{n}</option>)}
         </select>
       </label>
-      <span className="eyebrow">Private library · {data.workflows.length} versions</span>
+      <span className="eyebrow">Private library · {data.workflows.length} {data.workflows.length === 1 ? 'version' : 'versions'}</span>
     </div>
     {!flow ? <Notice error>The selected version changed or is no longer listed. Check the saved version before selecting it again.</Notice> : <>
       {!flow.exact && <Graph key={flow.definition} flow={flow}/>}

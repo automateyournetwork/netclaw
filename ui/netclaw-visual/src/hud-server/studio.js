@@ -38,13 +38,15 @@ function owned(file, directory, mask = 0o077) {
 
 // Recheck the private installation before and after a read. A named or remote
 // session must never inherit access from the single-operator server process.
-export function studioAvailable({ installation, localAuth, root, remote, protectedMode, env = process.env }, editor = false) {
+export function studioAvailable({ installation, localAuth, root, remote, protectedMode, env = process.env }, editor = false, schedules = false) {
   try {
     if (process.platform !== 'linux' || localAuth?.mode !== 'local' || remote || protectedMode ||
         installation.kind !== 'openclaw' || !localPolicy(env)) return false;
     const { home, installationId, configPath } = installation;
     const store = path.join(home, 'workflow-studio');
     const library = path.join(store, 'library.sqlite');
+    if (schedules && (!editor || env.NETCLAW_STUDIO_SCHEDULES !== '1' ||
+        !owned(path.join(root, 'scripts/workflow-schedule.py'), false, 0o022))) return false;
     if (editor && (env.NETCLAW_STUDIO_EDITOR !== '1' ||
         (env.OPENCLAW_HOME && env.OPENCLAW_HOME !== env.HOME) ||
         !owned(path.join(root, 'scripts/workflow-editor.py'), false, 0o022) ||
@@ -128,9 +130,10 @@ function validPage(data, args) {
 export function mountStudio(app, options, read = studioReader(options), edit) {
   const { installation, bindings, localAuth, allowedRequest } = options;
   let active = 0;
-  const editor = () => studioAvailable(options, true);
+  const editor = (schedules = false) => studioAvailable(options, true, schedules);
   const available = () => studioAvailable(options) || editor();
   available.editor = editor;
+  available.schedules = () => editor(true);
   const authorized = req => {
     try {
       if (!allowedRequest(req) || !LOOPBACK.includes(req.socket?.remoteAddress) ||

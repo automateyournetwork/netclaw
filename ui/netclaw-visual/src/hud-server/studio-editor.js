@@ -13,7 +13,16 @@ const errors = new Map([
   ['invalid', 400], ['unsupported', 422], ['unavailable', 503], ['uncertain', 503],
   ['stale', 409], ['draft', 409], ['scope', 422], ['review', 409], ['approval', 403],
   ['busy', 409], ['expired', 409], ['forbidden', 403],
+  ['time', 422], ['limit', 409], ['workflow', 422], ['unknown', 404],
+  ['disabled', 403], ['changed', 409], ['gateway', 503],
 ]);
+const scheduleActions = new Set(['schedules', 'schedule', 'prepareSchedule', 'prepareRemove',
+  'createSchedule', 'removeSchedule']);
+const approvals = new Map([
+  ['preview', 'save'], ['prepareRun', 'run'],
+  ['prepareSchedule', 'createSchedule'], ['prepareRemove', 'removeSchedule'],
+]);
+const commits = new Set(approvals.values());
 const keys = (obj, fields) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
   Object.keys(obj).length === fields.length && fields.every(key => Object.hasOwn(obj, key));
 const text = (value, pattern) => typeof value === 'string' && pattern.test(value);
@@ -35,24 +44,66 @@ function draftOK(d) {
     (d.base === 0 || versionOK(d.base)) && engineOK(d.engine) && graph(d);
 }
 
+const uuid = s => text(s, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+const stamp = s => text(s, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/) && Number.isFinite(Date.parse(s)) &&
+  new Date(s).toISOString().replace('.000Z', 'Z') === s;
+function timing(w) {
+  return Array.isArray(w) && (
+    (w.length === 2 && w[0] === 'once' && stamp(w[1])) ||
+    (w.length === 3 && w[0] === 'daily' && text(w[1], /^(?:[01]\d|2[0-3]):[0-5]\d$/) &&
+      text(w[2], /^(?:UTC|[A-Za-z]+(?:\/[A-Za-z0-9_+-]+){1,3})$/) && w[2].length <= 64));
+}
+function scheduleItem(i) {
+  return keys(i, ['id','name','version','engine','source','definition','when','state','next','slot','run']) &&
+    uuid(i.id) && nameOK(i.name) && versionOK(i.version) && engineOK(i.engine) && sha(i.definition) &&
+    ['ops','mcp','cml','healthy','down','busy','missing','gap'].includes(i.source) && timing(i.when) &&
+    ['active','pending','removing','unlinked','disabled','unconfirmed','completed','running','queued'].includes(i.state) &&
+    (i.next === null || stamp(i.next)) && (i.slot === null || stamp(i.slot)) &&
+    (i.run === null || (uuid(i.run) && i.slot !== null)) &&
+    (i.state !== 'completed' || (i.when[0] === 'once' && i.run !== null && i.next === null));
+}
+
 function validRequest(b) {
+  if (commits.has(b?.action)) return keys(b, ['action', 'ticket']) && sha(b.ticket);
   switch (b?.action) {
+    case 'schedules': return keys(b, ['action']);
+    case 'schedule': return keys(b, ['action','id']) && uuid(b.id);
+    case 'prepareRemove': return keys(b, ['action','id','definition']) && uuid(b.id) && sha(b.definition);
+    case 'prepareSchedule':
+      return keys(b, ['action','name','version','engine','definition','when']) && nameOK(b.name) &&
+        versionOK(b.version) && engineOK(b.engine) && sha(b.definition) && timing(b.when);
     case 'catalog': return keys(b, ['action']);
     case 'load': return keys(b, ['action', 'name', 'version']) && nameOK(b.name) && versionOK(b.version);
     case 'preview': return keys(b, ['action', 'draft']) && draftOK(b.draft);
     case 'prepareRun':
       return keys(b, ['action', 'name', 'version', 'engine', 'definition']) && nameOK(b.name) &&
         versionOK(b.version) && engineOK(b.engine) && sha(b.definition);
-    case 'save':
-    case 'run': return keys(b, ['action', 'ticket']) && sha(b.ticket);
     default: return false;
   }
 }
 
 function matches(b, data) {
-  const saved = () => data.name === b.name && data.version === b.version &&
-    data.definition === b.definition && data.engine === b.engine;
+  const saved = (s = data) => s.name === b.name && s.version === b.version &&
+    s.definition === b.definition && s.engine === b.engine;
   switch (b.action) {
+    case 'schedules':
+      return keys(data, ['items']) && list(data.items, 20, scheduleItem) &&
+        new Set(data.items.map(i => i.id)).size === data.items.length;
+    case 'schedule':
+      return keys(data, ['item']) && scheduleItem(data.item) && data.item.id === b.id;
+    case 'prepareRemove':
+      return keys(data, ['item','binding']) && sha(data.binding) && scheduleItem(data.item) &&
+        data.item.id === b.id && data.item.definition === b.definition;
+    case 'prepareSchedule':
+      return keys(data, ['name','version','definition','engine','routers','steps','when']) &&
+        saved() && graph(data) && isDeepStrictEqual(data.when, b.when);
+    case 'createSchedule':
+      return keys(data, ['status','item']) && scheduleItem(data.item) && saved(data.item) &&
+        isDeepStrictEqual(data.item.when, b.when) && data.item.source === 'ops' &&
+        (data.status === 'existing' || (data.status === 'created' && data.item.state === 'active' &&
+          data.item.next !== null && data.item.run === null && data.item.slot === null));
+    case 'removeSchedule':
+      return keys(data, ['status','id']) && data.status === 'removed' && data.id === b.item.id;
     case 'catalog':
       return keys(data, ['operations']) && list(data.operations, 512, item =>
         keys(item, ['op','provider','output','argument','dependency','effect','local']) &&
@@ -99,15 +150,18 @@ function swampBin({ configPath, home }) {
   return dir + ':/usr/bin:/bin';
 }
 
-export function editorRunner({ installation, root }, run = execFile) {
+export function editorRunner({ installation, root, env = process.env }, run = execFile) {
   return body => new Promise((resolve, reject) => {
     const { home } = installation;
+    const scheduling = scheduleActions.has(body.action);
+    if (scheduling && env.NETCLAW_STUDIO_SCHEDULES !== '1') throw Error('Scheduling disabled');
     const bin = body.action === 'run' && body.engine === 'swamp' ? swampBin(installation) : '/usr/bin:/bin';
     const child = run('/usr/bin/python3', ['-I', '-B', path.join(root, 'scripts/workflow-editor.py')], {
       cwd: path.join(home, 'workspace'), shell: false, encoding: 'utf8', maxBuffer: 1024 * 1024,
-      timeout: body.action === 'run' ? 2400000 : 60000,
+      timeout: body.action === 'run' ? 2400000 : scheduling ? 90000 : 60000,
       env: { HOME: path.dirname(home), PATH: bin, LANG: 'C.UTF-8',
         NETCLAW_RUNTIME: 'openclaw', OPENCLAW_STATE_DIR: home, NETCLAW_STUDIO_EDITOR: '1',
+        ...(scheduling && { NETCLAW_STUDIO_SCHEDULES: '1' }),
         SWAMP_NO_TELEMETRY: '1', SWAMP_NO_INBOX_NOTICE: '1' },
     }, (error, stdout, stderr) => {
       try {
@@ -125,12 +179,15 @@ export function mountStudioEditor(app, options, authorized, available, invoke = 
   const pending = new Map();
   const preparing = new Set();
   let active = 0;
-  let writing = false;
+  // A manual run can take 40 minutes. Schedule changes only use the scheduler
+  // registry lock, so another owner tab can still stop future starts.
+  const writers = new Set();
   app.use(ENDPOINT, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const refuse = (error, status = errors.get(error)) => res.status(status).json({ error });
     if (req.method !== 'POST') return refuse('invalid', 405);
-    if (!authorized(req) || !available() ||
+    const permitted = () => authorized(req) && available(scheduleActions.has(req.body?.action));
+    if (!permitted() ||
         !['http://', 'https://'].some(protocol => req.headers.origin === protocol + req.headers.host) ||
         (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
       return refuse('forbidden');
@@ -141,24 +198,25 @@ export function mountStudioEditor(app, options, authorized, available, invoke = 
     const now = Date.now();
     for (const [key, record] of pending) if (record.until <= now) pending.delete(key);
     let body = req.body;
-    const commit = body.action === 'save' || body.action === 'run';
-    const prepare = body.action === 'preview' || body.action === 'prepareRun';
+    const commit = commits.has(body.action);
+    const prepare = approvals.has(body.action);
     if (commit) {
       const record = pending.get(session);
       if (!record || record.ticket !== body.ticket || record.request.action !== body.action) return refuse('expired');
       pending.delete(session);
       body = record.request;
     }
-    if (active >= 3 || (commit && writing) || (prepare && preparing.has(session))) return refuse('busy');
+    const writer = scheduleActions.has(body.action) ? 'schedules' : 'workflows';
+    if (active >= 3 || (commit && writers.has(writer)) || (prepare && preparing.has(session))) return refuse('busy');
     if (prepare) {
       pending.delete(session);
       preparing.add(session);
     }
-    if (commit) writing = true;
+    if (commit) writers.add(writer);
     active++;
     try {
       const result = await invoke(body);
-      if (!authorized(req) || !available()) return refuse(commit ? 'uncertain' : 'forbidden');
+      if (!permitted()) return refuse(commit ? 'uncertain' : 'forbidden');
       if (keys(result, ['error']) && errors.has(result.error)) return refuse(result.error);
       if (!matches(body, result)) throw Error();
       if (!prepare) return res.json(result);
@@ -166,13 +224,17 @@ export function mountStudioEditor(app, options, authorized, available, invoke = 
       const ticket = randomBytes(32).toString('hex');
       const request = body.action === 'preview'
         ? { action: 'save', draft: result.draft, review: result.review, approve: true }
-        : { ...body, action: 'run', approve: true };
+        : body.action === 'prepareRemove'
+          ? { action: 'removeSchedule', item: result.item, binding: result.binding, approve: true }
+          : { ...body, action: approvals.get(body.action), approve: true };
       pending.set(session, { ticket, request, until: Date.now() + TTL });
+      // Keep the gateway binding inside the one-use ticket, including for pending jobs.
+      if (body.action === 'prepareRemove') return res.json({ item: result.item, ticket });
       return res.json({ ...result, ticket });
     } catch { return refuse(commit ? 'uncertain' : 'unavailable'); }
     finally {
       active--;
-      if (commit) writing = false;
+      if (commit) writers.delete(writer);
       if (prepare) preparing.delete(session);
     }
   });

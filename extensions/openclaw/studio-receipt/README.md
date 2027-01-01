@@ -52,6 +52,8 @@ Copy the **NetClaw run UUID** from history into either lookup. The Swamp run ID 
 
 First [enable scheduling](#install-for-a-single-linux-operator) and open a private webchat with the main agent. Check the saved version, device scope and existing schedules. Only repeatable inputs are eligible. Workflows with one-use inputs cannot be scheduled.
 
+The optional [HUD schedule manager](../../../docs/WORKFLOW-SCHEDULES-HUD.md) uses the same Studio schedule IDs and OpenClaw jobs. A schedule created in one interface is visible in the other. The browser has separate opt-ins.
+
 ```text
 /studio-schedule help
 /studio-schedule list

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { workspaceFetch } from '../shared/runtime-client.js';
+import { post } from './studio-editor-client.js';
+import StudioSchedules from './StudioSchedules.jsx';
 import { ENGINE, versionKey, validSnapshot, sameGraph } from './studio-model.js';
 import { REPORT, STATUS, SUBNET, argumentNames, digest, engines, starter, reviewedCatalog, fromDraft,
   toDraft, addNode, moveNode, draftIssue, sameSteps, sameDraft } from './studio-editor-model.js';
@@ -26,21 +27,6 @@ const isWrite = rule => rule?.effect === 'private-snapshot';
 const snapshotNotice = 'One-use private write. A successful snapshot reserves its alias. It cannot be overwritten. Check history before any new attempt.';
 const actions = { catalog:'Reading reviewed operations', load:'Loading saved definition', preview:'Checking draft',
   save:'Saving one version', prepareRun:'Checking execution scope', run:'Running and verifying the GAIT report' };
-
-async function post(installationId, request) {
-  const response = await workspaceFetch('/api/hud/studio/editor', {
-    method:'POST', credentials:'same-origin', cache:'no-store',
-    headers:{ 'Content-Type':'application/json', 'X-NetClaw-Installation':installationId },
-    body:JSON.stringify(request),
-  });
-  const result = await response.json();
-  if (!response.ok) {
-    const error = Error('Studio refused');
-    error.code = result?.error;
-    throw error;
-  }
-  return result;
-}
 
 function EngineChoice({ label, value, onChange }) {
   return <label>{label}<select value={value} onChange={e => onChange(e.target.value)}>
@@ -260,7 +246,8 @@ function matchesRun(report, saved, engine) {
     sameGraph(report.steps, saved.steps);
 }
 
-export default function StudioEditor({ installationId, workflows, onExit, Report, setRecovery }) {
+export default function StudioEditor({ installationId, workflows, onExit, Report, setRecovery, recovery, schedulesEnabled, refresh }) {
+  const [scheduling, schedule] = useState(false);
   const [catalog, setCatalog] = useState(null);
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState(null);
@@ -384,6 +371,10 @@ export default function StudioEditor({ installationId, workflows, onExit, Report
     if (destination === 'library') onExit(saved);
     else reset(null);
   }
+  if (schedulesEnabled && scheduling && saved) return <StudioSchedules
+    {...{ installationId, saved, recovery, setRecovery, Report, refresh }}
+    onEditor={() => schedule(false)} onExit={() => onExit(saved)}/>;
+
   const phase = report ? 'Verified report' : review ? (saved ? 'Review run' : 'Review version') :
     saved ? 'Saved version' : form ? 'Draft' : 'Choose a starting point';
   return <div className="workflow-studio we-editor">
@@ -416,6 +407,7 @@ export default function StudioEditor({ installationId, workflows, onExit, Report
               setRunEngine(value); setReview(null); setMessage(''); setReport(null);
             }}/>
             {!review && <button className="primary" onClick={prepare}>Review run</button>}
+            {schedulesEnabled && !review && <button onClick={() => schedule(true)}>Schedule workflow</button>}
           </div>}
         </section>
         {review && <Approval review={review} catalog={catalog} onApprove={approve} onCancel={() => setReview(null)}/>}

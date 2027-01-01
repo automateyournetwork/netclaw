@@ -238,6 +238,33 @@ def view(home, item, available):
                 slot=item.get("slot"), run=item.get("run"))
 
 
+def unregister(home, cfg, root, item, available):
+    """Remove while holding locked(home). Revocation precedes any gateway write."""
+    item["state"] = "removing"
+    persist(root, item)
+    job = lookup(home, item, available)
+    if job:
+        require(gateway(cfg, "remove", id=job["id"]).get("removed") is True, "Removal unconfirmed.")
+    (root / item["id"]).unlink()
+    return dict(status="removed", id=item["id"])
+
+
+def register(home, cfg, root, target, when, sha):
+    """Persist a validated intent while holding locked(home), before the RPC.
+
+    An ambiguous response can only be inspected or removed. Repeating create
+    cannot register a second job.
+    """
+    item = dict(id=str(uuid.uuid4()), args=target, when=when, sha=sha, state="pending")
+    persist(root, item)
+    job = gateway(cfg, "add", **job_spec(home, item))
+    require(matches(home, item, job) and job["enabled"] is True and job["state"].get("nextRunAtMs"),
+            "Unconfirmed cron registration.")
+    item.update(job=job["id"], state="active")
+    persist(root, item)
+    return item, job
+
+
 def manage(home, cfg, args):
     with locked(home) as root:
         saved = records(root)
@@ -251,15 +278,7 @@ def manage(home, cfg, args):
             available = jobs(cfg)
             if args[0] == "show":
                 return dict(status="show", items=[view(home, item, available)])
-            # Revoke the local binding first. If removal is interrupted, no new
-            # worker may claim this schedule. Never delete a modified or foreign job.
-            item["state"] = "removing"
-            persist(root, item)
-            job = lookup(home, item, available)
-            if job:
-                require(gateway(cfg, "remove", id=job["id"]).get("removed") is True, "Removal unconfirmed.")
-            (root / item["id"]).unlink()
-            return dict(status="removed", id=item["id"])
+            return unregister(home, cfg, root, item, available)
         require(args[:1] == ["create"], "Invalid request.")
         target, when = args[1:5], args[5:]
         try:
@@ -281,15 +300,7 @@ def manage(home, cfg, args):
             timing(when, creating=True)
         except ValueError:
             return dict(error="time")
-        # Persist the intent before the RPC. An ambiguous response can only be
-        # inspected or removed. Repeating create cannot register a second job.
-        item = dict(id=str(uuid.uuid4()), args=target, when=when, sha=sha, state="pending")
-        persist(root, item)
-        job = gateway(cfg, "add", **job_spec(home, item))
-        require(matches(home, item, job) and job["enabled"] is True and job["state"].get("nextRunAtMs"),
-                "Unconfirmed cron registration.")
-        item.update(job=job["id"], state="active")
-        persist(root, item)
+        item, job = register(home, cfg, root, target, when, sha)
         return dict(status="created", items=[view(home, item, [job])])
 
 

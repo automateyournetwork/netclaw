@@ -1,0 +1,36 @@
+.we-entry .we-manage { margin-left: auto; }
+.sc-manager .sc-form { margin-block: 24px; }
+.sc-manager .sc-form input { color-scheme: dark; }
+.sc-manager .sc-form label:last-of-type { flex-basis: 245px; }
+.sc-manager .sc-history button { overflow-wrap: anywhere; }
+.sc-manager .sc-history button > small { color: var(--soft); }
+.sc-manager .sc-swipe { display: none; }
+@container (max-width: 800px) {
+  .sc-manager .sc-swipe { display: block; margin-bottom: 10px; }
+}
+.sc-manager .sc-state, .sc-manager .sc-status > strong {
+  text-transform: uppercase;
+  font: 600 .72rem/1.4 ui-monospace, monospace;
+  letter-spacing: .035em;
+}
+.sc-manager [data-state] { color: #ffce96; }
+.sc-manager [data-state=active], .sc-manager [data-state=completed] { color: #88e3c9; }
+.sc-manager [data-state=running], .sc-manager [data-state=queued] { color: #9bceff; }
+.sc-manager [data-state=unconfirmed], .sc-manager [data-state=unlinked] { color: #ffa897; }
+.sc-manager .sc-status {
+  background: #101f2b;
+  border-left: 3px solid currentColor;
+  border-radius: 3px;
+  padding: 12px 16px;
+  margin: 18px 0;
+}
+.sc-manager .sc-status p { color: #cfdae7; margin-top: 4px; }
+.sc-manager .sc-detail h2 { margin-top: 12px; }
+.sc-manager .sc-detail details { margin-top: 14px; font-size: .85rem; }
+.sc-manager .sc-detail summary { cursor: pointer; color: #b4cff0; margin-bottom: 8px; }
+.sc-manager .sc-detail code { user-select: all; }
+.sc-manager .ws-evidence > div { margin-block: 13px; }
+@container (max-width: 650px) {
+  .sc-manager .we-actions button { flex: 1 1 auto; }
+  .sc-manager .we-actions { width: 100%; }
+}
