@@ -55,6 +55,12 @@ fi
 (cd "$HUD_UPGRADE_UI" && node --input-type=module -e 'await import("vite"); await import("react"); await import("three");') || {
   echo 'HUD dependencies unavailable. Review --apply --install-deps.' >&2; exit 1;
 }
+# An optional native binding can load, then crash when Node exits. Check the
+# child status before accepting an existing install or rebuilding HUD assets.
+(ulimit -c 0 && node "$HUD_UPGRADE_UI/scripts/check-ssh-runtime.mjs") || {
+  echo 'HUD SSH client failed to load or exit cleanly. Use Node and npm from the same distribution, then rerun with --apply --install-deps. See docs/HUD-ACCESS.md.' >&2
+  exit 1
+}
 echo "HUD source and prerequisites ready: $HUD_UPGRADE_UI"
 if [[ "$HUD_UPGRADE_APPLY" != true ]]; then
   echo 'Check complete. No files or services changed. Use --apply to build this checkout.'

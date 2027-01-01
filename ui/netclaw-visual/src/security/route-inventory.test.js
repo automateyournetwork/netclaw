@@ -21,6 +21,7 @@ import { createProtectedServer, readProtectedServerConfig } from '../hud-server/
 import { buildProtectedManifest, sha256 } from '../hud-server/protected-assets.js';
 import { ProtectedError } from '../hud-server/protected-client.js';
 import { ensureLocalAccess, OPEN_PATH } from './local-auth.js';
+import { assertHudRefusal, assertHudRunning, stopHud } from './fixtures/hud-child.js';
 
 const ui = fileURLToPath(new URL('../..', import.meta.url));
 const preload = fileURLToPath(new URL('./fixtures/route-dump.preload.cjs', import.meta.url));
@@ -66,7 +67,7 @@ function upgrade(port, headers = {}) {
   });
 }
 
-async function startLocal(t, extra = {}) {
+async function startLocal(t, extra = {}, refusal) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'route-inventory-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, 'home');
@@ -82,13 +83,18 @@ async function startLocal(t, extra = {}) {
     PATH: process.env.PATH, HOME: root, NETCLAW_RUNTIME: 'openclaw', OPENCLAW_STATE_DIR: home,
     OPENCLAW_CONFIG_PATH: path.join(home, 'openclaw.json'), HUD_PORT: String(port), HUD_UI_PORT: String(port === 65535 ? 65534 : port + 1),
     NETCLAW_TESTBED_FILE: path.join(root, 'testbed.yaml'), BGP_API_PORT: '9', NETCLAW_ROUTE_DUMP: dump, ...extra } });
+  if (refusal) {
+    await assertHudRefusal(child, refusal);
+    assert.equal(fs.existsSync(dump), false, 'the refused HUD must not expose a route table');
+    return;
+  }
   let output = ''; child.stdout.on('data', d => { output += d; }); child.stderr.on('data', d => { output += d; });
-  t.after(async () => { if (child.exitCode === null) { child.kill('SIGTERM'); await once(child, 'exit'); } });
+  t.after(() => stopHud(child));
   // The dump may be observed mid-write under load: wait for a complete JSON document.
   const complete = () => { try { return JSON.parse(fs.readFileSync(dump, 'utf8')); } catch { return null; } };
   let table = null;
   for (let n = 0; n < 200 && !(table = complete()); n++) {
-    assert.equal(child.exitCode, null, output);
+    assertHudRunning(child, output);
     await new Promise(r => setTimeout(r, 50));
   }
   assert.ok(table, `route dump missing:\n${output}`);
@@ -134,7 +140,7 @@ test('local HUD: every route is classified and every non-public route refuses un
 
 test('spec 210 FR-015: the removed legacy switch can no longer open any route', async t => {
   // The server refuses to start, so no route (and no /ws) is ever served keyless.
-  await assert.rejects(startLocal(t, { NETCLAW_HUD_LEGACY_LOCAL: '1' }), /legacy_local_removed|exit|null/);
+  await startLocal(t, { NETCLAW_HUD_LEGACY_LOCAL: '1' }, /legacy_local_removed/);
 });
 
 // ---- protected (named-session) server ------------------------------------------

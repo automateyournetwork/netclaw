@@ -7,7 +7,7 @@ import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { assertHudRefusal, assertHudRunning, stopHud } from './fixtures/hud-child.js';
 import { fileURLToPath } from 'node:url';
 import { ensureLocalAccess, readLocalAccess, mintOpenCode, createLocalAuth, envKeysAllowed, localAccessFile } from './local-auth.js';
 import { Bindings } from '../hud-server/bindings.js';
@@ -28,22 +28,23 @@ function fixtureHome(t) {
   fs.writeFileSync(path.join(home, '.env'), '', { mode: 0o600 });
   return { root, home };
 }
-async function startServer(t, { root, home }, extra = {}) {
+async function startServer(t, { root, home }, extra = {}, refusal) {
   const port = await freePort();
+  fs.writeFileSync(path.join(root, 'testbed.yaml'), 'devices: {}\n');
   const child = spawn(process.execPath, ['server.js'], { cwd: ui, stdio: ['ignore', 'pipe', 'pipe'], env: {
     PATH: process.env.PATH, HOME: root, NETCLAW_RUNTIME: 'openclaw', OPENCLAW_STATE_DIR: home,
     OPENCLAW_CONFIG_PATH: path.join(home, 'openclaw.json'), HUD_PORT: String(port), HUD_UI_PORT: String(port === 65535 ? 65534 : port + 1),
     NETCLAW_TESTBED_FILE: path.join(root, 'testbed.yaml'), ...extra } });
+  if (refusal) return assertHudRefusal(child, refusal);
   let output = ''; child.stdout.on('data', d => { output += d; }); child.stderr.on('data', d => { output += d; });
-  t.after(async () => { if (child.exitCode === null) { child.kill('SIGTERM'); await once(child, 'exit'); } });
-  fs.writeFileSync(path.join(root, 'testbed.yaml'), 'devices: {}\n');
+  t.after(() => stopHud(child));
   const url = `http://127.0.0.1:${port}`;
   for (let n = 0; n < 200; n++) {
-    if (child.exitCode !== null) return { child, output, url, port, exited: true };
-    try { if ((await fetch(url + '/api/runtime')).ok) break; } catch { /* starting */ }
+    assertHudRunning(child, output);
+    try { if ((await fetch(url + '/api/runtime')).ok) return { url, port }; } catch { /* starting */ }
     await new Promise(r => setTimeout(r, 50));
   }
-  return { child, url, port, output: () => output };
+  assert.fail(`HUD did not start\n${output}`);
 }
 function upgrade(port, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -93,7 +94,6 @@ test('PUT /api/env accepts catalog and existing keys, never process-control vari
 test('real local HUD refuses unauthenticated callers and admits the open link once', { timeout: 30000 }, async t => {
   const fixture = fixtureHome(t);
   const server = await startServer(t, fixture);
-  assert.ok(!server.exited, server.output);
   const key = readLocalAccess(fixture.home, ID);
   // No Origin, no key: every protected route and the WebSocket upgrade are refused.
   for (const [method, route, body] of [['PUT', '/api/env', { updates: { NETBOX_URL: 'http://x' } }], ['GET', '/api/mcp/configuration'], ['GET', '/api/testbed/raw'], ['POST', '/api/hud/session'], ['GET', '/api/graph']]) {
@@ -155,17 +155,13 @@ test('a 0644 key file stops startup', { timeout: 30000 }, async t => {
   const fixture = fixtureHome(t);
   fs.writeFileSync(localAccessFile(fixture.home), JSON.stringify({ schemaVersion: 1, installationId: ID, key: 'a'.repeat(64) }), { mode: 0o644 });
   fs.chmodSync(localAccessFile(fixture.home), 0o644);
-  const server = await startServer(t, fixture);
-  assert.equal(server.exited, true);
-  assert.notEqual(server.child.exitCode, 0);
+  await startServer(t, fixture, {}, /local_access_unsafe/);
 });
 
 test('spec 210 FR-015: NETCLAW_HUD_LEGACY_LOCAL stops startup with legacy_local_removed', { timeout: 30000 }, async t => {
   for (const value of ['1', '0', '']) {
     const fixture = fixtureHome(t);
-    const server = await startServer(t, fixture, { NETCLAW_HUD_LEGACY_LOCAL: value });
-    assert.equal(server.exited, true, 'the HUD must not start with the removed switch set');
-    assert.equal(server.child.exitCode, 1);
+    await startServer(t, fixture, { NETCLAW_HUD_LEGACY_LOCAL: value }, /legacy_local_removed/);
   }
 });
 

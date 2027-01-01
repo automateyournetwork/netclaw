@@ -9,7 +9,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
-import { once } from 'node:events';
+import { assertHudRunning, stopHud } from './fixtures/hud-child.js';
 import { fileURLToPath } from 'node:url';
 import { Bindings } from '../hud-server/bindings.js';
 import { ensureLocalAccess, mintOpenCode } from './local-auth.js';
@@ -37,10 +37,14 @@ async function start(t) {
     OPENCLAW_CONFIG_PATH: path.join(home, 'openclaw.json'), HUD_PORT: String(port), HUD_UI_PORT: String(port + 1),
     NETCLAW_TESTBED_FILE: path.join(root, 'testbed.yaml'), NETCLAW_HUD_AUTH: 'itential', NETCLAW_HUD_SIGNIN_URL: SIGNIN } });
   child.stdout.resume(); child.stderr.resume();
-  t.after(async () => { if (child.exitCode === null) { child.kill('SIGTERM'); await once(child, 'exit'); } });
+  t.after(() => stopHud(child));
   const url = `http://127.0.0.1:${port}`;
-  for (let n = 0; n < 200; n++) { try { if ((await fetch(url + '/api/runtime')).ok) break; } catch { /* starting */ } await new Promise(r => setTimeout(r, 50)); }
-  return { url, key, home };
+  for (let n = 0; n < 200; n++) {
+    assertHudRunning(child);
+    try { if ((await fetch(url + '/api/runtime')).ok) return { url, key, home }; } catch { /* starting */ }
+    await new Promise(r => setTimeout(r, 50));
+  }
+  assert.fail('Itential HUD did not start');
 }
 
 function borderLink(key, origin, identity = { u: 'pat@example.com', g: ['admins'], r: 'admin', p: 'platform.example', j: 'a'.repeat(24) }) {
