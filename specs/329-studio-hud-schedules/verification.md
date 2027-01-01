@@ -21,6 +21,12 @@ All four scheduled reports were healthy. Each made one verified calculator call 
 
 The two pairs ran in native-first order. The VM also ran offline tests during this exercise. No claim is made about typical performance, chat latency, token savings, a second calendar day, physical devices or CML behavior. Overlaps, stale bindings and interrupted gateway writes used fixtures. The [product review](tasks.md) describes the simulated operator checks.
 
+## Browser evidence
+
+The [four timer measurements](evidence/results.json) use milliseconds and UTC slots. The original Chromium captures show the same saved version under [one-time native review](evidence/review-once-native.png) and [daily Swamp review](evidence/review-daily-swamp.png). The definition digest identifies the test workflow. The review screens precede registration. The isolated HUD had chat disconnected.
+
+The [unconfirmed creation warning](evidence/lost.png) belongs to the separate Toronto recovery test below. The [empty schedule list](evidence/empty.png) shows the isolated registry after cleanup. The independent gateway check confirmed there were no remaining test jobs. The original qualification jobs used a different registry.
+
 ## Recovery, authorization and cleanup
 
 - Changing the engine invalidated the displayed confirmation. Creation used keyboard approval. Authenticated requests for an unknown schedule returned HTTP 404. The 390-pixel schedule view kept its controls in the panel.

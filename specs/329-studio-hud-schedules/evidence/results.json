@@ -1,0 +1,42 @@
+[
+  {
+    "engine": "native",
+    "status": "HEALTHY",
+    "slot": "2027-01-01T02:51:00Z",
+    "ms": 2661.519,
+    "addresses": 32,
+    "usable": 30,
+    "provider": "subnet_calculator",
+    "verified": true
+  },
+  {
+    "engine": "swamp",
+    "status": "HEALTHY",
+    "slot": "2027-01-01T02:51:30Z",
+    "ms": 5765.039,
+    "addresses": 32,
+    "usable": 30,
+    "provider": "subnet_calculator",
+    "verified": true
+  },
+  {
+    "engine": "native",
+    "status": "HEALTHY",
+    "slot": "2027-01-01T02:54:00Z",
+    "ms": 2511.876,
+    "addresses": 32,
+    "usable": 30,
+    "provider": "subnet_calculator",
+    "verified": true
+  },
+  {
+    "engine": "swamp",
+    "status": "HEALTHY",
+    "slot": "2027-01-01T02:55:00Z",
+    "ms": 6560.212,
+    "addresses": 32,
+    "usable": 30,
+    "provider": "subnet_calculator",
+    "verified": true
+  }
+]
