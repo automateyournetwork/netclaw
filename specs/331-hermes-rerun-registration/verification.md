@@ -36,12 +36,12 @@ The pinned Hermes interpreter cannot `import yaml`; it can import `ruamel.yaml`.
 | Suite | Result |
 | --- | --- |
 | `installer`, `reconcile`, `workflow-studio` | PASS |
-| `unit` | FAIL: 6 tests, the same 6 that fail on the base commit here |
+| `unit` | FAIL. This change added one failure; see the follow-up below |
 | `setup-installer` | FAIL: 3 tests, the same 3 that fail on the base commit here |
 | `hermes-hud` | ERROR: this container's Node is older than the suite requires |
 | `n2n` | Affected test files only: 231 passed, 9 skipped. The full suite was stopped after about 10 minutes and has no result |
 
-Failing before and after the change: `test_installer_tui` (2), `test_mcp_environment_isolation[cisco-psirt]`, `test_rag_url` (2), `test_store_gait_audit` (1), and three `PythonSelect` tests in `test_setup_entrypoints`. The cause of each was not investigated.
+Seen failing before and after the change: `test_installer_tui` (2), `test_mcp_environment_isolation[cisco-psirt]`, `test_rag_url` (2), `test_store_gait_audit` (1), and three `PythonSelect` tests in `test_setup_entrypoints`. The cause of each was not investigated.
 
 ## Not tested
 
@@ -49,3 +49,17 @@ Failing before and after the change: `test_installer_tui` (2), `test_mcp_environ
 - A Hermes gateway or agent turn using a newly added server.
 - `nvd-cve` with a real key: NEEDS_LIVE_CREDENTIALS.
 - No GAIT session was recorded for this work.
+
+## Follow-up: the failure this change added (T011)
+
+The merged change (#616) added `python3 -c "$check"` to `install-steps.sh`. `test_f023_scripts_never_paste_paths_into_python_source` forbids `$` in such a command, so it began to fail in CI. The text was fixed, not a pasted path, so this broke the rule without the unsafe behavior it guards against.
+
+The result first recorded here for `unit`, "the same 6 that fail on the base commit", was wrong. The runner prints only the end of a long log, which cut off the first group of tests, including this failure.
+
+The code now sits in single quotes in `_has_yaml`. Behavior is the same. Checked in the same container, one test file at a time with complete output:
+
+- `test_f023...` passes, as do all 33 cases in `test_hermes_rerun_registration.py`.
+- The other 11 `unit` failures are the same 11 on `6db4396c`. CI shows fewer, so some are probably specific to this container.
+- `_has_yaml` accepts a real interpreter with PyYAML and the pinned Hermes one, which has only `ruamel.yaml`. It rejects one with neither.
+- `installer` and `reconcile` PASS. `setup-installer` has the same 3 failures as before.
+- The repository checks listed above pass again. The full installer comparison was not repeated.

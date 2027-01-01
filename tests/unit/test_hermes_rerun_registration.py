@@ -176,7 +176,7 @@ def test_installer_selects_an_interpreter_with_a_yaml_library(tmp_path, runtime,
     tool(bin_dir/'hermes', f'#!{interpreter}\n')
     text = (ROOT/'scripts/lib/install-steps.sh').read_text()
     functions = ''.join(text[text.index('\n'+name+'() {'):text.index('\n}\n', text.index('\n'+name+'() {'))+3]
-                        for name in ('_hermes_interpreter', '_readiness_python'))
+                        for name in ('_hermes_interpreter', '_has_yaml', '_readiness_python'))
     result = subprocess.run(['bash', '-euc', functions+'\n_readiness_python'], capture_output=True, text=True,
                             env={'PATH':f'{bin_dir}:/usr/bin:/bin', 'RUNTIME':runtime})
     assert result.returncode == 0, result.stderr

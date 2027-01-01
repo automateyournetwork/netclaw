@@ -10,3 +10,4 @@
 - [x] T008 Run the repository checks and affected suites; record results in `verification.md`
 - [x] T009 Run the changed steps against the pinned Hermes in a disposable environment
 - [ ] T010 Agree the patch version with maintainers and prepare the release files
+- [x] T011 Follow-up: keep `$` out of `python3 -c "..."` in `install-steps.sh`, which `test_f023_scripts_never_paste_paths_into_python_source` forbids
