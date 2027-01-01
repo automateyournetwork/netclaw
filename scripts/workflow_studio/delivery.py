@@ -126,8 +126,8 @@ def _direct(home, args, *, expected_definition=None, schedule=None):
     studio.require_local(home)
     require(Path.cwd() == home / "workspace", "Active OpenClaw workspace required.")
     request = target(home, ["run", *args])
-    if schedule is not None:
-        require(request["definition"] == expected_definition, "Scheduled definition changed. Review again.")
+    if schedule is not None or expected_definition is not None:
+        require(request["definition"] == expected_definition, "Saved definition changed. Review again.")
     challenge = str(uuid.uuid4())
     output = studio.execute(home, "compose " + " ".join(request["args"]), chat=True,
                             command_binding=(request["definition"], challenge), command_schedule=schedule)

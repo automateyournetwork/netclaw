@@ -12,6 +12,11 @@ const digest = /^[a-f0-9]{64}$/;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const same = (a, b) => a.name === b.name && a.version === b.version && a.definition === b.definition;
 export const versionKey = flow => flow.name + ' v' + flow.version;
+export function sameGraph(a, b) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((s,i) =>
+    s?.id === b[i]?.id && s?.op === b[i]?.op && Array.isArray(s?.after) &&
+    JSON.stringify(s.after) === JSON.stringify(b[i].after));
+}
 export const noTurn = run => ['direct', 'scheduled'].includes(run.trigger);
 
 export function studioVisible(runtime) {

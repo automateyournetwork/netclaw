@@ -244,7 +244,8 @@ def perform(db, directory, operation, verb, name, draft, audit):
     return header + "\n" + render(report), report
 
 
-def execute(home, text, *, chat=False, chat_request=None, command_binding=None, command_schedule=None):
+def execute(home, text, *, chat=False, chat_request=None, command_binding=None, command_schedule=None,
+            editor_review=None):
     directory, db = open_store(home)
     operation = str(uuid.uuid4())
     trail = Path(os.environ.get("N2N_GAIT_DIR", home / "n2n/gait")).expanduser()
@@ -273,6 +274,12 @@ def execute(home, text, *, chat=False, chat_request=None, command_binding=None, 
             else:
                 verb, name, draft = parse(text)
             audit.update(action=verb, workflow=digest(name) if name else None)
+            if editor_review is not None:
+                if (not chat or chat_request is not None or command_binding is not None
+                        or not composing or verb != "draft-ops" or not re.fullmatch("[a-f0-9]{64}", editor_review)
+                        or not draft or not re.fullmatch(r"new|v[1-9][0-9]{0,7}", draft[0])):
+                    raise bgp.Refused("Expected a reviewed editor draft.")
+                audit.update(action="save", definition=editor_review)
             if command_binding is not None:
                 # Bind the exact saved version under the same write transaction as dispatch.
                 # The direct command cannot create a draft or represent a model-mediated turn.
@@ -299,6 +306,14 @@ def execute(home, text, *, chat=False, chat_request=None, command_binding=None, 
                 branch = session.preflight()
             if composing:
                 result, report = composer.perform(db, directory, operation, verb, name, draft, audit, record)
+                if editor_review is not None:
+                    # The draft is private to this transaction. Composer enforces the base
+                    # and rejects an existing chat draft before any version can be saved.
+                    if audit["definition"] != editor_review:
+                        raise bgp.Refused("The reviewed definition changed.")
+                    verb = "save"
+                    result, report = composer.perform(db, directory, operation, verb, name,
+                                                      [editor_review[:16]], audit, record)
                 if chat and report:
                     if command_binding is not None:
                         report["origin"] = COMMAND_ORIGIN

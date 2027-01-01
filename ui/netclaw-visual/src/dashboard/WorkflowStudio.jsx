@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { workspaceFetch } from '../shared/runtime-client.js';
+import StudioEditor from './StudioEditor.jsx';
 import { AUDIT, COUNTERS, ENGINE, METRICS, TRIGGER, WINDOWS, noTurn, summarize,
-  validLibrary, validSnapshot, versionKey } from './studio-model.js';
+  sameGraph, validLibrary, validSnapshot, versionKey } from './studio-model.js';
 import './workflow-studio.css';
 
 const root = '/api/hud/studio';
@@ -284,12 +285,15 @@ function Window({ flow, installationId, limit, offset, onPage, tab, refresh }) {
   const query = new URLSearchParams({name: flow.name, version: flow.version, limit, offset});
   const { data, loading, failed } = useRead(root + '/runs?' + query, installationId, refresh);
   if (loading) return <Notice>Verifying saved runs with GAIT…</Notice>;
-  if (failed || !validSnapshot(data, flow, limit) || data.offset !== offset || typeof data.hasMore !== 'boolean') {
+  if (failed || !validSnapshot(data, flow, limit) || data.offset !== offset || typeof data.hasMore !== 'boolean' ||
+      (flow.exact && !data.runs.every(r => sameGraph(r.steps,flow.steps)))) {
     return <Notice error>Run evidence could not be verified for this version. Check local access and refresh Workflow Studio.</Notice>;
   }
   const { runs, hasMore } = data;
-  if (!runs.length && !offset) return <Notice>No completed runs for this version. The saved workflow is available above.</Notice>;
+  const graph = flow.exact && <Graph flow={flow}/>;
+  if (!runs.length && !offset) return <>{graph}<Notice>No completed runs for this version. The saved workflow is available above.</Notice></>;
   return <>
+    {graph}
     <div className="ws-line ws-paging">
       <span role="status">{runs.length ? (offset === 0 ? 'Latest ' + runs.length + (runs.length === 1 ? ' run' : ' runs') : 'Runs ' + (offset + 1) + '–' + (offset + runs.length) + ' from newest') : 'No runs in this window'}</span>
       <div><button disabled={!offset} onClick={() => onPage(offset - limit)}>← Newer</button>
@@ -300,9 +304,36 @@ function Window({ flow, installationId, limit, offset, onPage, tab, refresh }) {
   </>;
 }
 
-export default function WorkflowStudio({ installationId, refresh }) {
-  const { data, loading, failed } = useRead(root, installationId, refresh);
-  const [selected, select] = useState(null);
+export default function WorkflowStudio({ installationId, refresh, editorEnabled = false, recovery, setRecovery }) {
+  const [editor, setEditor] = useState(null);
+  const [revision, bump] = useState(0);
+  const [focus, setFocus] = useState(null);
+  const snapshot = useRead(root, installationId, [refresh,revision]);
+  if (editorEnabled && editor) return <StudioEditor installationId={installationId} workflows={editor} setRecovery={setRecovery}
+    Report={Report} onExit={item => {
+      setFocus(item && {name:item.name,version:item.version,definition:item.definition,
+        steps:item.steps.map(({id,op,after}) => ({id,op,after}))});
+      setEditor(null);
+      bump(n => n + 1);
+    }}/>;
+  return <>
+    {editorEnabled && recovery && <div className="we-entry ws-line">
+      <p role="alert">{recovery} No automatic retry.</p>
+      <button onClick={() => setRecovery('')}>Dismiss after checking history</button>
+    </div>}
+    {editorEnabled && <div className="we-entry ws-line">
+      <div><strong>Visual editor</strong><p>Create a workflow or open a saved operations version.</p></div>
+      <button className="primary" disabled={snapshot.loading || !!recovery} onClick={() =>
+        setEditor(validLibrary(snapshot.data) ? snapshot.data.workflows : [])}>Open visual editor</button>
+    </div>}
+    {/* The request key must not become a React key and reset the selected version on refresh. */}
+    <Library data={snapshot.data} loading={snapshot.loading} failed={snapshot.failed}
+      {...{installationId, refresh, focus, editorEnabled}}/>
+  </>;
+}
+
+function Library({ data, loading, failed, installationId, refresh, focus, editorEnabled }) {
+  const [selected, select] = useState(focus);
   const [limit, setLimit] = useState(10);
   const [offset, setOffset] = useState(0);
   const [tab, setTab] = useState('Reports');
@@ -312,18 +343,23 @@ export default function WorkflowStudio({ installationId, refresh }) {
   }, [selected, data]);
   if (loading) return <Notice>Loading saved workflows…</Notice>;
   if (failed || !validLibrary(data)) return <Notice error>Workflow library unavailable. Check your local owner session and refresh.</Notice>;
-  if (!data.workflows.length) return <Notice>No saved workflows. Draft and approve a version in Workflow Studio chat first.</Notice>;
+  if (!data.workflows.length) return <Notice>No saved workflows. {editorEnabled ? 'Open the visual editor to create your first version.' : 'Draft and approve a version in Workflow Studio chat first.'}</Notice>;
   if (!selected) return <Notice>Opening first saved version…</Notice>;
-  const flow = data.workflows.find(item => versionKey(item) === versionKey(selected) && item.definition === selected.definition);
+  // Only a verified editor load/save may supplement a full index. An indexed entry always wins.
+  const omitted = editorEnabled && focus && data.workflows.length === 100 &&
+    validLibrary({workflows:[focus]}) && !data.workflows.some(item => versionKey(item) === versionKey(focus));
+  const choices = omitted ? [{...focus,exact:true}, ...data.workflows] : data.workflows;
+  const flow = choices.find(item => versionKey(item) === versionKey(selected) &&
+    item.definition === selected.definition && sameGraph(item.steps, selected.steps));
   return <div className="workflow-studio">
     <div className="ws-controls">
       <label>Saved workflow and version
         <select value={flow ? versionKey(flow) : ''} onChange={e => {
-          select(data.workflows.find(item => versionKey(item) === e.target.value));
+          select(choices.find(item => versionKey(item) === e.target.value));
           setOffset(0);
         }}>
           {!flow && <option value="" disabled>Select a version</option>}
-          {data.workflows.map(w => <option key={versionKey(w)} value={versionKey(w)}>{versionKey(w)}</option>)}
+          {choices.map(w => <option key={versionKey(w)} value={versionKey(w)}>{versionKey(w)}</option>)}
         </select>
       </label>
       <label>Runs per page
@@ -334,7 +370,7 @@ export default function WorkflowStudio({ installationId, refresh }) {
       <span className="eyebrow">Private library · {data.workflows.length} versions</span>
     </div>
     {!flow ? <Notice error>The selected version changed or is no longer listed. Check the saved version before selecting it again.</Notice> : <>
-      <Graph key={flow.definition} flow={flow}/>
+      {!flow.exact && <Graph key={flow.definition} flow={flow}/>}
       <div className="ws-tabs" role="group" aria-label="Workflow views">
         {['Reports','Compare engines','Token usage','Chat commands'].map(label =>
           <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}

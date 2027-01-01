@@ -2293,6 +2293,12 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 
 ## Workflow Studio pilot
 
+[Browse saved reports in the HUD](docs/WORKFLOW-HUD.md) or
+[build a workflow in the visual editor](docs/WORKFLOW-EDITOR.md).
+The local Linux OpenClaw owner can opt in to editing, save an immutable
+version, then approve a run on native NetClaw or optional Swamp.
+The HUD defaults to read-only Studio access.
+
 [Check saved approvals and generate standard reports](docs/WORKFLOW-REPORTS.md).
 Add reviewed read operations independently. Retrieve one verified report or a batch
 in saved step order. Compare paired native and Swamp runs, including cached

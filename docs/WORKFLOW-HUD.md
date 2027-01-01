@@ -1,6 +1,8 @@
 # Review Workflow Studio runs in the NetClaw HUD
 
-Use **Workflow Studio** to find a saved report, check its GAIT evidence and compare native NetClaw with optional Swamp. The Studio view is read-only. Opening a report, refreshing history or copying a command never runs the workflow, calls a model or contacts a router.
+Use **Workflow Studio** to find a saved report, check its GAIT evidence and compare native NetClaw with optional Swamp. The default HUD is read-only. Opening a report, refreshing history or copying a command never runs the workflow, calls a model or contacts a router.
+
+To build, review and run an operations workflow from the browser, see the [optional visual editor](WORKFLOW-EDITOR.md). The editor requires a separate local owner opt-in.
 
 ## Open your library
 
@@ -30,12 +32,14 @@ Inspect pair identities before interpreting the numbers. Pairs are listed oldest
 | What you see | How to interpret it |
 |---|---|
 | Measured | Total tokens equal cached input plus uncached input plus output. Reasoning is included in output. |
-| No model turn | Direct commands and scheduled runs use deterministic execution. Model counters and reply scores do not apply. |
+| No model turn | Direct commands, visual editor runs and scheduled runs use deterministic execution. Model counters and reply scores do not apply. |
 | Usage unknown | The retained evidence lacks a verified measurement. A missing count cannot establish savings. |
 
 For assisted runs, compare **Model calls** as well as cached and uncached input. Both engines run a saved graph. An agent may spend tokens looking up instructions, launching the workflow, waiting and replying. More cached input can coincide with more tokens overall. Actual billing depends on the applicable rates. The HUD's chat context and account limits describe a different scope.
 
 ## Start a new run deliberately
+
+The [visual editor](WORKFLOW-EDITOR.md) can run a saved operations version directly when enabled. The following chat path uses separate permissions.
 
 Install and enable the [Studio chat plugin](../extensions/openclaw/studio-receipt/README.md#install-for-a-single-linux-operator) first. **Copy** puts one command on your clipboard. Send it separately in authenticated OpenClaw main webchat. The HUD's regular Chat uses a different connection.
 
