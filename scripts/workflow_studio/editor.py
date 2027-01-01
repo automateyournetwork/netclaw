@@ -234,6 +234,11 @@ def execute(data):
         home = owner()
         check(type(data) is dict and isinstance(data.get("action"), str))
         action = data["action"]
+        if action in ("schedules", "schedule", "prepareSchedule", "createSchedule",
+                      "prepareRemove", "removeSchedule"):
+            from . import editor_schedules
+            check(os.environ.get("NETCLAW_STUDIO_SCHEDULES") == "1", "disabled")
+            return editor_schedules.execute(home, data)
         if action == "catalog":
             fields(data, "action")
             return catalog()

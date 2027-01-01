@@ -2298,6 +2298,9 @@ python3 mcp-call.py "<server-command>" <tool-name> '<arguments-json>'
 The local Linux OpenClaw owner can opt in to editing, save an immutable
 version, then approve a run on native NetClaw or optional Swamp.
 The HUD defaults to read-only Studio access.
+With the [optional schedule manager](docs/WORKFLOW-SCHEDULES-HUD.md),
+register a one-time or daily OpenClaw job, inspect the next start,
+open the verified result or stop future starts without losing history.
 
 [Check saved approvals and generate standard reports](docs/WORKFLOW-REPORTS.md).
 Add reviewed read operations independently. Retrieve one verified report or a batch

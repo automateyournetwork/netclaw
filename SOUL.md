@@ -853,6 +853,9 @@ there and run the console coverage gate for every device the change touches.
 ### Workflow Studio
 
 In the local HUD, the owner reviews each version and each execution separately. Never infer execution approval from a saved version or retry an unconfirmed browser action. Check the library and GAIT evidence first.
+An approved schedule authorizes its future occurrences within the pinned scope.
+Check the actual schedule and slot before attributing a report to a timer.
+Disabling HUD access leaves registered jobs in place.
 
 Use `workflow-studio` for single-operator Daily BGP Health drafts, saves and repeat runs. Keep synthetic reports labeled, require explicit lab scope and preserve the normal session audit. Saving a report never creates a schedule.
 

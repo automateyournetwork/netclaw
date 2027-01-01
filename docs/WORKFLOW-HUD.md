@@ -19,7 +19,7 @@ The library lists up to 100 saved versions, ordered by name and then by newest v
 3. In **Evidence**, match the full **NetClaw run** ID and **GAIT commit**. A Swamp run has a separate identifier for its engine history. A scheduled run also records the original schedule ID and UTC slot. The marker survives schedule removal.
 4. Open **Chat commands** for that run. Copy the report or receipt lookup into private OpenClaw administrator webchat with the main agent. If the outcome remains uncertain, reconcile history and GAIT before requesting any new execution.
 
-For a scheduled run, compare the slot against the intended occurrence. The timestamp in history describes the run. Check the [current schedule in chat](../extensions/openclaw/studio-receipt/README.md#schedule-a-saved-workflow) to see whether another occurrence is queued. A link to the previous slot can remain visible while the new one waits.
+For a scheduled run, compare the slot against the intended occurrence. The timestamp in history describes the run. Check the [HUD schedule manager](WORKFLOW-SCHEDULES-HUD.md) or [current schedule in chat](../extensions/openclaw/studio-receipt/README.md#schedule-a-saved-workflow) to see whether another occurrence is queued. A link to the previous slot can remain visible while the new one waits.
 
 ## Compare the engines
 

@@ -311,7 +311,7 @@ const operations = [
 const saveTicket = '1'.repeat(64), runTicket = '2'.repeat(64);
 const definition = 'f'.repeat(64);
 
-async function editor(t, { workflows = [], intercept, readRuns } = {}) {
+async function editor(t, { workflows = [], intercept, readRuns, runtime = editorRuntime } = {}) {
   const requests = [];
   let draft, saved, engine;
   const body = await app(t, (url, options) => {
@@ -340,7 +340,7 @@ async function editor(t, { workflows = [], intercept, readRuns } = {}) {
       case 'run': return ok({report:run(engine === 'native' ? 1 : 2,'direct',{...saved,steps:draft.steps})});
       default: throw Error('Unexpected editor action');
     }
-  }, editorRuntime);
+  }, runtime);
   const {button,doc} = body;
   button('22Workflow Studio').click();
   await until(() => button('Open visual editor') && !button('Open visual editor').disabled);
@@ -448,6 +448,8 @@ test('opening a saved version can prepare an exact native execution, then recove
   button('Load version').click();
   await until(() => button('Review run'));
   assert.equal(doc.querySelector('.we-fields input').readOnly,true);
+  assert.equal(button('Schedule workflow'),undefined);
+  assert.equal(button('Manage schedules'),undefined);
   button('Review run').click();
   await until(() => button('Approve and run once'));
   assert.deepEqual(requests.at(-1),{action:'prepareRun',name:flow.name,version:flow.version,definition:flow.definition,engine:'native'});
@@ -538,4 +540,212 @@ test('exact lookup rejects an indexed digest mismatch and a malformed digest', a
     assert.equal(button('Review run'),undefined);
   }
   assert.deepEqual(requests.map(r => r.action),['catalog','load','load']);
+});
+
+const scheduleRuntime = {...local, capabilities:{...editorRuntime.capabilities,studioSchedules:true}};
+const retained = {
+  id:id(902), name:flow.name, version:2, definition:flow.definition, engine:'swamp',source:'ops',
+  when:['daily','07:00','America/Toronto'], state:'active',next:'2035-01-02T12:00:00Z',slot:null,run:null,
+};
+const previewSchedule = r => ok({...r,action:undefined,routers:['SPINE1'],steps:flow.steps.map(s => ({...s,argument:''})),ticket:saveTicket});
+
+async function scheduling(t, intercept, readRuns) {
+  const state = await editor(t, {workflows:[flow],intercept,readRuns,runtime:scheduleRuntime});
+  const {button,change,doc} = state;
+  change('.we-fields select','night-check v2');
+  await until(() => !button('Load version').disabled);
+  button('Load version').click();
+  await until(() => button('Schedule workflow'));
+  button('Schedule workflow').click();
+  await until(() => doc.querySelector('.sc-form'));
+  return state;
+}
+
+test('scheduling binds the reviewed daily zone and engine, consumes one ticket and removes only after separate approval', async t => {
+  const {button,change,input,requests,content,doc} = await scheduling(t,r => {
+    if (r.action === 'prepareSchedule') return previewSchedule(r);
+    if (r.action === 'createSchedule') return ok({status:'created',item:retained});
+    if (r.action === 'prepareRemove') return ok({ticket:runTicket,item:retained});
+    if (r.action === 'removeSchedule') return ok({status:'removed',id:retained.id});
+    if (r.action === 'schedules') return ok({items:[]});
+  });
+  assert.deepEqual(requests.map(r => r.action),['catalog','load']);
+  await input('Time zone','America/Toronto');
+  button('Review schedule').click();
+  await until(() => button('Approve schedule'));
+  assert.match(doc.querySelector('.we-review').textContent,/Daily · 07:00 America\/Toronto · Native/);
+  change('.sc-form select','swamp');
+  await until(() => button('Review schedule'));
+  assert.equal(button('Approve schedule'),undefined);
+  button('Review schedule').click();
+  await until(() => button('Approve schedule'));
+  assert.match(doc.querySelector('.we-review').textContent,/SPINE1/);
+  assert.match(content(),/Daily · 07:00 America\/Toronto · Swamp/);
+  assert.deepEqual(requests.at(-1),{action:'prepareSchedule',name:flow.name,version:2,definition:flow.definition,
+    engine:'swamp',when:retained.when});
+  const create = button('Approve schedule');
+  create.click();
+  create.click();
+  await until(() => content().includes('Schedule created'));
+  assert.deepEqual(requests.at(-1),{action:'createSchedule',ticket:saveTicket});
+  assert.ok(content().includes(retained.id));
+  assert.match(content(),/2035-01-02 12:00:00 UTC/);
+  assert.doesNotMatch(content(),new RegExp(saveTicket));
+  button('Review removal').click();
+  await until(() => button('Approve removal'));
+  assert.match(content(),/claimed run may finish/);
+  assert.deepEqual(requests.at(-1),{action:'prepareRemove',id:retained.id,definition:flow.definition});
+  const remove = button('Approve removal');
+  remove.click();
+  remove.click();
+  await until(() => content().includes('Schedule removed'));
+  assert.deepEqual(requests.at(-1),{action:'removeSchedule',ticket:runTicket});
+  button('Refresh schedules').click();
+  await until(() => content().includes('No retained schedules'));
+  assert.deepEqual(requests.map(r => r.action),['catalog','load','prepareSchedule','prepareSchedule',
+    'createSchedule','prepareRemove','removeSchedule','schedules']);
+});
+
+test('one-time UTC inputs preserve wall time and seconds, reject changed preview and identify a duplicate', async t => {
+  let changed = true;
+  const when = ['once','2035-01-02T07:15:36Z'];
+  const {button,change,input,content,requests} = await scheduling(t,r => {
+    if (r.action === 'prepareSchedule') return previewSchedule(changed ? {...r,when:retained.when} : r);
+    if (r.action === 'createSchedule') return ok({status:'existing',item:{...retained,engine:'native',when}});
+  });
+  change('.sc-form label:nth-child(2) select','once');
+  await until(() => button('Review schedule').disabled);
+  await input('Run once','2035-01-02T07:15');
+  assert.equal(button('Review schedule').disabled,false);
+  button('Review schedule').click();
+  await until(() => content().includes('gateway job changed'));
+  assert.deepEqual(requests.at(-1).when,['once','2035-01-02T07:15:00Z']);
+  assert.equal(button('Approve schedule'),undefined);
+  changed = false;
+  await input('Run once','2035-01-02T07:15:36');
+  button('Review schedule').click();
+  await until(() => button('Approve schedule'));
+  assert.match(content(),/2035-01-02 07:15:36 UTC/);
+  assert.deepEqual(requests.at(-1).when,when);
+  button('Approve schedule').click();
+  await until(() => content().includes('No duplicate was created'));
+  assert.equal(requests.filter(r => r.action === 'createSchedule').length,1);
+  button('Back to editor').click();
+  await until(() => button('Review run'));
+  assert.equal(requests.filter(r => r.action === 'run').length,0);
+});
+
+test('lost schedule response keeps inspection available, never retries and verifies previous queued result by ID and slot', async t => {
+  const prior = run(2,'scheduled');
+  const queued = {...retained,state:'queued',slot:prior.schedule.slot,run:prior.run};
+  let evidence = 'mismatch';
+  const {button,doc,content,change,input,requests} = await scheduling(t,r => {
+    if (r.action === 'prepareSchedule') return previewSchedule(r);
+    if (r.action === 'createSchedule') return Promise.reject(Error('sensitive payload'));
+    if (r.action === 'schedules') return ok({items:[queued]});
+    if (r.action === 'schedule') return ok({item:{...queued,state:'active'}});
+  },() => {
+    if (evidence === 'refused') return {ok:false, json:async () => ({error:'private diagnostics'})};
+    if (evidence === 'empty') return ok(page([]));
+    return ok(page([{...prior,schedule:evidence === 'mismatch' ? {...prior.schedule,id:id(1)} : prior.schedule}]));
+  });
+  change('.sc-form select','swamp');
+  await input('Time zone','America/Toronto');
+  button('Review schedule').click();
+  await until(() => button('Approve schedule'));
+  button('Approve schedule').click();
+  await until(() => content().includes('Schedule creation unconfirmed'));
+  assert.doesNotMatch(content(),/sensitive payload/);
+  assert.equal(button('Approve schedule'),undefined);
+  button('Back to library').click();
+  await until(() => button('Manage schedules'));
+  assert.equal(button('Open visual editor').disabled,true);
+  button('Manage schedules').click();
+  await until(() => doc.querySelector('.sc-history button'));
+  assert.equal(doc.querySelector('.sc-detail'),null);
+  doc.querySelector('.sc-history button').click();
+  await until(() => button('Open verified report'));
+  assert.equal(button('Review removal'),undefined);
+  assert.match(content(),/earlier attempt/);
+  assert.match(content(),/Previous slot/);
+  button('Open verified report').click();
+  await until(() => content().includes('Could not verify the scheduled report'));
+  assert.equal(doc.querySelector('.ws-report'),null);
+  evidence = 'empty';
+  button('Open verified report').click();
+  await until(() => content().includes('No exact match'));
+  assert.equal(doc.querySelector('.ws-report'),null);
+  evidence = 'refused';
+  button('Open verified report').click();
+  await until(() => content().includes('Could not verify the scheduled report'));
+  assert.doesNotMatch(content(),/No exact match|private diagnostics/);
+  evidence = 'ok';
+  button('Refresh selected').click();
+  // Wait for React to render the refreshed status. The fetch spy records the
+  // request synchronously, before the reply has re-enabled the report action.
+  await until(() => doc.querySelector('.sc-detail .sc-status')?.dataset.state === 'active' &&
+    !doc.querySelector('.sc-manager fieldset').disabled);
+  assert.deepEqual(requests.at(-1),{action:'schedule',id:retained.id});
+  button('Open verified report').click();
+  await until(() => doc.querySelector('.ws-report'));
+  assert.match(doc.querySelector('.ws-report').textContent,new RegExp(prior.gait_commit));
+  assert.equal(requests.filter(r => r.action === 'createSchedule').length,1);
+});
+
+test('schedule management refuses duplicates and stale removal, hides diagnostics and uses the exact selected record', async t => {
+  const first = {...retained,id:id(900),engine:'native'};
+  let list = [first,first];
+  const {button,doc,content,requests} = await editor(t, {runtime:scheduleRuntime,intercept:r => {
+    if (r.action === 'schedules') return ok({items:list});
+    if (r.action === 'prepareRemove') return ok({ticket:runTicket,item:{...retained,state:'running'}});
+  }});
+  button('Back to library').click();
+  await until(() => button('Manage schedules'));
+  button('Manage schedules').click();
+  await until(() => content().includes('Could not verify schedules'));
+  assert.equal(button('Review removal'),undefined);
+  list = [first,retained];
+  button('Refresh schedules').click();
+  await until(() => doc.querySelectorAll('.sc-history button').length === 2);
+  doc.querySelectorAll('.sc-history button')[1].click();
+  await until(() => doc.querySelector('.sc-detail')?.textContent.includes(retained.id));
+  button('Review removal').click();
+  await until(() => content().includes('gateway job changed'));
+  assert.equal(button('Approve removal'),undefined);
+  assert.deepEqual(requests.at(-1),{action:'prepareRemove',id:retained.id,definition:retained.definition});
+});
+
+test('refresh pins the exact schedule and never transfers the selection when it disappears', async t => {
+  const first = {...retained,id:id(900),engine:'native'};
+  let list = [first,retained];
+  const {button,doc,content} = await editor(t, {runtime:scheduleRuntime,intercept:r =>
+    r.action === 'schedules' && ok({items:list})});
+  button('Back to library').click();
+  await until(() => button('Manage schedules'));
+  button('Manage schedules').click();
+  await until(() => doc.querySelectorAll('.sc-history button').length === 2);
+  doc.querySelectorAll('.sc-history button')[1].click();
+  await until(() => doc.querySelector('.sc-detail')?.textContent.includes(retained.id));
+  list = [{...retained,state:'disabled',next:null},first];
+  button('Refresh schedules').click();
+  await until(() => doc.querySelector('.sc-detail')?.textContent.includes('disabled'));
+  assert.ok(doc.querySelector('.sc-detail').textContent.includes(retained.id));
+  list = [first];
+  button('Refresh schedules').click();
+  await until(() => content().includes('Selection cleared'));
+  assert.equal(button('Review removal'),undefined);
+  assert.equal(doc.querySelector('.sc-history button').getAttribute('aria-pressed'),'false');
+  button('Refresh schedules').click();
+  await until(() => !content().includes('Selection cleared') && doc.querySelector('.sc-history button'));
+  assert.equal(doc.querySelector('.sc-detail'),null);
+});
+
+test('disabled scheduling reports setup guidance and never offers an immediate run fallback', async t => {
+  const {button,content,requests} = await scheduling(t,r => r.action === 'prepareSchedule' &&
+    {ok:false,json:async()=>({error:'disabled',info:'sensitive payload'})});
+  button('Review schedule').click();
+  await until(() => content().includes('Scheduling is disabled'));
+  assert.doesNotMatch(content(),/sensitive payload/);
+  assert.equal(button('Review run'),undefined);
+  assert.deepEqual(requests.map(r => r.action),['catalog','load','prepareSchedule']);
 });

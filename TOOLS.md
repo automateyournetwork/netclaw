@@ -11,6 +11,11 @@ OpenClaw owner can start the HUD server with `NETCLAW_STUDIO_EDITOR=1`
 to enable the [visual editor](docs/WORKFLOW-EDITOR.md). This setting is
 independent of the webchat plugin. Check history after a lost reply.
 
+[Schedule management](docs/WORKFLOW-SCHEDULES-HUD.md) additionally requires
+`NETCLAW_STUDIO_SCHEDULES=1`, the Studio plugin's run and scheduling permissions,
+and local OpenClaw command cron. Review the exact saved version, engine,
+scope and time before approval. Removing a schedule preserves the receipts.
+
 The [operator guide](docs/WORKFLOW-STUDIO.md) covers the local chat runner,
 managed pyATS inventory and IPv4 BGP reads, private per-installation state,
 GAIT references and optional Swamp assertions. The native demo needs Python
