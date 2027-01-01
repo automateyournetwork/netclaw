@@ -1,4 +1,5 @@
 """Control-plane tests use a private store, a fake clock and an in-memory cron service."""
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
@@ -6,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from threading import Event
 import unittest
 from unittest.mock import patch
 import uuid
@@ -70,6 +72,124 @@ class ScheduleTests(unittest.TestCase):
     def fire(self):
         return cron.fire(self.home, {}, self.key)
 
+    def queued(self, pool, key, cfg):
+        """Wait for actual kernel lock contention, independent of thread scheduling."""
+        waiting = Event()
+        flock = cron.fcntl.flock
+
+        def observe(fd, flags):
+            if flags & cron.fcntl.LOCK_EX:
+                try:
+                    return flock(fd, flags | cron.fcntl.LOCK_NB)
+                except BlockingIOError:
+                    waiting.set()
+                    if flags & cron.fcntl.LOCK_NB:
+                        raise
+            return flock(fd, flags)
+
+        with patch.object(cron.fcntl, "flock", side_effect=observe):
+            future = pool.submit(cron.fire, self.home, cfg, key)
+            self.assertTrue(waiting.wait(5), "worker never queued behind the active run")
+        return future
+
+    def test_simultaneous_engines_serialize_through_dispatch_and_keep_distinct_results(self):
+        self.replace(cron, "engine_path")
+        self.register()
+        other, = self.manage("create", "morning", "v2", "swamp", "ops", *DAILY[-3:])["items"]
+        second = other["id"]
+        for job in self.service.values():
+            job["state"]["runningAtMs"] = int(NOW.timestamp() * 1000)
+        started, release = Event(), Event()
+        runs = {self.key: self.run, second: str(uuid.uuid4())}
+        order = []
+
+        def dispatch(home, args, sha, key, slot):
+            order.append((args[2], key, slot))
+            if key == self.key:
+                # Dispatch includes the workspace GAIT readback after the SQLite commit.
+                started.set()
+                self.assertTrue(release.wait(10))
+            else:
+                self.assertEqual(json.loads(self.file.read_text())["run"], self.run)
+            return {"run": runs[key]}, "b" * 40
+
+        self.dispatch.side_effect = dispatch
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            first = pool.submit(self.fire)
+            try:
+                self.assertTrue(started.wait(5))
+                waiting = self.queued(pool, second, {})
+                items = pool.submit(self.manage, "list").result(timeout=5)["items"]
+                self.assertEqual({i["id"]: i["slot"] for i in items}, {self.key: ONCE[-1], second: None})
+                self.assertEqual(self.dispatch.call_count, 1)
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=5), "Studio run " + self.run)
+            self.assertEqual(waiting.result(timeout=5), "Studio run " + runs[second])
+        self.assertEqual(order, [("native", self.key, ONCE[-1]), ("swamp", second, ONCE[-1])])
+        stored = cron.records(self.file.parent)
+        self.assertEqual({k: v["run"] for k, v in stored.items()}, runs)
+
+    def test_queued_duplicate_cannot_repeat_a_claim(self):
+        self.register()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with cron.worker_lock(self.home):
+                waiting = self.queued(pool, self.key, {})
+                # Simulate a first worker that claimed this occurrence and then failed.
+                item = json.loads(self.file.read_text())
+                item.update(day="2027-01-04", slot=ONCE[-1], run=None)
+                cron.persist(self.file.parent, item)
+            with self.assertRaises(Refused):
+                waiting.result(timeout=5)
+        self.dispatch.assert_not_called()
+
+    def test_removal_while_queued_revokes_before_dispatch(self):
+        self.register()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            with cron.worker_lock(self.home):
+                waiting = self.queued(pool, self.key, {})
+                removed = pool.submit(self.manage, "remove", self.key).result(timeout=5)
+                self.assertEqual(removed["status"], "removed")
+            with self.assertRaises(Refused):
+                waiting.result(timeout=5)
+        self.assertFalse(self.file.exists())
+        self.dispatch.assert_not_called()
+
+    def test_waiting_worker_reads_opt_out_after_acquiring_lock(self):
+        self.register()
+        settings = self.replace(cron, "settings", return_value={})
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with cron.worker_lock(self.home):
+                waiting = self.queued(pool, self.key, None)
+                settings.assert_not_called()
+                settings.side_effect = Refused("Scheduling disabled")
+            with self.assertRaisesRegex(Refused, "Scheduling disabled"):
+                waiting.result(timeout=5)
+        settings.assert_called_once_with(self.home)
+        self.assertNotIn("slot", json.loads(self.file.read_text()))
+        self.dispatch.assert_not_called()
+
+    def delayed_worker(self, seconds):
+        self.register(ONCE)
+        # The gateway started a second late. Its own age remains below 600 at both boundaries.
+        self.job["state"]["runningAtMs"] += 1000
+        self.clock.return_value = NOW + timedelta(seconds=1)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with cron.worker_lock(self.home):
+                waiting = self.queued(pool, self.key, {})
+                self.clock.return_value = NOW + timedelta(seconds=seconds)
+            return waiting.result(timeout=5)
+
+    def test_queued_worker_admitted_599_seconds_after_slot(self):
+        self.assertEqual(self.delayed_worker(599), "Studio run " + self.run)
+        self.dispatch.assert_called_once_with(self.home, TARGET, "a" * 64, self.key, ONCE[-1])
+
+    def test_queued_worker_refused_600_seconds_after_slot(self):
+        with self.assertRaises(Refused):
+            self.delayed_worker(600)
+        self.assertNotIn("slot", json.loads(self.file.read_text()))
+        self.dispatch.assert_not_called()
+
     def test_registration_is_private_exact_and_deduplicated(self):
         item = self.register()
         self.assertEqual(item["next"], ONCE[-1])
@@ -116,12 +236,26 @@ class ScheduleTests(unittest.TestCase):
             self.fire()
         self.dispatch.assert_not_called()
 
+    def test_display_distinguishes_queued_running_and_unconfirmed(self):
+        self.register()
+        queued, = self.manage("list")["items"]
+        self.assertEqual((queued["state"], queued["next"]), ("queued", None))
+        item = json.loads(self.file.read_text())
+        item["slot"] = ONCE[-1]
+        cron.persist(self.file.parent, item)
+        running, = self.manage("show", self.key)["items"]
+        self.assertEqual((running["state"], running["next"]), ("running", None))
+        del self.job["state"]["runningAtMs"]
+        self.assertEqual(self.manage("show", self.key)["items"][0]["state"], "unconfirmed")
+
     def test_after_timeout_claim_survives_restart_and_next_day_still_works(self):
         self.register()
         self.dispatch.side_effect = TimeoutError
         with self.assertRaises(TimeoutError):
             self.fire()
+        started = self.job["state"].pop("runningAtMs")
         self.assertEqual(self.manage("show", self.key)["items"][0]["state"], "unconfirmed")
+        self.job["state"]["runningAtMs"] = started
         with self.assertRaises(Refused):
             self.fire()
         self.dispatch.assert_called_once()

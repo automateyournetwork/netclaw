@@ -84,12 +84,13 @@ function scheduleReply(stdout, request) {
     if (!RUN_ID.test(id) || (request.id && request.id !== id) || !check ||
         args.length !== 4 || [...args, ...when].some(x => typeof x !== "string" || /\s/.test(x)) ||
         (request.action === "create" && check.argv.join(" ") !== request.argv.join(" ")) ||
-        !["pending", "active", "unlinked", "disabled", "unconfirmed", "completed", "removing"].includes(state) ||
+        !["pending", "active", "queued", "running", "unlinked", "disabled", "unconfirmed", "completed", "removing"].includes(state) ||
         (next !== null && !INSTANT.test(next)) || (slot !== null && !INSTANT.test(slot)) ||
         (run !== null && (!slot || !RUN_ID.test(run)))) throw Error();
-    lines.push("", "Schedule " + id + " · " + state, args.join(" ") + " · " + when.join(" "),
-      "Next UTC · " + (next ?? "none"));
-    if (slot) lines.push("Last slot · " + slot);
+    lines.push("", "Schedule " + id + " · " + state, args.join(" ") + " · " + when.join(" "));
+    if (next || !["queued", "running"].includes(state)) lines.push("Next UTC · " + (next ?? "none"));
+    if (slot) lines.push((state === "running" ? "Current slot · " : "Last slot · ") + slot);
+    if (run && state === "queued") lines.push("These commands open the previous slot.");
     if (run) lines.push("/studio-report " + args[0] + " " + run, "/studio-receipt " + args[0] + " " + run);
     if (["pending", "unlinked", "unconfirmed", "removing"].includes(state)) {
       lines.push("Check OpenClaw cron and /studio-history " + args[0] + " " + args[1] + " before retrying.");

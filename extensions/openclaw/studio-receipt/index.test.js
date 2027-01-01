@@ -452,7 +452,17 @@ test("routes schedules through a separate fixed command and displays only bound,
   assert.equal(f.calls[0].options.shell, false);
   assert.equal(f.calls[0].options.env.OPENCLAW_GATEWAY_TOKEN, undefined);
   const show = "show " + external;
+  for (const state of ["queued", "running"]) {
+    const row = { ...item, state, next: null, slot: state === "running" ? item.next : null };
+    const { text } = await send(show, { status: "show", items: [row] });
+    assert.ok(text.includes(" · " + state));
+    assert.doesNotMatch(text, /Next UTC|retrying/);
+    if (state === "running") assert.ok(text.includes("Current slot · " + item.next));
+  }
   const done = { ...item, state: "completed", next: null, slot: item.next, run };
+  const queued = { ...done, state: "queued", when: ["daily", "09:00", "UTC"] };
+  const prior = await send(show, { status: "show", items: [queued] });
+  assert.ok(prior.text.includes("These commands open the previous slot.\n/studio-report morning " + run));
   assert.ok((await send(show, { status: "show", items: [done] })).text.includes("/studio-report morning " + run));
   for (const wrong of [{ id: run }, { run: "unsafe" }, { args: ["user\n@all", "v2", "swamp", "ops"] },
                        { state: "secret" }, { slot: null }, { next: "/etc/password" }]) {

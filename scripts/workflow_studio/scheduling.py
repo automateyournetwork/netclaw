@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 import uuid
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -216,6 +217,22 @@ def view(home, item, available):
         elif item.get("run") and item["when"][0] == "once":
             state = "completed"
     ms = job["state"].get("nextRunAtMs") if job and job["enabled"] and item["state"] == "active" else None
+    running = job["state"].get("runningAtMs") if job and job["enabled"] else None
+    if running and item["state"] == "active":
+        # OpenClaw can keep the current due time in nextRunAtMs until the worker exits.
+        if ms and ms <= running:
+            ms = None
+        try:
+            slot, _ = occurrence(item["when"], datetime.fromtimestamp(running / 1000, UTC))
+        except Refused:
+            state = "unconfirmed"
+        else:
+            if slot != item.get("slot"):
+                state = "queued"
+            elif not item.get("run"):
+                state = "running"
+    if state == "completed":
+        ms = None
     return dict(id=item["id"], args=item["args"], when=item["when"], state=state,
                 next=datetime.fromtimestamp(ms / 1000, UTC).strftime(STAMP) if ms else None,
                 slot=item.get("slot"), run=item.get("run"))
@@ -276,7 +293,37 @@ def manage(home, cfg, args):
         return dict(status="created", items=[view(home, item, [job])])
 
 
+@contextmanager
+def worker_lock(home):
+    """Serialize scheduled writers through GAIT readback without blocking management."""
+    directory = home / "workflow-studio"
+    delivery._private(directory)
+    gate = directory / "schedule-workers"
+    gate.mkdir(mode=0o700, exist_ok=True)
+    delivery._private(gate)
+    fd = os.open(gate, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        deadline = time.monotonic() + 600
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                require(time.monotonic() < deadline, "Scheduled worker wait expired.")
+                time.sleep(0.2)
+        yield
+    finally:
+        os.close(fd)
+
+
 def fire(home, cfg, key):
+    # Wait before the slot claim. A waiting job can be revoked, disabled or
+    # become stale, so defer all admission checks until the writer is free.
+    with worker_lock(home):
+        return _fire(home, settings(home) if cfg is None else cfg, key)
+
+
+def _fire(home, cfg, key):
     with locked(home) as root:
         item = records(root).get(key)
         require(item and item["state"] == "active", "Inactive schedule.")
@@ -302,8 +349,8 @@ def fire(home, cfg, key):
 
 def main(args):
     home = Path.home() / ".openclaw"
-    cfg = settings(home)
     if len(args) == 2 and args[0] == "fire" and re.fullmatch(delivery.ID, args[1]):
-        return fire(home, cfg, args[1])
+        studio.require_local(home)
+        return fire(home, None, args[1])
     require(args[:1] == ["manage"], "Invalid mode.")
-    return json.dumps(manage(home, cfg, args[1:]))
+    return json.dumps(manage(home, settings(home), args[1:]))

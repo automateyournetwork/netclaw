@@ -62,7 +62,9 @@ Save the **Studio schedule ID**. If the creation reply is lost, list the schedul
 /studio-receipt morning RUN_UUID
 ```
 
-Use the **NetClaw run UUID** in the latest slot's report and receipt commands from `show`. History and usage include the schedule UUID and UTC slot for scheduled runs. Both manual and scheduled commands count as direct in engine totals. When a slot is unconfirmed, reconcile its schedule ID and UTC time against local GAIT records before initiating another execution. The verified evaluation records the actual outcome, including any skipped reads. Scheduled runs can change the latest comparison window. Their model usage is inapplicable.
+Match the UTC slot in `show` to the occurrence you want before using its **NetClaw run UUID**. A `queued` daily job may still show yesterday's report and receipt. A `running` job shows the current claim. The next time may be absent until the gateway updates. Check again after completion.
+
+History and usage include the schedule UUID and UTC slot for scheduled runs. Both manual and scheduled commands count as direct in engine totals. When a slot is unconfirmed, reconcile its schedule ID and UTC time against local GAIT records before initiating another execution. The verified evaluation records the actual outcome, including any skipped reads. Scheduled runs can change the latest comparison window. Their model usage is inapplicable.
 
 To stop future starts, send `/studio-schedule remove SCHEDULE_ID`. A completed one-time schedule remains available for inspection until removed. Removing a schedule preserves its run history and GAIT evidence.
 

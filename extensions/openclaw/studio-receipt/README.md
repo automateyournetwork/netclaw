@@ -67,6 +67,10 @@ For a one-time Swamp test, replace the example with a UTC timestamp several minu
 
 **If a creation reply is lost**, use `/studio-schedule list` and `show` to check the workflow, version, engine, source and time before submitting another request. An identical request for a retained schedule returns the existing entry. For a future run, confirm `active` and the expected `Next UTC`. A `pending` entry cannot dispatch. Inspect its gateway job before removing or recreating the schedule.
 
+**When schedules overlap**, OpenClaw may queue jobs or start multiple command workers. Studio lets one scheduled workflow at a time collect data and record its GAIT turn for this operator. A waiting worker checks the job, configuration and due time again before claiming the slot. You can still inspect or remove schedules while it waits. Spread out slow jobs so that each can start within ten minutes of its due time. The queue applies to scheduled runs only. Avoid starting a manual run while a schedule is collecting data.
+
+**After a gateway restart**, check `/studio-schedule list` and `show` for the original ID, last slot and next time. OpenClaw decides whether to dispatch a missed trigger. Studio refuses a start ten minutes or more after the slot. For a daily run, keep the GAIT session, provider credentials and device access ready on each day.
+
 **If a result is missing**, check the schedule and workflow history, then verify the GAIT evidence. Studio records a claim before running the workflow. A timeout can leave a claimed slot with an uncertain result. A cron dispatch alone cannot confirm completion. Avoid starting a replacement run while the outcome is uncertain. After restoring a backup, reconcile Studio's saved schedules, the gateway's cron jobs and the GAIT records before re-enabling cron.
 
 **To stop future starts**, send the following with the exact Studio schedule UUID. A one-time schedule stays available for lookup after it fires until you remove it. It counts toward the limit of 20 retained schedules. Removal keeps run history and GAIT evidence. A workflow that already claimed its slot may still finish.
